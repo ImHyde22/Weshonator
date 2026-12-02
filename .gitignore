@@ -1,0 +1,15 @@
+# Never upload games, saves or anything made from them
+*.nds
+*.3ds
+*.cxi
+*.sav
+*.dsv
+*.bak
+*.bps
+*spoiler*
+*randomized*
+test_*
+release/
+app_data.json
+app_version.cs
+*.exe

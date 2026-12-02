@@ -1,0 +1,193 @@
+#!/usr/bin/env python3
+r"""Builds the app from app_template.html + the encounter table and species list:
+
+  Weshonator 3000.html   the app as a single page (opens in any browser)
+  Weshonator 3000.exe    the same page packed into a Windows app (opens in its own window)
+
+    python build_app.py              build both
+    python build_app.py --release    also prepare release\ for GitHub (bump APP_VERSION first!)
+
+The .exe is compiled with the C# compiler that ships with Windows (.NET Framework 4); if it
+isn't found, only the .html is built.
+
+Releasing a new version for auto-update:
+  1. raise APP_VERSION below (e.g. 1.1.0 -> 1.2.0) and write what changed in release\notes.txt
+  2. python build_app.py --release
+  3. on github.com/<REPO>/releases/new: tag = v<version>, title + text from release\RELEASE.md,
+     attach release\Weshonator-3000.exe, publish. Running copies offer the update within 6 hours.
+"""
+import base64
+import glob
+import hashlib
+import json
+import math
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import zlib
+
+from vw2_encounters import ENCOUNTERS, iter_offsets
+from vw2_species import NAMES, LEGENDARY
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+APP_NAME = "Weshonator 3000"
+APP_VERSION = "1.13.1"
+REPO = "ImHyde22/Weshonator"
+RELEASE_DIR = os.path.join(HERE, "release")
+RELEASE_ASSET = "Weshonator-3000.exe"                     # no spaces: GitHub would rename it
+VERSION_CS = os.path.join(HERE, "app_version.cs")         # generated
+OUT_HTML = os.path.join(HERE, APP_NAME + ".html")
+OUT_EXE = os.path.join(HERE, APP_NAME + ".exe")
+ICON = os.path.join(HERE, "app_icon.ico")
+DATA_JSON = os.path.join(HERE, "app_data.json")          # same data, embedded in the .exe for auto-patching
+CLEAN_ROM = os.path.join(HERE, "Pokemon Volt White 2 Redux lol.nds")   # only read, to map the table to scripts
+
+
+# --------------------------------------------------------------------------
+# Icon: yellow rounded tile with a dark lightning bolt (drawn here, no image files needed)
+# --------------------------------------------------------------------------
+BOLT = [(0.58, 0.12), (0.26, 0.56), (0.47, 0.56), (0.40, 0.88), (0.74, 0.42), (0.53, 0.42), (0.62, 0.12)]
+
+
+def _inside(poly, x, y):
+    c = False
+    for i in range(len(poly)):
+        (x1, y1), (x2, y2) = poly[i], poly[i - 1]
+        if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1:
+            c = not c
+    return c
+
+
+def _pixel(u, v):
+    """RGBA of the icon at (u, v) in 0..1."""
+    r = 0.2                                              # corner radius
+    dx, dy = max(r - u, 0, u - (1 - r)), max(r - v, 0, v - (1 - r))
+    if math.hypot(dx, dy) > r or not (0 <= u <= 1 and 0 <= v <= 1):
+        return (0, 0, 0, 0)
+    if _inside(BOLT, u, v):
+        return (26, 26, 26, 255)
+    return (245, 197, 66, 255)
+
+
+def _png(size, ss=4):
+    rows = []
+    for y in range(size):
+        row = bytearray([0])
+        for x in range(size):
+            acc = [0, 0, 0, 0]
+            for sy in range(ss):
+                for sx in range(ss):
+                    p = _pixel((x + (sx + .5) / ss) / size, (y + (sy + .5) / ss) / size)
+                    a = p[3]
+                    acc[0] += p[0] * a; acc[1] += p[1] * a; acc[2] += p[2] * a; acc[3] += a
+            a = acc[3]
+            row += bytes([acc[0] // a, acc[1] // a, acc[2] // a, a // (ss * ss)] if a else [0, 0, 0, 0])
+        rows.append(bytes(row))
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(b"".join(rows), 9)) + chunk(b"IEND", b""))
+
+
+def make_icon():
+    sizes = [256, 48, 32, 16]
+    pngs = [_png(s) for s in sizes]
+    ico = struct.pack("<HHH", 0, 1, len(sizes))
+    offset = 6 + 16 * len(sizes)
+    for s, p in zip(sizes, pngs):
+        ico += struct.pack("<BBBBHHII", s % 256, s % 256, 0, 0, 1, 32, len(p), offset)
+        offset += len(p)
+    with open(ICON, "wb") as f:
+        f.write(ico + b"".join(pngs))
+    return "data:image/png;base64," + base64.b64encode(_png(64)).decode()
+
+
+# --------------------------------------------------------------------------
+def app_data():
+    """Encounter table with every offset as [script member, offset in member, original species], so the
+    app can patch ROMs whose file layout differs (e.g. ROMs rebuilt by souldew / UPR)."""
+    from VW2_Static_Scanner_v2 import NDSRom, narc_members
+    with open(CLEAN_ROM, "rb") as f:
+        rom = f.read()
+    members = narc_members(rom, *NDSRom(rom).file_range("a/0/5/6"))
+    def to_member(off):
+        for i, (a, b) in enumerate(members):
+            if a <= off < b:
+                return i, off - a
+        raise SystemExit(f"offset 0x{off:X} is not inside a script")
+    encounters = []
+    for e in ENCOUNTERS:
+        offs = []
+        for off, sp in iter_offsets(e):
+            if struct.unpack_from("<H", rom, off)[0] != sp:
+                raise SystemExit(f"{CLEAN_ROM} doesn't match the table ({e[0]}) - use the clean ROM")
+            offs.append([*to_member(off), sp])
+        encounters.append({"name": e[0], "kind": e[1], "group": e[5], "offsets": offs})
+    return {"encounters": encounters, "names": NAMES, "legendary": sorted(LEGENDARY)}
+
+
+def build_html(icon_uri, data, dex):
+    with open(os.path.join(HERE, "app_template.html"), encoding="utf-8") as f:
+        html = f.read()
+    # (data comes from app_data(): offsets are [script member, offset in member, species]; dex from vw2_dex)
+    for placeholder in ("/*DATA*/null", "/*DEX*/null", "%%ICON%%", "%%VERSION%%"):
+        if placeholder not in html:
+            raise SystemExit(f"placeholder {placeholder} missing in app_template.html")
+    html = (html.replace("/*DATA*/null", json.dumps(data, separators=(",", ":")))
+                .replace("/*DEX*/null", json.dumps(dex, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/"))
+                .replace("%%ICON%%", icon_uri).replace("%%VERSION%%", APP_VERSION))
+    with open(OUT_HTML, "w", encoding="utf-8") as f:
+        f.write(html)
+    print(f"Wrote {OUT_HTML} ({len(html) // 1024} KB, {len(ENCOUNTERS)} encounters)")
+
+
+def build_exe():
+    compilers = sorted(glob.glob(r"C:\Windows\Microsoft.NET\Framework64\v4*\csc.exe"))
+    if not compilers:
+        print("C# compiler not found - skipped the .exe")
+        return
+    with open(VERSION_CS, "w", encoding="utf-8") as f:
+        f.write("// generated by build_app.py\n[assembly: System.Reflection.AssemblyVersion(\"%s.0\")]\n"
+                "static class AppInfo\n{\n    public const string Version = \"%s\";\n"
+                "    public const string Repo = \"%s\";\n}\n" % (APP_VERSION, APP_VERSION, REPO))
+    cmd = [compilers[-1], "/nologo", "/target:winexe", "/platform:anycpu", "/optimize+",
+           f"/out:{OUT_EXE}", f"/win32icon:{ICON}", f"/resource:{OUT_HTML},app.html",
+           f"/resource:{DATA_JSON},data.json",
+           "/reference:System.Windows.Forms.dll", "/reference:System.Drawing.dll",
+           "/reference:System.Web.Extensions.dll", os.path.join(HERE, "app_launcher.cs"),
+           os.path.join(HERE, "dex_reader.cs"), os.path.join(HERE, "save_reader.cs"), os.path.join(HERE, "rom_patcher.cs"),
+           VERSION_CS]
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode != 0:
+        raise SystemExit("C# compile failed:\n" + r.stdout + r.stderr)
+    print(f"Wrote {OUT_EXE} ({os.path.getsize(OUT_EXE) // 1024} KB)")
+
+
+def make_release():
+    """release\\Weshonator-3000.exe + release\\RELEASE.md (tag, title, text incl. SHA-256) for GitHub."""
+    os.makedirs(RELEASE_DIR, exist_ok=True)
+    asset = os.path.join(RELEASE_DIR, RELEASE_ASSET)
+    shutil.copyfile(OUT_EXE, asset)
+    sha = hashlib.sha256(open(asset, "rb").read()).hexdigest()
+    notes_file = os.path.join(RELEASE_DIR, "notes.txt")
+    notes = open(notes_file, encoding="utf-8").read().strip() if os.path.exists(notes_file) else "Bug fixes and improvements."
+    md = (f"Tag:   v{APP_VERSION}\nTitle: Weshonator 3000 v{APP_VERSION}\nFile:  {RELEASE_ASSET}\n\n"
+          f"----- release text (copy everything below) -----\n{notes}\n\nSHA-256: {sha}\n")
+    with open(os.path.join(RELEASE_DIR, "RELEASE.md"), "w", encoding="utf-8") as f:
+        f.write(md)
+    print(f"Release v{APP_VERSION} ready in {RELEASE_DIR} (SHA-256 {sha})")
+
+
+if __name__ == "__main__":
+    data = app_data()
+    with open(DATA_JSON, "w", encoding="utf-8") as f:
+        json.dump(data, f, separators=(",", ":"))
+    from vw2_dex import dex_data
+    with open(CLEAN_ROM, "rb") as f:
+        dex = dex_data(f.read())
+    build_html(make_icon(), data, dex)
+    build_exe()
+    if "--release" in sys.argv:
+        make_release()

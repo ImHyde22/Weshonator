@@ -1,0 +1,2454 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weshonator 3000</title>
+<link rel="icon" type="image/png" href="%%ICON%%">
+<script>  // apply the saved theme before the page is drawn
+  try { document.documentElement.dataset.theme = localStorage.getItem("weshonator-theme") || "classic"; } catch (e) {}
+</script>
+<style>
+  /* ===== Classic theme (default). Every theme below only overrides these variables + a few rules. ===== */
+  :root {
+    --bg: #0f1420; --panel: #171e2e; --panel2: #1e2739; --line: #2b3650;
+    --text: #e8ecf4; --muted: #8b97b0; --accent: #f5c542; --accent2: #3fa7ff;
+    --ok: #4ccf8a; --bad: #ff6b6b; --radius: 14px;
+    --bg-image: radial-gradient(1200px 600px at 20% -10%, #1d2a48 0%, var(--bg) 60%);
+    --accent-ink: #1a1a1a; --glow: #f5c54240; --drop-over: #1f3050;
+    --font: "Segoe UI", system-ui, -apple-system, sans-serif;
+    --card-shadow: none; --card-blur: none; --main-width: 720px;
+  }
+  * { box-sizing: border-box; }
+  /* all themes are dark: let the browser draw its own dropdown lists and scrollbars dark too */
+  :root { color-scheme: dark; }
+  select option { background: #1e2126; color: #eceef1; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(255,255,255,.14); border-radius: 999px; border: 2px solid transparent; background-clip: padding-box; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,.24); background-clip: padding-box; border: 2px solid transparent; }
+  ::-webkit-scrollbar-corner { background: transparent; }
+  body {
+    margin: 0; min-height: 100vh; background: var(--bg-image); background-color: var(--bg); background-attachment: fixed;
+    color: var(--text); font: 15px/1.5 var(--font);
+    display: flex; justify-content: center; padding: 40px 16px;
+  }
+  main { width: 100%; max-width: var(--main-width); }
+  header { display: flex; align-items: center; gap: 14px; margin-bottom: 26px; }
+  .bolt { width: 44px; height: 44px; border-radius: 12px; background: var(--accent); display: grid; place-items: center;
+          color: var(--accent-ink); font-weight: 800; font-size: 22px; box-shadow: 0 6px 24px var(--glow); }
+  h1 { font-size: 22px; margin: 0; letter-spacing: .2px; }
+  .sub { color: var(--muted); font-size: 13.5px; margin: 2px 0 0; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; margin-bottom: 16px;
+          box-shadow: var(--card-shadow); backdrop-filter: var(--card-blur); }
+  .step { font-size: 12px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--muted); margin: 0 0 12px; font-weight: 600; }
+  #drop {
+    border: 2px dashed var(--line); border-radius: 12px; padding: 34px 20px; text-align: center; cursor: pointer;
+    transition: border-color .15s, background .15s; background: var(--panel2);
+  }
+  #drop.over { border-color: var(--accent2); background: var(--drop-over); }
+  #drop.loaded { border-style: solid; border-color: var(--ok); }
+  #drop .big { font-size: 16px; font-weight: 600; }
+  #drop .small { color: var(--muted); font-size: 13px; margin-top: 4px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 560px) { .grid { grid-template-columns: 1fr; } }
+  label.opt {
+    display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 10px; background: var(--panel2);
+    border: 1px solid transparent; cursor: pointer; user-select: none;
+  }
+  label.opt:hover { border-color: var(--line); }
+  label.opt input { margin-top: 3px; accent-color: var(--accent); width: 17px; height: 17px; flex: none; }
+  label.opt b { display: block; font-weight: 600; }
+  label.opt span { color: var(--muted); font-size: 13px; }
+  .row { display: flex; gap: 10px; align-items: center; }
+  input[type=text] {
+    flex: 1; background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: 10px;
+    padding: 11px 13px; font: inherit;
+  }
+  button {
+    font: inherit; border: 0; border-radius: 10px; padding: 11px 16px; cursor: pointer; background: var(--panel2);
+    color: var(--text); border: 1px solid var(--line);
+  }
+  button:hover:not(:disabled) { border-color: var(--muted); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  #go {
+    width: 100%; padding: 15px; font-size: 16px; font-weight: 700; background: var(--accent); color: var(--accent-ink); border: 0;
+    box-shadow: 0 8px 28px var(--glow);
+  }
+  #status { margin-top: 14px; min-height: 22px; font-size: 14px; }
+  #status.ok { color: var(--ok); } #status.bad { color: var(--bad); }
+  .after { display: none; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+  .after.show { display: flex; }
+  details { margin-top: 12px; }
+  summary { cursor: pointer; color: var(--muted); font-size: 13.5px; }
+  pre { background: var(--panel2); border-radius: 10px; padding: 14px; max-height: 340px; overflow: auto; font-size: 12.5px; }
+  .note { color: var(--muted); font-size: 12.5px; margin-top: 18px; text-align: center; }
+  .starters { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .chip { background: var(--panel2); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: 13px; }
+  [hidden] { display: none !important; }
+  /* start screen */
+  .brand { text-align: center; margin: 30px 0 34px; }
+  .brand .logo { width: 76px; height: 76px; border-radius: 20px; margin: 0 auto 16px; font-size: 38px; }
+  .brand h1 { font-size: 34px; letter-spacing: .5px; }
+  .brand h1 em { font-style: normal; color: var(--accent); }
+  .brand p { color: var(--muted); margin: 6px 0 0; }
+  .games { display: grid; gap: 14px; }
+  .game {
+    display: flex; align-items: center; gap: 18px; text-align: left; width: 100%; padding: 20px 22px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+    transition: transform .12s, border-color .12s, box-shadow .12s;
+  }
+  .game:hover:not(:disabled) { transform: translateY(-2px); border-color: var(--accent); box-shadow: 0 10px 30px #00000055; }
+  .game .badge { width: 54px; height: 54px; border-radius: 14px; flex: none; display: grid; place-items: center;
+                 font-weight: 800; font-size: 17px; color: #10131c; }
+  .game b { display: block; font-size: 17px; }
+  .game span { color: var(--muted); font-size: 13.5px; }
+  .game .arrow { margin-left: auto; font-size: 22px; color: var(--muted); }
+  .game.soon { border-style: dashed; background: transparent; }
+  .game.soon .badge { background: var(--panel2); color: var(--muted); }
+  .back { background: transparent; border: 0; color: var(--muted); padding: 4px 0; margin-bottom: 14px; }
+  .back:hover { color: var(--text); }
+
+  /* ===== theme picker ===== */
+  #themePick { position: fixed; top: 12px; right: 14px; z-index: 20; display: flex; align-items: center; gap: 6px;
+               background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 4px 6px 4px 10px;
+               box-shadow: var(--card-shadow); backdrop-filter: var(--card-blur); font-size: 13px; }
+  #themePick select { background: transparent; color: var(--text); border: 0; font: inherit; cursor: pointer; outline: none; }
+  #themePick option { background: #1e2126; color: #eceef1; }
+
+  /* ===== Glass: minimal and dark – one flat background colour, dark frosted cards, modern glass buttons ===== */
+  [data-theme="glass"] {
+    --bg: #141619; --panel: rgba(255,255,255,.055); --panel2: rgba(255,255,255,.045); --line: rgba(255,255,255,.09);
+    --text: #eceef1; --muted: #9aa1ab; --accent: #f2f3f5; --accent2: #7cb3ff; --accent-ink: #141619;
+    --ok: #4ade80; --bad: #f87171;
+    --glow: rgba(255,255,255,.12); --drop-over: rgba(124,179,255,.08); --radius: 18px; --main-width: 640px;
+    --bg-image: none;                                                   /* flat: no gradient, no glow */
+    --card-shadow: 0 1px 0 rgba(255,255,255,.04) inset, 0 10px 30px rgba(0,0,0,.35);
+    --card-blur: blur(24px) saturate(140%);
+    --font: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  }
+  [data-theme="glass"] body { background: #141619; }
+  [data-theme="glass"] .card { border: 1px solid rgba(255,255,255,.08); }
+  [data-theme="glass"] h1 { font-weight: 650; letter-spacing: -.2px; }
+  [data-theme="glass"] .brand h1 em { color: #8b929c; }
+  [data-theme="glass"] .step { color: #8b929c; letter-spacing: 1.4px; }
+  [data-theme="glass"] .bolt { background: #f2f3f5; color: #141619; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+  [data-theme="glass"] .back { background: transparent !important; border: 0 !important; box-shadow: none !important; color: #b8bec7; }
+  [data-theme="glass"] .back:hover { color: #fff; transform: none; }
+  /* glass buttons: dark translucent, hairline light edge, soft inner highlight, lift on hover */
+  [data-theme="glass"] button, [data-theme="glass"] input[type=text], [data-theme="glass"] select,
+  [data-theme="glass"] label.opt {
+    background: rgba(255,255,255,.06); color: var(--text); border: 1px solid rgba(255,255,255,.10);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 1px 2px rgba(0,0,0,.25); backdrop-filter: blur(14px) saturate(140%);
+    border-radius: 12px; transition: transform .12s, box-shadow .12s, background .12s, border-color .12s; }
+  [data-theme="glass"] button:hover:not(:disabled), [data-theme="glass"] label.opt:hover {
+    background: rgba(255,255,255,.11); border-color: rgba(255,255,255,.18); transform: translateY(-1px);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 8px 20px rgba(0,0,0,.35); }
+  [data-theme="glass"] button:active:not(:disabled) { transform: translateY(0); box-shadow: inset 0 1px 0 rgba(255,255,255,.05); }
+  [data-theme="glass"] input[type=text]:focus { outline: none; border-color: rgba(124,179,255,.5); box-shadow: 0 0 0 4px rgba(124,179,255,.14); }
+  [data-theme="glass"] label.opt { border-radius: 14px; }
+  [data-theme="glass"] label.opt span { font-size: 12.5px; }
+  [data-theme="glass"] label.opt input { accent-color: #f2f3f5; }
+  /* selected chips / tabs and the main action: solid light pill */
+  [data-theme="glass"] .modes button, [data-theme="glass"] .tabs button, [data-theme="glass"] .chips button,
+  [data-theme="glass"] .switch { border-radius: 999px; }
+  [data-theme="glass"] .modes button.sel, [data-theme="glass"] .tabs button.sel, [data-theme="glass"] .chips button.sel,
+  [data-theme="glass"] .forms button.sel, [data-theme="glass"] #battle .kind button.sel {
+    background: #f2f3f5; color: #141619; border-color: #f2f3f5; }
+  [data-theme="glass"] #go { background: #f2f3f5; color: #141619; border: 0; border-radius: 999px; letter-spacing: .3px;
+    box-shadow: 0 8px 22px rgba(0,0,0,.4); }
+  [data-theme="glass"] #go:hover:not(:disabled) { background: #fff; }
+  [data-theme="glass"] #drop { border: 1.5px dashed rgba(255,255,255,.16); background: rgba(255,255,255,.03); }
+  [data-theme="glass"] #drop.loaded { border-style: solid; border-color: var(--ok); }
+  [data-theme="glass"] .game { background: var(--panel); backdrop-filter: var(--card-blur); box-shadow: var(--card-shadow);
+    border: 1px solid rgba(255,255,255,.08); }
+  [data-theme="glass"] .game:hover:not(:disabled) { border-color: rgba(255,255,255,.2); background: rgba(255,255,255,.08); }
+  [data-theme="glass"] .game .badge { color: #141619 !important; background: #f2f3f5 !important; }
+  [data-theme="glass"] #themePick { background: rgba(255,255,255,.07); }
+  [data-theme="glass"] #themePick select { background: transparent; border: 0; box-shadow: none; backdrop-filter: none; }
+  [data-theme="glass"] option { background: #1d2024; color: #eceef1; }
+  [data-theme="glass"] .you, [data-theme="glass"] .mon { background: rgba(255,255,255,.045); }
+  [data-theme="glass"] table.moves tr.known td { background: rgba(124,179,255,.10); }
+  [data-theme="glass"] table.moves tr.known td:nth-child(2)::after { color: var(--accent2); }
+  [data-theme="glass"] .mon .total, [data-theme="glass"] .ivs b.tot { color: var(--accent2); }
+  [data-theme="glass"] #battle { border-color: rgba(255,255,255,.2); background: rgba(255,255,255,.04); }
+  [data-theme="glass"] pre { background: rgba(255,255,255,.05); }
+  /* ===== Pokédex: red device frame on black/grey, blue lens + LEDs, two open panels ===== */
+  [data-theme="pokedex"] {
+    --bg: #101012; --panel: #1b1b1f; --panel2: #26262c; --line: #3a3a43; --text: #f3f3f5; --muted: #a4a4ae;
+    --accent: #e3262f; --accent2: #ff5a5f; --accent-ink: #ffffff; --glow: rgba(227,38,47,.45); --drop-over: #2c1416;
+    --radius: 12px; --main-width: 1000px; --ok: #5be08f;
+    --bg-image: radial-gradient(900px 500px at 50% -20%, #3a0c10, #101012 70%);
+    --font: Bahnschrift, "Segoe UI", system-ui, sans-serif;
+  }
+  [data-theme="pokedex"] main { background: #141417; border: 10px solid #c4161f; border-radius: 26px; padding: 22px 24px;
+    box-shadow: 0 0 0 3px #08080a, 0 24px 70px rgba(0,0,0,.6), inset 0 0 0 2px #2a2a30; }
+  [data-theme="pokedex"] .c-head .bolt, [data-theme="pokedex"] .brand .logo {
+    border-radius: 50%; font-size: 0; border: 4px solid #e9e9ee;
+    background: radial-gradient(circle at 35% 32%, #d7f0ff 0 12%, #36a0ff 30%, #0b4fb3 72%, #08306b 100%);
+    box-shadow: 0 0 0 3px #08080a, 0 0 22px rgba(54,160,255,.45); }
+  [data-theme="pokedex"] .c-head .bolt { width: 58px; height: 58px; }
+  [data-theme="pokedex"] .c-head::after { content: ""; width: 12px; height: 12px; border-radius: 50%; margin: 0 40px 0 auto;
+    align-self: flex-start; background: #ff3b3b; box-shadow: 20px 0 #ffd23b, 40px 0 #3bd16f, 0 0 0 2px #08080a,
+    20px 0 0 2px #08080a, 40px 0 0 2px #08080a; }
+  [data-theme="pokedex"] .step { color: var(--accent2); }
+  [data-theme="pokedex"] .card { border-color: #2f2f36; box-shadow: inset 0 0 0 1px #0b0b0d; }
+  [data-theme="pokedex"] #drop { background: #0f1a12; border-color: #2c4a33; color: #b9f5c8; }
+  [data-theme="pokedex"] #drop .small { color: #7fb08c; }
+  [data-theme="pokedex"] #go { border-radius: 14px; font-size: 18px; letter-spacing: 1px; text-transform: uppercase;
+    box-shadow: 0 6px 0 #7d0d13, 0 10px 26px var(--glow); }
+  [data-theme="pokedex"] #go:active:not(:disabled) { transform: translateY(4px); box-shadow: 0 2px 0 #7d0d13; }
+  [data-theme="pokedex"] .game { background: #0f1a12; border: 2px solid #2c4a33; border-left: 8px solid var(--accent); }
+  [data-theme="pokedex"] .game .badge { background: var(--accent) !important; color: #fff; }
+  [data-theme="pokedex"] #view-home { max-width: 640px; }
+  @media (min-width: 900px) {
+    [data-theme="pokedex"] #view-vw2:not([hidden]) {
+      display: grid; grid-template-columns: 1fr 1fr; column-gap: 34px; align-items: start;
+      grid-template-rows: auto auto auto auto auto auto 1fr auto;     /* left cards stack at the top */
+      grid-template-areas: "back back" "head head" "rom opts" "seed opts" "go opts" "souldew opts" ". opts" "note note"; }
+    [data-theme="pokedex"] .c-options .grid { grid-template-columns: 1fr; }
+    [data-theme="pokedex"] .c-options { position: relative; }
+    [data-theme="pokedex"] .c-options::before {               /* the Pokédex hinge between the two panels */
+      content: ""; position: absolute; left: -22px; top: 0; bottom: 0; width: 9px; border-radius: 4px;
+      background: linear-gradient(90deg, #08080a 0 3px, #c4161f 3px 6px, #08080a 6px); }
+  }
+
+  /* ===== Volt neon: black, electric yellow/cyan glow, wide 3-column options ===== */
+  [data-theme="neon"] {
+    --bg: #050608; --panel: rgba(10,14,18,.92); --panel2: #0e1419; --line: rgba(34,229,255,.28);
+    --text: #e9fbff; --muted: #7fa3ab; --accent: #f8e71c; --accent2: #22e5ff; --accent-ink: #050608;
+    --glow: rgba(248,231,28,.55); --drop-over: rgba(34,229,255,.08); --radius: 6px; --main-width: 1040px; --ok: #39ff9c;
+    --bg-image: radial-gradient(700px 380px at 85% -10%, rgba(34,229,255,.16), transparent 70%),
+                radial-gradient(600px 360px at 0% 100%, rgba(248,231,28,.10), transparent 70%),
+                linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px);
+    --card-shadow: 0 0 0 1px rgba(34,229,255,.06), 0 0 26px rgba(34,229,255,.08);
+  }
+  [data-theme="neon"] body { background-size: auto, auto, 32px 32px, 32px 32px; }
+  [data-theme="neon"] h1 { text-transform: uppercase; letter-spacing: 1.5px; text-shadow: 0 0 14px rgba(34,229,255,.55); }
+  [data-theme="neon"] .brand h1 em { text-shadow: 0 0 18px var(--glow); }
+  [data-theme="neon"] .step, [data-theme="neon"] #status, [data-theme="neon"] .note { font-family: Consolas, "Cascadia Mono", monospace; }
+  [data-theme="neon"] .step { color: var(--accent2); text-shadow: 0 0 8px rgba(34,229,255,.6); }
+  [data-theme="neon"] .bolt { box-shadow: 0 0 22px var(--glow), 0 0 0 1px var(--accent); }
+  [data-theme="neon"] label.opt { border: 1px solid rgba(34,229,255,.14); }
+  [data-theme="neon"] label.opt:hover { border-color: var(--accent2); box-shadow: 0 0 14px rgba(34,229,255,.25); }
+  [data-theme="neon"] #drop { border-color: rgba(34,229,255,.4); }
+  [data-theme="neon"] #go { text-transform: uppercase; letter-spacing: 3px; font-size: 17px; text-shadow: 0 0 1px #0008;
+    box-shadow: 0 0 18px var(--glow), 0 0 48px rgba(248,231,28,.25); }
+  [data-theme="neon"] .game { border-color: rgba(34,229,255,.35); box-shadow: 0 0 22px rgba(34,229,255,.1); }
+  [data-theme="neon"] .game:hover:not(:disabled) { border-color: var(--accent); box-shadow: 0 0 26px var(--glow); }
+  [data-theme="neon"] #view-home { max-width: 680px; }
+  @media (min-width: 900px) {
+    [data-theme="neon"] #view-vw2:not([hidden]) {
+      display: grid; grid-template-columns: 2fr 1fr; column-gap: 16px; align-items: stretch;
+      grid-template-areas: "back back" "head head" "rom seed" "opts opts" "go go" "souldew souldew" "note note"; }
+    [data-theme="neon"] .c-options .grid { grid-template-columns: repeat(3, 1fr); }
+  }
+
+  /* ===== Pokédex tab ===== */
+  #view-dex { max-width: max(var(--main-width), 1000px); }
+  .switch { background: transparent; border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; color: var(--muted);
+            font-size: 13.5px; }
+  .switch:hover { color: var(--text); }
+  .note .switch { margin-top: 12px; }
+  .dex-top { display: flex; justify-content: space-between; align-items: center; margin-right: 150px; }
+  .dex-top .back { margin: 0; }
+  .dex-layout { display: grid; gap: 16px; }
+  @media (min-width: 900px) { .dex-layout { grid-template-columns: 280px 1fr; align-items: start; }
+                              .dex-team { position: sticky; top: 16px; } }
+  .dex-team, .dex-search { padding: 16px; }
+  .where { text-transform: none; letter-spacing: 0; font-weight: 400; }
+  .hint { color: var(--muted); font-size: 13px; margin: 0; }
+  .mon { display: flex; width: 100%; gap: 10px; align-items: center; text-align: left; padding: 9px 11px; margin-bottom: 8px;
+         background: var(--panel2); }
+  .mon.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+  .mon .lv { margin-left: auto; color: var(--muted); font-size: 13px; white-space: nowrap; }
+  .mon b { display: block; font-size: 14.5px; }
+  .mon small { color: var(--muted); font-size: 12px; }
+  .hpbar { height: 4px; border-radius: 2px; background: var(--line); margin-top: 4px; overflow: hidden; }
+  .hpbar i { display: block; height: 100%; background: var(--ok); }
+  .t { display: inline-block; min-width: 62px; text-align: center; border-radius: 6px; padding: 1px 8px; font-size: 12px;
+       font-weight: 700; color: #fff; text-shadow: 0 1px 1px #0006; }
+  .dex-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
+  .dex-head h2 { margin: 0; font-size: 26px; }
+  .dex-head .num { color: var(--muted); }
+  .forms { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 4px; }
+  .forms button { padding: 4px 10px; font-size: 12.5px; border-radius: 999px; }
+  .forms button.sel { border-color: var(--accent); color: var(--accent); }
+  .dex-cols { display: grid; gap: 22px; grid-template-columns: 1fr; margin-top: 12px; }
+  .dex-cols .you { margin-top: 0; }                    /* level with the stat bars */
+  .kv.abil { margin-top: 14px; }
+  /* moves in their type's colour */
+  .mvname, .kv span.mvname { color: color-mix(in srgb, var(--tc) 85%, #fff); font-weight: 700; }   /* beats ".kv span" (grey labels) */
+  .mvnum { color: var(--muted); font-size: 12px; margin-left: 4px; font-variant-numeric: tabular-nums; }
+  .ivs b.plusv { color: var(--ok); }
+  select.mvsel { border: 1px solid color-mix(in srgb, var(--tc) 80%, transparent) !important;
+                 border-left: 4px solid var(--tc) !important; }
+  details.mventry { border-left: 4px solid var(--tc); padding-left: 10px; border-radius: 6px; margin-bottom: 3px;
+                    background: color-mix(in srgb, var(--tc) 9%, transparent); border-bottom: 0; }
+  @media (min-width: 700px) { .dex-cols { grid-template-columns: 1.3fr 1fr; } }
+  .stat { display: grid; grid-template-columns: 52px 34px 1fr; gap: 8px; align-items: center; font-size: 13.5px; margin: 3px 0; }
+  .stat span:first-child { color: var(--muted); }
+  .stat b { text-align: right; }
+  .bar { height: 9px; border-radius: 5px; background: var(--panel2); overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: 5px; }
+  .stat.total { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 6px; }
+  .plus { color: #ff8a65; } .minus { color: #64b5f6; }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 13.5px; }
+  .kv span { color: var(--muted); }
+  .you { margin-top: 16px; border-left: 3px solid var(--accent); padding: 10px 14px; background: var(--panel2); border-radius: 10px; }
+  .you h3, .dex-moves h3 { margin: 0 0 8px; font-size: 15px; }
+  .ivs { display: grid; grid-template-columns: repeat(8, auto); gap: 2px 10px; font-size: 12.5px; margin-top: 8px; }
+  .ivs span { color: var(--muted); }
+  .tabs { display: flex; gap: 6px; margin: 18px 0 10px; flex-wrap: wrap; }
+  .tabs button { padding: 6px 14px; font-size: 13.5px; }
+  .tabs button.sel { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  table.moves { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  table.moves th { text-align: left; color: var(--muted); font-weight: 600; font-size: 12px; padding: 4px 6px;
+                   border-bottom: 1px solid var(--line); }
+  table.moves td { padding: 4px 6px; border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent); }
+  table.moves td.n { text-align: right; font-variant-numeric: tabular-nums; }
+  table.moves tr.known td { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+  table.moves tr.known td:nth-child(2)::after { content: " ✓"; color: var(--accent); }
+  table.moves tr.loc td { color: var(--accent2); font-weight: 600; padding-top: 12px; }
+  .cat { font-size: 12px; color: var(--muted); }
+  select.formpick { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px;
+                    padding: 3px 6px; font: inherit; font-size: 13px; margin-right: 6px; }
+  select.formpick option { background: #1e2126; color: #eceef1; }
+  /* Pokédex header (no logo light) */
+  .dex-header { margin: 6px 0 18px; }
+  .dex-header h1 { font-size: 24px; }
+  /* team / PC panel on the left */
+  .pcbox summary { color: var(--muted); font-size: 13px; margin: 6px 0; }
+  .mon[draggable] { cursor: grab; }
+  .mon.pcmon { padding: 6px 9px; margin-bottom: 5px; }
+  .mon.pcmon b { font-size: 13.5px; }
+  .msprite { flex: none; width: 38px; height: 38px; display: grid; place-items: center; overflow: hidden; margin-left: 2px; }
+  .msprite img { width: 56px; height: 56px; max-width: none; image-rendering: pixelated; pointer-events: none; }
+  .mon .lv { align-self: flex-start; text-align: right; line-height: 1.25; }
+  .mon .pot { display: block; font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums;
+              color: color-mix(in srgb, var(--accent) 55%, var(--muted)); }
+  [data-theme="glass"] .mon .pot { color: color-mix(in srgb, var(--accent2) 55%, var(--muted)); }
+  .mon .pot i { font-style: normal; font-size: 10.5px; opacity: .75; margin-right: 2px; }
+  .potlv { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); margin: 2px 0 6px; cursor: default; }
+  .potlv input { flex: 1; accent-color: var(--accent2); min-width: 0; }
+  .potlv b { color: var(--text); min-width: 24px; text-align: right; font-variant-numeric: tabular-nums; }
+  .dex-team { max-height: calc(100vh - 32px); overflow-y: auto; }
+  .dragnote { margin-top: 10px; font-size: 12px; }
+  /* now battling */
+  #battle { border: 1px solid var(--accent); border-radius: 12px; padding: 10px; margin-bottom: 14px;
+            background: color-mix(in srgb, var(--accent) 7%, transparent); }
+  #battle .bhead { display: flex; gap: 8px; align-items: center; }
+  #battle .bhead .sprite { width: 56px; height: 56px; margin: 0; }
+  #battle .kind { display: flex; gap: 5px; align-items: center; margin: 8px 0; }
+  #battle .kind button { padding: 3px 12px; font-size: 12.5px; border-radius: 999px; }
+  #battle .kind button.sel { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  #battle .weak .t { min-width: 0; font-size: 10.5px; padding: 0 5px; }
+  table.bcatch { margin-top: 6px; } table.bcatch td, table.bcatch th { font-size: 12px; padding: 3px 4px; }
+  table.bcatch td:not(:first-child), table.bcatch th:not(:first-child) { text-align: right; }
+  /* team builder: wide, slots left, analysis right */
+  #view-dex.wide { max-width: 1600px; }
+  #view-dex.wide .dex-layout { grid-template-columns: 290px 1fr; }
+  .bgrid { display: grid; gap: 18px; }
+  @media (min-width: 1250px) { .bgrid { grid-template-columns: 1fr 370px; align-items: start; } }
+  .bslots { display: grid; grid-template-columns: repeat(auto-fill, minmax(225px, 1fr)); gap: 10px; }
+  .bslot { position: relative; padding: 10px 12px; border-radius: 14px; background: var(--panel2); border: 1px solid var(--line);
+           min-height: 230px; transition: border-color .12s, box-shadow .12s; }
+  .bslot.over { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
+  .bslot.empty { display: flex; align-items: center; justify-content: center; color: var(--muted); border-style: dashed; font-size: 13px; }
+  .btop { display: flex; gap: 8px; align-items: center; }
+  .btop .sprite { width: 64px; height: 64px; margin: 0; flex: none; }
+  .binfo { display: grid; gap: 3px; min-width: 0; }
+  .binfo b { font-size: 15px; } .binfo small { color: var(--muted); font-size: 11.5px; }
+  .binfo .t { min-width: 0; font-size: 11px; padding: 0 6px; }
+  .bfields { display: grid; grid-template-columns: 58px 1fr; gap: 5px 8px; align-items: center; margin-top: 8px; font-size: 12.5px; }
+  .bfields label { color: var(--muted); font-size: 11.5px; }
+  .bmoves { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; grid-column: 1 / -1; }
+  .bfields label.full { grid-column: 1 / -1; margin-top: 2px; }
+  .bsel { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; font: inherit;
+          font-size: 12.5px; padding: 4px 6px; min-width: 0; width: 100%; }
+  .bsel option { background: #1e2126; color: #eceef1; }
+  .bx { position: absolute; top: 6px; right: 6px; padding: 0 8px; font-size: 14px; border-radius: 999px; line-height: 22px; }
+  .bpanel { background: var(--panel2); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin-bottom: 10px; }
+  .bpanel .step { margin: 0 0 8px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 5px; }
+  .tile { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 5px 3px; border-radius: 10px;
+          border: 1px solid var(--line); background: var(--panel); cursor: default; }
+  .tile .t { min-width: 0; width: 100%; font-size: 10.5px; padding: 1px 2px; }
+  .tile span { display: flex; gap: 5px; font-size: 13px; }
+  /* counts as solid badges: red = weak (or nobody hits it), green = resist / hits it, grey = 0 */
+  .tile b { min-width: 24px; padding: 1px 7px; border-radius: 999px; text-align: center; font-weight: 800; color: #fff;
+            box-shadow: 0 1px 3px rgba(0,0,0,.35); }
+  .tile b.w { background: #dc2626; } .tile b.r { background: #16a34a; }
+  .tile b.z { background: rgba(127,127,127,.25); color: rgba(255,255,255,.55); box-shadow: none; }
+  .tile.neg { background: color-mix(in srgb, #dc2626 18%, var(--panel)); border-color: color-mix(in srgb, #dc2626 55%, transparent); }
+  .tile.neg2 { background: color-mix(in srgb, #dc2626 32%, var(--panel)); border: 2px solid #ef4444; }
+  .tile.pos { background: color-mix(in srgb, #16a34a 16%, var(--panel)); border-color: color-mix(in srgb, #16a34a 55%, transparent); }
+  /* team builder: black edge on type chips and weak / resist badges so they stand apart */
+  .bslot .t, .bpanel .t, table.btab .t, .tile b { border: 1.5px solid #000; }
+  .tile b { padding: 0 6px; }
+  table.btab td { font-size: 12px; vertical-align: middle; }
+  table.btab td .t { min-width: 60px; }
+  .locked { display: flex; align-items: center; gap: 10px; padding: 6px 2px; border-bottom: 1px solid var(--line); color: var(--muted); }
+  .locked button { margin-left: auto; padding: 3px 12px; font-size: 12.5px; border-radius: 999px; }
+  .lockbtn { margin-left: auto; padding: 2px 10px; font-size: 12px; border-radius: 999px; }
+  .shopitems { padding: 4px 0 4px 16px; }
+  .shopitems .entry { padding: 4px 2px; }
+  .shopitems .entry summary { font-size: 13.5px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin: 0 0 8px; }
+  .chips span { color: var(--muted); font-size: 12px; min-width: 64px; }
+  .chips button { padding: 3px 10px; font-size: 12.5px; border-radius: 999px; }
+  .chips button[style] { border-left: 4px solid var(--tc); }
+  .chips button.sel { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .chips + .entry, .chips + details { margin-top: 6px; }
+  .sprite { width: 72px; height: 72px; object-fit: contain; image-rendering: pixelated; align-self: center; margin: -6px 0; }
+  .weak { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 3px 0; font-size: 13px; }
+  .weak b { min-width: 26px; color: var(--muted); }
+  .weak .t { min-width: 52px; font-size: 11px; }
+  .ctab td:not(:first-child), .ctab th:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+  .ctab td { font-size: 13px; }
+  .typegrid-wrap { overflow-x: auto; }
+  /* always fits the card: fixed layout, the row-name column fixed, the 17/18 type columns share the rest equally */
+  table.typegrid { border-collapse: collapse; font-size: 12px; width: 100%; table-layout: fixed; }
+  table.typegrid th { padding: 2px 1px; }
+  table.typegrid tr:first-child > th:first-child { width: 74px; }
+  table.typegrid th .t { display: block; min-width: 0; width: 100%; box-sizing: border-box; padding: 2px 0; font-size: 10.5px;
+                         text-align: center; overflow: hidden; }
+  table.typegrid tr > th:first-child .t { font-size: 11.5px; }                      /* row names: all the same width */
+  table.typegrid td { width: auto; }
+  .caticon { width: 26px; height: 15px; vertical-align: -3px; flex: none; }
+  .itemicon { display: inline-grid; place-items: center; width: 26px; height: 22px; vertical-align: middle; margin: -4px 6px -4px 0; }
+  .itemicon img { width: 30px; height: 30px; max-width: none; image-rendering: pixelated; }
+  table.typegrid th.corner { font-size: 10px; color: var(--muted); font-weight: 600; text-align: left; }
+  table.typegrid td { width: 30px; height: 26px; text-align: center; border: 1px solid color-mix(in srgb, var(--line) 60%, transparent); font-weight: 700; }
+  table.typegrid td.x2 { background: #2e9e5b; color: #fff; }
+  table.typegrid td.xh { background: #b8453f; color: #fff; }
+  table.typegrid td.x0 { background: #111; color: #888; }
+  table.typegrid tr:hover td, table.typegrid tr:hover th, table.typegrid .colhi { outline: 1px solid var(--accent); }
+  table.typegrid td:hover { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .evo-line { margin: 0 0 12px; display: grid; gap: 5px; }
+  .evo-line div { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+  .evo-line button { padding: 3px 12px; font-size: 13.5px; border-radius: 999px; }
+  .evo-line button.sel { border-color: var(--accent); color: var(--accent); }
+  .evo-line .meta { font-size: 13px; }
+  .gamepick { margin-bottom: 6px; }
+  .gamepick span { color: var(--muted); font-size: 13px; }
+  .gamepick select { flex: 1; background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: 10px;
+                     padding: 8px 10px; font: inherit; font-size: 14px; }
+  .gamepick option { background: #1e2126; color: #eceef1; }
+  #dexStatus { margin: 0 0 8px; min-height: 0; }
+  #dexStatus:empty { display: none; }
+  .modes { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+  .modes button { padding: 6px 14px; font-size: 13.5px; border-radius: 999px; }
+  .modes button.sel { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  table.moves tr.mv { cursor: pointer; }
+  table.moves tr.mv:hover td { background: color-mix(in srgb, var(--text) 6%, transparent); }
+  table.moves tr.desc td { color: var(--muted); font-size: 13px; padding: 2px 6px 10px 18px; border-bottom: 1px solid var(--line); }
+  details.ab { margin: 0 0 4px; }
+  details.ab summary { color: var(--text); font-size: 13.5px; }
+  details.ab p, .entry p { margin: 4px 0 6px; color: var(--muted); font-size: 13px; }
+  .entry { border-bottom: 1px solid var(--line); padding: 8px 2px; }
+  .entry summary { color: var(--text); font-size: 14.5px; list-style: none; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .entry summary::-webkit-details-marker { display: none; }
+  .entry summary::before { content: "›"; color: var(--muted); transition: transform .12s; display: inline-block; width: 10px; }
+  .entry[open] summary::before { transform: rotate(90deg); }
+  .entry .meta { color: var(--muted); font-size: 12.5px; }
+  .learners { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+  .learners button { padding: 2px 9px; font-size: 12.5px; border-radius: 999px; display: inline-flex; align-items: center; gap: 3px; }
+  .learners button:has(.micon) { padding-left: 2px; }
+  .micon { width: 30px; height: 30px; margin: -7px 0 -7px -2px; image-rendering: pixelated; pointer-events: none; }
+  /* Pow / Acc / PP in the Moves list: bold numbers, each in its own colour */
+  .mstat { margin-left: 10px; color: var(--muted); }
+  /* Moves list: name on the left, type / category / Pow / Acc / PP in fixed columns on the right */
+  #dexPage { container-type: inline-size; }
+  .entry summary.mvrow { display: grid; grid-template-columns: 10px minmax(0, 1fr) 76px 96px 76px 76px 62px; gap: 0 10px; }
+  .mvrow .mvn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mvrow .t { min-width: 0; width: 100%; box-sizing: border-box; }
+  .mvrow .mcat { color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+  .mvrow .mstat { margin-left: 0; font-size: 12.5px; white-space: nowrap; }
+  .mvrow .mleft { display: contents; }
+  @container (max-width: 560px) {                       /* too narrow: name, type and category flow on the left, numbers stay right */
+    .entry summary.mvrow { grid-template-columns: 10px minmax(0, 1fr) 76px 76px 62px; }
+    .mvrow .mleft { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
+    .mvrow .t { width: auto; min-width: 62px; }
+  }
+  .mstat b { font-weight: 800; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+  /* neon colours that no type uses, on a dark pill, so they pop even on a row tinted in a similar type colour */
+  .mstat b { display: inline-block; min-width: 30px; text-align: center; padding: 1px 6px; margin-left: 3px; border-radius: 6px;
+             background: rgba(0,0,0,.32); border: 1px solid rgba(255,255,255,.07); color: var(--mc); font-weight: 700; }
+  .mstat.pow { --mc: #ff8080; } .mstat.acc { --mc: #7fc2ff; } .mstat.pp { --mc: #9edc7c; }   /* clear, not neon */
+  .mon .total { display: block; color: var(--accent); font-size: 12px; font-weight: 600; }
+  .ivs b.tot { color: var(--accent); }
+  .empty { color: var(--muted); padding: 30px 0; text-align: center; }
+  [data-theme="pokedex"] .dex-main > .card:not(.dex-search), [data-theme="pokedex"] #dexPage.card { background: #0f1a12;
+    border-color: #2c4a33; }
+  [data-theme="neon"] table.moves th, [data-theme="neon"] .stat span:first-child { font-family: Consolas, monospace; }
+
+  /* layout areas (used by the two-panel themes) */
+  .c-back { grid-area: back; justify-self: start; } .c-head { grid-area: head; } .c-rom { grid-area: rom; }
+  .c-options { grid-area: opts; } .c-seed { grid-area: seed; } .c-go { grid-area: go; } .c-souldew { grid-area: souldew; }
+  .c-note { grid-area: note; }
+</style>
+</head>
+<body>
+<div id="themePick" title="Change the look of Weshonator">
+  <span>🎨</span>
+  <select id="theme" aria-label="Theme">
+    <option value="classic">Classic</option>
+    <option value="glass">Glass</option>
+    <option value="pokedex">Pokédex</option>
+    <option value="neon">Volt neon</option>
+  </select>
+</div>
+<main id="view-home">
+  <div class="brand">
+    <div class="bolt logo">⚡</div>
+    <h1>Weshonator <em>3000</em></h1>
+    <p>Pick a game</p>
+  </div>
+  <div class="games">
+    <button class="game" data-view="vw2">
+      <div class="badge" style="background:linear-gradient(135deg,#f5c542,#ffe28a)">VW2</div>
+      <div><b>Volt White 2 Redux</b><span>Special encounter randomizer – legendaries, starters, gifts, eggs</span></div>
+      <div class="arrow">›</div>
+    </button>
+    <button class="game" data-view="dex">
+      <div class="badge" style="background:linear-gradient(135deg,#ff5a5f,#ffb3b5)">DEX</div>
+      <div><b>Pokédex</b><span>Volt White 2 Redux stats, abilities and moves – plus your live team from souldew</span></div>
+      <div class="arrow">›</div>
+    </button>
+    <button class="game" data-view="roms">
+      <div class="badge" style="background:linear-gradient(135deg,#6fb3ff,#c3defc)">ROM</div>
+      <div><b>ROMs</b><span>Max friendship, fast-hatching eggs and Rare Candies for your other souldew games – patched automatically</span></div>
+      <div class="arrow">›</div>
+    </button>
+  </div>
+  <p class="note">Version %%VERSION%% · updates arrive automatically while Weshonator runs in the tray (⚡ by the clock)</p>
+</main>
+
+<main id="view-vw2" hidden>
+  <button class="back c-back" data-view="home">‹ All games</button>
+  <header class="c-head">
+    <div class="bolt">⚡</div>
+    <div>
+      <h1>VW2 Redux Special Encounter Randomizer</h1>
+      <p class="sub">Legendaries, static battles, starters, gifts, fossils and eggs – the ones souldew can't touch.</p>
+    </div>
+  </header>
+
+  <section class="card c-rom">
+    <p class="step">1 · Your ROM</p>
+    <div id="drop" tabindex="0">
+      <div class="big" id="dropTitle">Drop your Volt White 2 Redux .nds here</div>
+      <div class="small" id="dropSub">or click to choose the file – it never leaves your computer</div>
+    </div>
+    <input type="file" id="file" accept=".nds" hidden>
+  </section>
+
+  <section class="card c-options">
+    <p class="step">2 · What to randomize</p>
+    <div class="grid">
+      <label class="opt"><input type="checkbox" id="k_legendary" checked><div><b>Legendary encounters</b><span>Become a random legendary or mythical</span></div></label>
+      <label class="opt"><input type="checkbox" id="k_static" checked><div><b>Static battles</b><span>Volcarona, Lapras, Rotom… become anything</span></div></label>
+      <label class="opt"><input type="checkbox" id="k_starter" checked><div><b>Starters</b><span>Bianca's three starters</span></div></label>
+      <label class="opt"><input type="checkbox" id="k_gift" checked><div><b>Gift Pokémon</b><span>Jugglers, monkeys, fossils, Eevee, Zorua…</span></div></label>
+      <label class="opt"><input type="checkbox" id="k_egg" checked><div><b>Gift eggs</b><span>Ranch egg, Brawly's egg, Manaphy egg…</span></div></label>
+      <label class="opt"><input type="checkbox" id="o_fasteggs" checked><div><b>Fast-hatching eggs</b><span>Gift eggs hatch within a few steps</span></div></label>
+      <label class="opt"><input type="checkbox" id="o_screen" checked><div><b>Show new starters on the selection screen</b><span>So you know which ball is which</span></div></label>
+      <label class="opt"><input type="checkbox" id="o_candies"><div><b>999 Rare Candies</b><span>Added to your bag right after you get your starter</span></div></label>
+      <label class="opt"><input type="checkbox" id="o_friendship"><div><b>Max friendship</b><span>Every Pokémon starts at max friendship when caught or received</span></div></label>
+    </div>
+  </section>
+
+  <section class="card c-seed">
+    <p class="step">3 · Seed <span style="text-transform:none;letter-spacing:0">(optional – same seed gives the same result)</span></p>
+    <div class="row">
+      <input type="text" id="seed" placeholder="random" spellcheck="false">
+      <button id="dice" title="New random seed">🎲</button>
+    </div>
+  </section>
+
+  <section class="card c-go">
+    <button id="go" disabled>Randomize</button>
+    <div id="status"></div>
+    <div class="after" id="after">
+      <button id="dlRom">Download ROM again</button>
+      <button id="dlSpoiler">Download spoiler log</button>
+    </div>
+    <details id="starterBox" style="display:none">
+      <summary>Peek at your starters (small spoiler)</summary>
+      <div class="starters" id="starterChips"></div>
+    </details>
+  </section>
+
+  <section class="card c-souldew">
+    <p class="step">souldew · automatic</p>
+    <p style="margin:0 0 8px">While <b>Weshonator 3000</b> is running (the ⚡ icon by the clock), every <b>new souldew Volt White 2 Redux run</b>
+      gets its special encounters randomized automatically – your ROM in the run, right after souldew builds it.
+      A spoiler file is put next to it in the run folder.</p>
+    <p style="margin:0;color:var(--muted);font-size:13.5px">Right-click the tray icon to turn it on or off, choose what to randomize, or
+      start Weshonator with Windows. Runs made before you turned it on are never touched. (Needs the .exe version of the app.)</p>
+  </section>
+
+  <p class="note c-note">Overworld sprites, cries and some dialogue still show the original Pokémon – what you battle or receive is the new one.
+    <br><button class="switch" data-view="dex">Open the Pokédex ›</button></p>
+</main>
+
+<main id="view-roms" hidden>
+  <button class="back c-back" data-view="home">‹ All games</button>
+  <header class="c-head">
+    <div class="bolt">⚡</div>
+    <div>
+      <h1>ROMs</h1>
+      <p class="sub">Extras for your other souldew games, put into your ROM right after souldew builds a new run.</p>
+    </div>
+  </header>
+
+  <section class="card">
+    <p class="step">Patch new runs with</p>
+    <div class="grid">
+      <label class="opt"><input type="checkbox" id="r_friendship"><div><b>Max friendship</b><span>Every Pokémon starts at max friendship when caught, hatched or received</span></div></label>
+      <label class="opt"><input type="checkbox" id="r_fasteggs"><div><b>Fast-hatching eggs</b><span>Every egg hatches at the first step check (a few hundred steps at most)</span></div></label>
+      <label class="opt"><input type="checkbox" id="r_candies"><div><b>999 Rare Candies</b><span>Added to your bag right after you get your starter – Black / White and Black 2 / White 2 only</span></div></label>
+    </div>
+    <p id="romsNoTray" class="hint" style="margin-top:10px" hidden>These work through the tray app: open Weshonator 3000 from the ⚡ icon by the clock to turn them on.</p>
+  </section>
+
+  <section class="card">
+    <p class="step">Games</p>
+    <p style="margin:0 0 8px">Black / White · Black 2 / White 2 · X / Y · Sun / Moon · Ultra Sun / Ultra Moon</p>
+    <p style="margin:0;color:var(--muted);font-size:13.5px">Only <b>your</b> ROM of a run is patched, once, and only runs souldew builds
+      after you switch an option on – a run you're already playing is never touched. Rare Candies can't be added to X / Y, Sun / Moon or
+      Ultra Sun / Ultra Moon yet (their story scripts work very differently). Volt White 2 Redux has its own options in its randomizer. Omega Ruby / Alpha Sapphire isn't supported. The tray menu has the same switches under
+      “Other games”.</p>
+  </section>
+</main>
+
+<main id="view-dex" hidden>
+  <div class="dex-top">
+    <button class="back" data-view="home">‹ All games</button>
+    <button class="switch" data-view="vw2">Randomizer ›</button>
+  </div>
+  <header class="dex-header">
+    <h1 id="dexTitle">Pokédex · Volt White 2 Redux</h1>
+    <p class="sub">Stats, abilities and moves read from the game itself – randomized ones included.</p>
+  </header>
+  <div class="dex-layout">
+    <aside class="card dex-team">
+      <div id="battle" hidden></div>
+      <p class="step">My team <span id="teamWhere" class="where"></span></p>
+      <div id="team"></div>
+      <p id="teamHint" class="hint">Your souldew team shows up here live while Weshonator 3000 runs in the tray
+        (⚡ by the clock) and you play a run in souldew.</p>
+      <div id="pcWrap" hidden>
+        <p class="step" style="margin-top:14px">PC <span id="pcSaved" class="where"></span></p>
+        <label class="potlv" title="The small number under each stat total: what it would be at this level">
+          <span>Potential at Lv</span><input type="range" id="potLv" min="1" max="100" value="50"><b id="potLvVal">50</b></label>
+        <div id="pc"></div>
+      </div>
+      <p class="hint dragnote" id="dragNote" hidden>Drag a Pokémon into the team builder, or click it to open its page.</p>
+    </aside>
+    <section class="dex-main">
+      <div class="card dex-search">
+        <div class="row gamepick" id="gamePick">
+          <span>Game</span><select id="dexGame" aria-label="Game"><option value="">Volt White 2 Redux (built in)</option></select>
+        </div>
+        <p id="dexStatus" class="hint"></p>
+        <div class="modes" id="dexModes">
+          <button data-mode="mon" class="sel">Pokémon</button><button data-mode="move">Moves</button><button
+            data-mode="ability">Abilities</button><button data-mode="item">Items</button><button
+            data-mode="types">Type chart</button><button data-mode="shops">Shops</button><button
+            data-mode="builder">Team builder</button>
+        </div>
+        <div class="row">
+          <input type="text" id="dexSearch" list="dexNames" placeholder="Search a Pokémon – e.g. Mewtwo" spellcheck="false" autocomplete="off">
+          <button id="dexGo">Show</button>
+        </div>
+        <datalist id="dexNames"></datalist>
+      </div>
+      <div id="dexPage"></div>
+    </section>
+  </div>
+</main>
+
+<script id="data">
+const DATA = /*DATA*/null;
+let DEX = /*DEX*/null;
+</script>
+<script id="core">
+// ---------- ROM helpers (Nintendo DS file system, NARC, overlay decompression) ----------
+function u16(b, o) { return b[o] | (b[o + 1] << 8); }
+function u32(b, o) { return (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0; }
+
+function ndsFiles(b) {
+  const fntOff = u32(b, 0x40), fatOff = u32(b, 0x48), fatSize = u32(b, 0x4C);
+  const fat = [];
+  for (let i = 0; i < fatSize / 8; i++) fat.push([u32(b, fatOff + 8 * i), u32(b, fatOff + 8 * i + 4)]);
+  const paths = {};
+  (function walk(dirId, prefix, depth) {
+    if (depth > 32) throw new Error("bad file table");
+    const entry = fntOff + (dirId & 0xFFF) * 8;
+    let pos = fntOff + u32(b, entry), fileId = u16(b, entry + 4);
+    for (;;) {
+      const len = b[pos++];
+      if (len === 0) break;
+      let name = "";
+      for (let i = 0; i < (len & 0x7F); i++) name += String.fromCharCode(b[pos + i]);
+      pos += len & 0x7F;
+      if (len & 0x80) { const sub = u16(b, pos); pos += 2; walk(sub, prefix + name + "/", depth + 1); }
+      else paths[prefix + name] = fileId++;
+    }
+  })(0xF000, "", 0);
+  return { fat, paths };
+}
+
+function narcMembers(b, start) {
+  if (String.fromCharCode(b[start], b[start + 1], b[start + 2], b[start + 3]) !== "NARC") throw new Error("not a NARC");
+  let pos = start + u16(b, start + 0x0C);
+  const btafSize = u32(b, pos + 4), count = u16(b, pos + 8);
+  const entries = [];
+  for (let i = 0; i < count; i++) entries.push([u32(b, pos + 12 + 8 * i), u32(b, pos + 16 + 8 * i)]);
+  pos += btafSize;
+  pos += u32(b, pos + 4);                     // skip BTNF
+  const base = pos + 8;                       // GMIF data
+  return entries.map(([s, e]) => [base + s, base + e]);
+}
+
+function blzDecompress(data) {
+  const n = data.length, endInfo = u32(data, n - 8), incLen = u32(data, n - 4);
+  if (incLen === 0) return data.slice();
+  const headerLen = endInfo >>> 24, encLen = endInfo & 0xFFFFFF;
+  const out = new Uint8Array(n + incLen); out.set(data);
+  let src = n - headerLen, dst = out.length; const stop = n - encLen;
+  while (src > stop) {
+    let flags = out[--src];
+    for (let i = 0; i < 8; i++) {
+      if (src <= stop) break;
+      if (flags & 0x80) {
+        const b1 = out[--src], b2 = out[--src];
+        const disp = (((b1 & 0xF) << 8) | b2) + 3;
+        for (let k = (b1 >> 4) + 3; k > 0; k--) { dst--; out[dst] = out[dst + disp]; }
+      } else { out[--dst] = out[--src]; }
+      flags = (flags << 1) & 0xFF;
+    }
+  }
+  return out;
+}
+
+// ---------- seeded random ----------
+function seedRandom(str) {
+  let h1 = 1779033703, h2 = 3144134277, h3 = 1013904242, h4 = 2773480762;
+  for (let i = 0; i < str.length; i++) {
+    const k = str.charCodeAt(i);
+    h1 = h2 ^ Math.imul(h1 ^ k, 597399067); h2 = h3 ^ Math.imul(h2 ^ k, 2869860233);
+    h3 = h4 ^ Math.imul(h3 ^ k, 951274213); h4 = h1 ^ Math.imul(h4 ^ k, 2716044179);
+  }
+  h1 = Math.imul(h3 ^ (h1 >>> 18), 597399067); h2 = Math.imul(h4 ^ (h2 >>> 22), 2869860233);
+  h3 = Math.imul(h1 ^ (h3 >>> 17), 951274213); h4 = Math.imul(h2 ^ (h4 >>> 19), 2716044179);
+  let a = (h1 ^ h2 ^ h3 ^ h4) >>> 0, b = (h2 ^ h1) >>> 0, c = (h3 ^ h1) >>> 0, d = (h4 ^ h1) >>> 0;
+  return function () {          // sfc32
+    a >>>= 0; b >>>= 0; c >>>= 0; d >>>= 0;
+    let t = (a + b) | 0; a = b ^ (b >>> 9); b = (c + (c << 3)) | 0; c = (c << 21) | (c >>> 11);
+    d = (d + 1) | 0; t = (t + d) | 0; c = (c + t) | 0;
+    return (t >>> 0) / 4294967296;
+  };
+}
+
+// ---------- randomizer ----------
+const STARTERS = ["Snivy", "Tepig", "Oshawott"];
+const STARTER_OVERLAY_FILE = 316, EGG_CYCLES = 0x13, FAST_EGG_CYCLES = 0;
+
+// DATA offsets are [script member, offset in member, species]; turn them into ROM offsets for THIS ROM,
+// so ROMs rebuilt by other tools (souldew / UPR) work too.
+function resolveEncounters(b, files) {
+  const scripts = narcMembers(b, files.fat[files.paths["a/0/5/6"]][0]);
+  return DATA.encounters.map(e => ({ ...e, offsets: e.offsets.map(([m, rel, sp]) => [scripts[m][0] + rel, sp]) }));
+}
+
+function checkRom(b) {
+  let encounters;
+  try { encounters = resolveEncounters(b, ndsFiles(b)); }
+  catch (e) { return "This doesn't look like a Volt White 2 Redux ROM."; }
+  for (const enc of encounters)
+    for (const [off, sp] of enc.offsets)
+      if (off + 2 > b.length || u16(b, off) !== sp)
+        return `This ROM doesn't match (${enc.name}). It needs an unrandomized copy (special encounters untouched) of the same Volt White 2 Redux version.`;
+  return null;
+}
+
+function pickSpecies(encounters, rand) {
+  const legendaries = DATA.legendary.slice().sort((x, y) => x - y);
+  const others = []; for (let i = 1; i <= DATA.names.length - 1; i++) others.push(i);
+  for (let i = others.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [others[i], others[j]] = [others[j], others[i]]; }
+  const used = new Set(), picks = {};
+  for (const enc of encounters) {
+    const orig = new Set(enc.offsets.map(o => o[1]));
+    if (enc.kind === "legendary") {
+      const pool = legendaries.filter(s => !orig.has(s));
+      picks[enc.name] = pool[Math.floor(rand() * pool.length)];
+    } else {
+      const sp = others.find(s => !used.has(s) && !orig.has(s));
+      used.add(sp); picks[enc.name] = sp;
+    }
+  }
+  return picks;
+}
+
+function starterScreenChanges(b, files, newStarters) {
+  const [s, e] = files.fat[STARTER_OVERLAY_FILE];
+  const raw = b.slice(s, e);
+  const old = [0xEF, 0x01, 0xF2, 0x01, 0xF5, 0x01];
+  const find = (arr) => { outer: for (let i = 0; i <= arr.length - 6; i++) { for (let k = 0; k < 6; k++) if (arr[i + k] !== old[k]) continue outer; return i; } return -1; };
+  const pos = find(raw);
+  if (pos < 0) return null;
+  const table = new Uint8Array(6);
+  newStarters.forEach((sp, i) => { table[2 * i] = sp & 0xFF; table[2 * i + 1] = sp >> 8; });
+  const before = blzDecompress(raw), at = find(before);
+  if (at < 0) return null;
+  const patched = raw.slice(); patched.set(table, pos);
+  const after = blzDecompress(patched), expected = before.slice(); expected.set(table, at);
+  if (after.length !== expected.length) return null;
+  for (let i = 0; i < after.length; i++) if (after[i] !== expected[i]) return null;
+  return [[s + pos, table]];
+}
+
+// Nintendo LZ10 / LZ11 decompression (Pokemon graphics archive)
+function lzDecompress(d) {
+  const kind = d[0]; let size = d[1] | (d[2] << 8) | (d[3] << 16), pos = 4;
+  if (size === 0) { size = u32(d, 4); pos = 8; }
+  if (kind !== 0x10 && kind !== 0x11) return d.slice();
+  const out = new Uint8Array(size); let o = 0;
+  while (o < size) {
+    const flags = d[pos++];
+    for (let bit = 0; bit < 8 && o < size; bit++) {
+      if (!(flags & (0x80 >> bit))) { out[o++] = d[pos++]; continue; }
+      const b0 = d[pos]; let len, disp;
+      if (kind === 0x10) { len = (b0 >> 4) + 3; disp = (((b0 & 0xF) << 8) | d[pos + 1]) + 1; pos += 2; }
+      else if ((b0 >> 4) === 0) { len = (((b0 & 0xF) << 4) | (d[pos + 1] >> 4)) + 0x11; disp = (((d[pos + 1] & 0xF) << 8) | d[pos + 2]) + 1; pos += 3; }
+      else if ((b0 >> 4) === 1) { len = (((b0 & 0xF) << 12) | (d[pos + 1] << 4) | (d[pos + 2] >> 4)) + 0x111; disp = (((d[pos + 2] & 0xF) << 8) | d[pos + 3]) + 1; pos += 4; }
+      else { len = (b0 >> 4) + 1; disp = (((b0 & 0xF) << 8) | d[pos + 1]) + 1; pos += 2; }
+      for (let k = 0; k < len && o < size; k++, o++) out[o] = out[o - disp];
+    }
+  }
+  return out;
+}
+
+// Starter screen pictures + colours (a/2/0/2): files 12-14 pictures, 0/2/4 palettes, 1/3/5 darkened palettes.
+// Copies each new starter's front picture (a/0/0/4, file species*20) and colours (species*20+18), in place.
+function starterGraphicsChanges(b, files, newStarters) {
+  const pokes = narcMembers(b, files.fat[files.paths["a/0/0/4"]][0]);
+  const screen = narcMembers(b, files.fat[files.paths["a/2/0/2"]][0]);
+  const darken = (c) => { const ch = (v) => Math.floor((v * 10 + 32) / 80);
+    return ch(c & 31) | (ch((c >> 5) & 31) << 5) | (ch((c >> 10) & 31) << 10); };
+  const words = (arr) => { const out = new Uint8Array(arr.length * 2); arr.forEach((w, i) => { out[2 * i] = w & 0xFF; out[2 * i + 1] = w >> 8; }); return out; };
+  const changes = [];
+  for (let slot = 0; slot < 3; slot++) {
+    const sp = newStarters[slot];
+    const [ps, pe] = pokes[sp * 20], [cs, ce] = pokes[sp * 20 + 18];
+    const pic = lzDecompress(b.subarray(ps, pe));
+    const tPic = screen[12 + slot], tPal = screen[2 * slot], tDark = screen[2 * slot + 1];
+    const magic = (a, o) => String.fromCharCode(a[o], a[o + 1], a[o + 2], a[o + 3]);
+    if (pic.length !== 4656 || magic(pic, 0) !== "RGCN" || tPic[1] - tPic[0] !== 4656 || magic(b, cs) !== "RLCN" ||
+        ce - cs < 0x28 + 32 || tPal[1] - tPal[0] !== 552 || tDark[1] - tDark[0] !== 552) return null;
+    changes.push([tPic[0] + 0x30, pic.slice(0x30, 0x30 + 0x1200)]);
+    const colours = []; for (let i = 1; i < 16; i++) colours.push(u16(b, cs + 0x28 + 2 * i));
+    const normal = words(colours), dark = words(colours.map(darken));
+    for (const [t, row] of [[tPal, normal], [tDark, dark]]) {
+      changes.push([t[0] + 0x28 + 2, row]);
+      const row1 = t[0] + 0x28 + 32;
+      if (b.subarray(row1, row1 + 32).some(x => x)) changes.push([row1 + 2, normal]);
+    }
+  }
+  return changes;
+}
+
+// ---------- 999 Rare Candies right after the starter ----------
+// The 6-byte "set var 0x8025 = 0" after the starter is given (script 854 @0x621) becomes a jump to code appended
+// to that script: original instruction, give item via std script 0x0AF5, jump back. The script archive grows, so it
+// is rebuilt and moved to the end of the ROM (file table, used-size and header CRC updated). Returns a new ROM or null.
+const GIFT_SCRIPT = 854, GIFT_HOOK = 0x621, GIFT_HOOK_BYTES = [0x28, 0x00, 0x25, 0x80, 0x00, 0x00];
+const RARE_CANDY = 50, GIFT_AMOUNT = 999;
+
+function crc16(b, n) {
+  let crc = 0xFFFF;
+  for (let i = 0; i < n; i++) { crc ^= b[i]; for (let k = 0; k < 8; k++) crc = (crc & 1) ? (crc >>> 1) ^ 0xA001 : crc >>> 1; }
+  return crc;
+}
+const le16 = (v) => [v & 0xFF, (v >> 8) & 0xFF];
+const le32 = (v) => [v & 0xFF, (v >> 8) & 0xFF, (v >> 16) & 0xFF, (v >>> 24) & 0xFF];
+
+function rebuildNarc(narc, members) {
+  const btafSize = u32(narc, 0x14), btnf = 0x10 + btafSize, btnfBytes = narc.subarray(btnf, btnf + u32(narc, btnf + 4));
+  const entries = []; let dataLen = 0;
+  for (const m of members) { entries.push([dataLen, dataLen + m.length]); dataLen += m.length; dataLen += (-dataLen & 3); }
+  const btafLen = 12 + 8 * members.length, gmifLen = 8 + dataLen;
+  const total = 0x10 + btafLen + btnfBytes.length + gmifLen;
+  const out = new Uint8Array(total).fill(0xFF);
+  out.set(narc.subarray(0, 8)); out.set(le32(total), 8); out.set(narc.subarray(12, 16), 12);
+  let p = 0x10;
+  out.set([0x42, 0x54, 0x41, 0x46, ...le32(btafLen), ...le16(members.length), 0, 0], p); p += 12;
+  for (const [s, e] of entries) { out.set([...le32(s), ...le32(e)], p); p += 8; }
+  out.set(btnfBytes, p); p += btnfBytes.length;
+  out.set([0x47, 0x4D, 0x49, 0x46, ...le32(gmifLen)], p); p += 8;
+  members.forEach((m, i) => out.set(m, p + entries[i][0]));
+  return out;
+}
+
+function addItemGift(rom, item = RARE_CANDY, amount = GIFT_AMOUNT) {
+  const files = ndsFiles(rom), fid = files.paths["a/0/5/6"];
+  const [start, end] = files.fat[fid];
+  const narc = rom.subarray(start, end);
+  const blobs = narcMembers(narc, 0).map(([s, e]) => narc.slice(s, e));
+  const script = blobs[GIFT_SCRIPT];
+  if (!GIFT_HOOK_BYTES.every((v, i) => script[GIFT_HOOK + i] === v)) return null;
+  const codeAt = script.length;
+  const body = [...GIFT_HOOK_BYTES, 0x09, 0x00, 0x00, 0x80, 0x09, 0x00, 0x01, 0x80,
+    0x2A, 0x00, 0x00, 0x80, ...le16(item), 0x2A, 0x00, 0x01, 0x80, ...le16(amount),
+    0x1C, 0x00, 0xF5, 0x0A, 0x0A, 0x00, 0x01, 0x80, 0x0A, 0x00, 0x00, 0x80];
+  const back = (GIFT_HOOK + 6) - (codeAt + body.length + 6);
+  const newScript = new Uint8Array(script.length + body.length + 6);
+  newScript.set(script); newScript.set([...body, 0x1E, 0x00, ...le32(back)], codeAt);
+  newScript.set([0x1E, 0x00, ...le32(codeAt - (GIFT_HOOK + 6))], GIFT_HOOK);
+  blobs[GIFT_SCRIPT] = newScript;
+  const newNarc = rebuildNarc(narc, blobs);
+  const used = Math.max(...files.fat.map(f => f[1]), u32(rom, 0x80));
+  const newStart = (used + 0x1FF) & ~0x1FF, newEnd = newStart + newNarc.length;
+  if (newEnd > (128 * 1024) * 2 ** rom[0x14]) return null;
+  const out = new Uint8Array(Math.max(rom.length, newEnd)).fill(0xFF, rom.length);
+  out.set(rom);
+  out.set(newNarc, newStart);
+  out.set([...le32(newStart), ...le32(newEnd)], u32(rom, 0x48) + 8 * fid);
+  out.set(le32(Math.max(u32(out, 0x80), newEnd)), 0x80);
+  out.set(le16(crc16(out, 0x15E)), 0x15E);
+  return out;
+}
+
+// Randomize + all extras; returns {rom: Uint8Array (new), result}
+function buildRom(b, opts) {
+  const result = randomizeRom(b, opts);
+  let out = b.slice();
+  for (const [off, data] of result.changes) out.set(data, off);
+  if (opts.rareCandies) {
+    const g = addItemGift(out);
+    if (g) { out = g; result.notes.push(`${GIFT_AMOUNT} Rare Candies right after receiving your starter.`); }
+    else result.notes.push("Couldn't add the Rare Candies.");
+  }
+  return { rom: out, result };
+}
+
+// Returns {changes: [[offset, Uint8Array]], picks, encounters, notes}
+function randomizeRom(b, opts) {
+  const files = ndsFiles(b);
+  const encounters = resolveEncounters(b, files).filter(e => opts.kinds.includes(e.kind));
+  const picks = pickSpecies(encounters, seedRandom("vw2-redux:" + opts.seed));
+  const changes = [], notes = [];
+  for (const enc of encounters) {
+    const sp = picks[enc.name];
+    for (const [off] of enc.offsets) changes.push([off, new Uint8Array([sp & 0xFF, sp >> 8])]);
+  }
+  if (opts.kinds.includes("egg") && opts.fastEggs) {
+    const members = narcMembers(b, files.fat[files.paths["a/0/1/6"]][0]);
+    for (const enc of encounters) if (enc.kind === "egg")
+      changes.push([members[picks[enc.name]][0] + EGG_CYCLES, new Uint8Array([FAST_EGG_CYCLES])]);
+    notes.push("Gift eggs hatch within a few steps.");
+  }
+  if (opts.kinds.includes("starter") && opts.starterScreen) {
+    const newStarters = STARTERS.map(n => picks[n]);
+    const sc = starterScreenChanges(b, files, newStarters), gfx = starterGraphicsChanges(b, files, newStarters);
+    if (sc && gfx) { changes.push(...sc, ...gfx); notes.push("Starter selection screen shows the new starters (names, cries and pictures)."); }
+    else notes.push("Couldn't update the starter selection screen.");
+  }
+  if (opts.maxFriendship) {                // base friendship (byte 0x14) of every species/form entry -> 255
+    narcMembers(b, files.fat[files.paths["a/0/1/6"]][0]).forEach(([s, e], i) => {
+      if (i > 0 && e - s === 0x4C) changes.push([s + 0x14, new Uint8Array([255])]);
+    });
+    notes.push("Every Pokemon starts with max friendship when caught or received.");
+  }
+  return { changes, picks, encounters, notes };
+}
+
+function spoilerText(result, opts) {
+  const lines = [`Volt White 2 Redux randomizer (app) - seed ${opts.seed}`, `Randomized: ${opts.kinds.slice().sort().join(", ")}`, ...result.notes, ""];
+  for (const enc of result.encounters) {
+    const group = enc.group ? `  [${enc.group}]` : "";
+    lines.push(`${enc.kind.padEnd(10)} ${enc.name.padEnd(28)} -> ${DATA.names[result.picks[enc.name]]}${group}`);
+  }
+  return lines.join("\n") + "\n";
+}
+</script>
+<script>
+// ---------- UI ----------
+const $ = (id) => document.getElementById(id);
+
+// theme picker (look only: every theme is pure CSS on html[data-theme])
+const THEMES = ["classic", "glass", "pokedex", "neon"];
+function setTheme(t) {
+  if (!THEMES.includes(t)) t = "classic";
+  document.documentElement.dataset.theme = t;
+  $("theme").value = t;
+  try { localStorage.setItem("weshonator-theme", t); } catch (e) {}
+}
+setTheme(document.documentElement.dataset.theme);
+$("theme").addEventListener("change", (e) => setTheme(e.target.value));
+
+// views: start screen ("home") and one view per game
+function showView(name) {
+  document.querySelectorAll("main[id^=view-]").forEach(m => { m.hidden = m.id !== "view-" + name; });
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll("[data-view]").forEach(b => b.addEventListener("click", () => showView(b.dataset.view)));
+let romBytes = null, romName = "", lastRom = null, lastSpoiler = null, lastBase = "";
+
+function newSeed() {
+  const words = ["volt", "zap", "spark", "bolt", "storm", "flash", "surge", "static", "thunder", "ion"];
+  const w = words[Math.floor(Math.random() * words.length)];
+  return w + "-" + Math.floor(Math.random() * 9000 + 1000);
+}
+function setStatus(msg, cls = "") { const s = $("status"); s.textContent = msg; s.className = cls; }
+
+async function loadFile(file) {
+  if (!file) return;
+  $("dropTitle").textContent = "Reading " + file.name + " …";
+  $("dropSub").textContent = "";
+  setStatus("");
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const err = checkRom(bytes);
+    if (err) throw new Error(err);
+    romBytes = bytes; romName = file.name.replace(/\.nds$/i, "");
+    $("drop").classList.add("loaded");
+    $("dropTitle").textContent = "✓ " + file.name;
+    $("dropSub").textContent = (bytes.length / 1048576).toFixed(0) + " MB · Volt White 2 Redux ROM recognised";
+    $("go").disabled = false;
+  } catch (e) {
+    romBytes = null; $("go").disabled = true; $("drop").classList.remove("loaded");
+    $("dropTitle").textContent = "Drop your Volt White 2 Redux .nds here";
+    $("dropSub").textContent = "or click to choose the file";
+    setStatus(e.message, "bad");
+  }
+}
+
+function download(blob, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+}
+
+$("drop").addEventListener("click", () => $("file").click());
+$("drop").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") $("file").click(); });
+$("file").addEventListener("change", (e) => loadFile(e.target.files[0]));
+["dragenter", "dragover"].forEach(ev => $("drop").addEventListener(ev, (e) => { e.preventDefault(); $("drop").classList.add("over"); }));
+["dragleave", "drop"].forEach(ev => $("drop").addEventListener(ev, (e) => { e.preventDefault(); $("drop").classList.remove("over"); }));
+$("drop").addEventListener("drop", (e) => loadFile(e.dataTransfer.files[0]));
+window.addEventListener("dragover", (e) => e.preventDefault());
+window.addEventListener("drop", (e) => {
+  e.preventDefault();
+  if (!e.dataTransfer.files[0]) return;
+  showView("vw2");                       // only game so far: a ROM dropped anywhere goes to VW2
+  loadFile(e.dataTransfer.files[0]);
+});
+$("dice").addEventListener("click", () => { $("seed").value = newSeed(); });
+function updateDisabled() {
+  $("o_fasteggs").disabled = !$("k_egg").checked;
+  $("o_screen").disabled = !$("k_starter").checked;
+}
+$("k_egg").addEventListener("change", updateDisabled);
+$("k_starter").addEventListener("change", updateDisabled);
+
+// remember the options between sessions (the tray's settings, if running, still win – see SYNC below)
+const OPTION_IDS = ["k_legendary", "k_static", "k_starter", "k_gift", "k_egg", "o_fasteggs", "o_screen", "o_candies", "o_friendship"];
+function saveOptions() {
+  const o = {}; OPTION_IDS.forEach(id => { o[id] = $(id).checked; });
+  try { localStorage.setItem("weshonator-vw2", JSON.stringify(o)); } catch (e) {}
+}
+try {
+  const o = JSON.parse(localStorage.getItem("weshonator-vw2") || "{}");
+  OPTION_IDS.forEach(id => { if (typeof o[id] === "boolean") $(id).checked = o[id]; });
+} catch (e) {}
+updateDisabled();
+OPTION_IDS.forEach(id => $(id).addEventListener("change", saveOptions));
+
+// sync with the tray menu ("What to randomize"): the .exe fills in SYNC when its tray is running
+const SYNC = /*SYNC*/null;
+const SYNC_KEYS = { legendary: "k_legendary", static: "k_static", starter: "k_starter", gift: "k_gift", egg: "k_egg",
+                    fast_eggs: "o_fasteggs", starter_screen: "o_screen", rare_candies: "o_candies", max_friendship: "o_friendship",
+                    rom_friendship: "r_friendship", rom_fast_eggs: "r_fasteggs", rom_rare_candies: "r_candies" };
+if (!SYNC) { $("romsNoTray").hidden = false; ["r_friendship", "r_fasteggs", "r_candies"].forEach(id => { $(id).disabled = true; }); }
+let syncStamp = 0;                       // ignore reads that started before our last change
+function syncUrl(path, extra = "") { return "http://127.0.0.1:" + SYNC.port + path + "?t=" + SYNC.token + extra; }
+async function syncPull() {
+  if (!SYNC) return;
+  const stamp = syncStamp;
+  try {
+    const s = await (await fetch(syncUrl("/settings"), { cache: "no-store" })).json();
+    if (stamp !== syncStamp) return;
+    for (const [k, id] of Object.entries(SYNC_KEYS)) if (k in s) $(id).checked = !!s[k];
+    updateDisabled(); saveOptions();
+  } catch (e) {}
+}
+function syncPush() {
+  if (!SYNC) return;
+  syncStamp++;
+  const q = Object.entries(SYNC_KEYS).map(([k, id]) => "&" + k + "=" + ($(id).checked ? 1 : 0)).join("");
+  fetch(syncUrl("/set", q), { cache: "no-store" }).catch(() => {});
+}
+if (SYNC) {
+  Object.values(SYNC_KEYS).forEach(id => $(id).addEventListener("change", syncPush));
+  syncPull();
+  window.addEventListener("focus", syncPull);
+  setInterval(syncPull, 2000);
+}
+
+// ---------- Pokédex tab ----------
+const TYPE_COLORS = ["#a8a878", "#c03028", "#a890f0", "#a040a0", "#e0c068", "#b8a038", "#a8b820", "#705898", "#b8b8d0",
+                     "#f08030", "#6890f0", "#78c850", "#f8d030", "#f85888", "#98d8d8", "#7038f8", "#705848", "#ee99ac"];
+const STAT_NAMES = ["HP", "Atk", "Def", "Sp. Atk", "Sp. Def", "Speed"];
+const CATS = ["Status", "Physical", "Special"];
+const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const typeChip = (t) => `<span class="t" style="background:${TYPE_COLORS[t] || "#777"}">${esc(DEX.types[t] || "?")}</span>`;
+// Physical / Special / Status icon (drawn here, no download): burst, rings, half-moon circle
+const CAT_ICONS = (() => {
+  const burst = Array.from({ length: 16 }, (_, k) => { const r = k % 2 ? 2.6 : 6.6, a = Math.PI * k / 8;
+    return (16 + r * Math.cos(a)).toFixed(1) + "," + (9 + r * Math.sin(a)).toFixed(1); }).join(" ");
+  const box = (bg, inner, title) => `<svg class="caticon" viewBox="0 0 32 18" aria-label="${title}"><title>${title}</title>` +
+    `<rect width="32" height="18" rx="4" fill="${bg}"/>${inner}</svg>`;
+  return [
+    box("#7d838d", `<circle cx="16" cy="9" r="5.4" fill="none" stroke="#f1f1f1" stroke-width="1.8"/><path d="M16 3.6a5.4 5.4 0 0 1 0 10.8z" fill="#f1f1f1"/>`, "Status"),
+    box("#c0392b", `<polygon points="${burst}" fill="#f7b733"/><circle cx="16" cy="9" r="2" fill="#fff3c4"/>`, "Physical"),
+    box("#3d5a98", `<circle cx="16" cy="9" r="6" fill="none" stroke="#8fb8ff" stroke-width="1.6"/><circle cx="16" cy="9" r="3.4" fill="none" stroke="#c9ddff" stroke-width="1.4"/><circle cx="16" cy="9" r="1.3" fill="#fff"/>`, "Special"),
+  ];
+})();
+const catIcon = (c) => CAT_ICONS[c] || "";
+// item icons: PokeAPI's item sprites on GitHub, by item name (nothing shown when offline or not found)
+const ITEM_ALIAS = { "parlyz-heal": "paralyze-heal", "thunderstone": "thunder-stone", "x-defend": "x-defense", "x-special": "x-sp-atk",
+  "x-sp-def": "x-sp-def", "energypowder": "energy-powder", "dire-hit": "dire-hit", "pokeblock-case": "pokeblock-case",
+  "rm-1-key": "rm-1-key", "dowsing-mchn": "dowsing-machine", "s-s-ticket": "ss-ticket", "upgrade": "up-grade", "link-cable": "linking-cord", "bike": "bicycle", "contest-costume": "contest-costume--jacket",
+  "kings-rock": "kings-rock", "x-sp-atk": "x-sp-atk", "max-elixir": "max-elixir", "dragon-scale": "dragon-scale" };
+function itemSlug(name) {
+  const tm = /^([TH]M)\s*(\d+)$/i.exec(name);
+  if (tm) {                                              // TM/HM disc in its move's type colour
+    const e = DEX.tms.find(([l]) => l.replace(/\s/g, "").toUpperCase() === (tm[1] + tm[2]).toUpperCase());
+    const t = e && DEX.moves[e[1]] ? (DEX.types[DEX.moves[e[1]][1]] || "normal").toLowerCase() : "normal";
+    return "tm-" + t;                                    // (PokeAPI only has HM discs for Normal)
+  }
+  let s = name.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/([a-z])([A-Z])/g, "$1-$2").toLowerCase()
+    .replace(/['’.]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  s = s.replace(/^(x-[a-z-]+)-\d$/, "$1")                // "X Defend 2" (Gen 7 boosts) -> X Defend
+       .replace(/^([a-z]+ium-z)$/, "$1--bag").replace(/^(n-solarizer|n-lunarizer)$/, "$1--merge")
+       .replace(/^(wht|blu|blk|pnk|ylw|grn)-apricorn$/, (_, c) => ({ wht: "white", blu: "blue", blk: "black", pnk: "pink", ylw: "yellow", grn: "green" })[c] + "-apricorn");
+  return ITEM_ALIAS[s] || s;
+}
+const itemIcon = (name) => `<span class="itemicon"><img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/${itemSlug(name)}.png" alt="" loading="lazy" onerror="this.remove()"></span>`;
+const dexState = { index: 0, member: null, tab: "level" };
+let formOf = {};                                     // personal index -> base species
+function indexForms() {
+  formOf = {};
+  Object.entries(DEX.forms).forEach(([sp, list]) => list.forEach(i => { formOf[i] = +sp; }));
+}
+if (DEX) indexForms();
+
+function dexNamesList() {
+  const opts = [];
+  DEX.mons.forEach((m, i) => { if (m && i > 0 && (i <= DEX.count || formOf[i])) opts.push(`<option value="${esc(m[0])}">`); });
+  $("dexNames").innerHTML = opts.join("");
+}
+
+function findMon(q) {
+  q = q.trim().toLowerCase();
+  if (!q) return 0;
+  if (/^#?\d+$/.test(q)) { const n = +q.replace("#", ""); return n > 0 && n <= DEX.count ? n : 0; }
+  let hit = DEX.mons.findIndex((m, i) => m && i > 0 && m[0].toLowerCase() === q);
+  if (hit < 0) hit = DEX.mons.findIndex((m, i) => m && i > 0 && i <= DEX.count && m[0].toLowerCase().startsWith(q));
+  if (hit < 0) hit = DEX.mons.findIndex((m, i) => m && i > 0 && m[0].toLowerCase().includes(q));
+  return Math.max(hit, 0);
+}
+
+function natureText(n) {
+  const name = DEX.natures[n] || "?";
+  const order = [1, 2, 5, 3, 4];                     // nature table order Atk Def Spe SpA SpD -> stat index
+  const up = Math.floor(n / 5), down = n % 5;
+  if (up === down) return { name, plus: -1, minus: -1, text: name + " (neutral)" };
+  const p = order[up], m = order[down];
+  return { name, plus: p, minus: m, text: `${name} (+${STAT_NAMES[p]} −${STAT_NAMES[m]})` };
+}
+
+// which form a team member is in: your own choice (form picker, remembered), else what the game reports
+// (souldew sends "form" – e.g. a permanent Mega), else the normal form. Returns a DEX.mons index.
+let formPrefs = {};
+try { formPrefs = JSON.parse(localStorage.getItem("weshonator-forms") || "{}"); } catch (e) {}
+function memberIndex(p) {
+  const list = DEX.forms[p.species] || [];
+  const pick = formPrefs[p.key];
+  if (pick !== undefined && (pick === p.species || list.includes(pick))) return pick;
+  if (p.form && list[p.form - 1] && DEX.mons[list[p.form - 1]]) return list[p.form - 1];
+  return p.species;
+}
+function setMemberForm(key, index) {
+  formPrefs[key] = index;
+  try { localStorage.setItem("weshonator-forms", JSON.stringify(formPrefs)); } catch (e) {}
+}
+const formLabel = (i, sp) => (i === sp ? "Normal" : ((DEX.mons[i][0].match(/\((.*)\)$/) || [, "Form"])[1]));
+
+// actual stats of a caught Pokémon (Gen 5 formula); null when souldew didn't send IVs
+// bare = the same Pokémon with 0 IVs and 0 EVs (to show what its IVs + EVs add)
+function calcStats(p, bare = false) {
+  const m = DEX.mons[memberIndex(p)], s = p.summary || {};
+  if (!m || !Array.isArray(s.ivs) || s.ivs.length < 6) return null;
+  const zero = [0, 0, 0, 0, 0, 0];
+  const ivs = bare ? zero : s.ivs;
+  const evs = bare ? zero : Array.isArray(s.evs) && s.evs.length >= 6 ? s.evs : zero;
+  const nat = typeof s.nature === "number" ? natureText(s.nature) : { plus: -1, minus: -1 };
+  const L = p.level || 1;
+  const out = m[1].map((b, k) => {
+    const core = Math.floor((2 * b + ivs[k] + Math.floor(evs[k] / 4)) * L / 100);
+    if (k === 0) return b === 1 ? 1 : core + L + 10;
+    const v = core + 5;
+    return k === nat.plus ? Math.floor(v * 1.1) : k === nat.minus ? Math.floor(v * 0.9) : v;
+  });
+  if (p.maxHp && !bare) out[0] = p.maxHp;              // the game's own number wins
+  return out;
+}
+const sum = (a) => a.reduce((x, y) => x + y, 0);
+
+// What a move does, built from its battle data (no flavor text): chances, status, stat changes, drain, etc.
+// fx = [quality, hits, inflict, inflictChance, critStage, flinch, drain/recoil %, heal %, target, effectSeq,
+//       stat1-3, amount1-3, chance1-3, turnsMin, turnsMax]
+// status id -> [after "x% chance to …", sentence when guaranteed]
+const FX_STATUS = { 1: ["paralyze the target", "Paralyzes the target."], 2: ["put the target to sleep", "Puts the target to sleep."],
+  3: ["freeze the target", "Freezes the target."], 4: ["burn the target", "Burns the target."],
+  5: ["poison the target", "Poisons the target."], 6: ["confuse the target", "Confuses the target."],
+  7: ["infatuate the target", "Infatuates the target."], 8: ["trap the target", "Traps the target for several turns."],
+  9: ["give the target nightmares", "Gives a sleeping target nightmares."], 12: ["torment the target", "Torments the target."],
+  13: ["disable the target's last move", "Disables the target's last used move."],
+  14: ["make the target drowsy", "Makes the target drowsy: it falls asleep at the end of the next turn."],
+  15: ["block the target's healing", "Stops the target from healing."],
+  18: ["seed the target", "Seeds the target: it loses 1/8 of its max HP each turn, and the user regains it."],
+  19: ["stop the target using items", "Stops the target from using items."] };
+const FX_STATS = ["", "Attack", "Defense", "Sp. Atk", "Sp. Def", "Speed", "accuracy", "evasion", "all stats"];
+const FX_TARGET = { 4: "Hits all Pokémon next to the user.", 5: "Hits all opposing Pokémon.", 6: "Affects both sides." };
+function moveEffect(id) {
+  const mv = DEX.moves[id] || [], fx = mv[7];
+  if (!fx) return null;
+  const [q, hits, inflict, ich, crit, flinch, drain, heal, target, seq, s1, s2, s3, a1, a2, a3, c1, c2, c3, tmin, tmax] = fx;
+  const damaging = mv[3] > 0 || mv[2] > 0;
+  const out = [];
+  const pct = (c) => (c && c < 100 ? c + "% chance to " : "");
+  if (hits) { const lo = hits & 15, hi = hits >> 4; out.push(lo === hi ? `Hits ${lo} times.` : `Hits ${lo}–${hi} times.`); }
+  if (crit) out.push(`High critical-hit ratio (+${crit} stage${crit > 1 ? "s" : ""}).`);
+  if (flinch) out.push(`${flinch}% chance to make the target flinch.`);
+  if (inflict === 0xFFFF) out.push(`${ich || 100}% chance to paralyze, burn or freeze the target (random).`);
+  else if (inflict && FX_STATUS[inflict]) {
+    const [verb, sentence] = inflict === 5 && tmin === 15 ? ["badly poison the target", "Badly poisons the target."] : FX_STATUS[inflict];
+    out.push(damaging && ich && ich < 100 ? `${ich}% chance to ${verb}.` : sentence);
+  }
+  // stat changes: on the user for self-targeting status moves and "damage + user stat change" (quality 7);
+  // changes with the same amount and chance are merged into one sentence
+  const onUser = (!damaging && target === 7) || q === 7;
+  const groups = [];
+  [[s1, a1, c1], [s2, a2, c2], [s3, a3, c3]].forEach(([s, a, c]) => {
+    if (!s || !a) return;
+    const g = groups.find(x => x.a === a && x.c === c);
+    if (g) g.stats.push(s); else groups.push({ a, c, stats: [s] });
+  });
+  groups.forEach(({ a, c, stats }) => {
+    const names = stats.map(s => FX_STATS[s] || "stats");
+    const list = names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names[names.length - 1] : names[0];
+    const whose = stats[0] === 8 ? `all of ${onUser ? "the user's" : "the target's"} stats` : `${onUser ? "the user's" : "the target's"} ${list}`;
+    const n = Math.abs(a), verb = a > 0 ? "raise" : "lower";
+    const change = `${whose} by ${n} stage${n > 1 ? "s" : ""}`;
+    out.push(c && c < 100 ? `${c}% chance to ${verb} ${change}.` : `${verb[0].toUpperCase() + verb.slice(1)}s ${change}.`);
+  });
+  if (drain > 0) out.push(`Restores ${drain}% of the damage dealt as HP.`);
+  if (drain < 0) out.push(`The user takes ${-drain}% of the damage dealt as recoil.`);
+  if (heal > 0) out.push(`Restores ${heal}% of the user's max HP.`);
+  if (q === 9) out.push("One-hit KO if it hits (fails against higher-level targets).");
+  const known = out.length;                            // effects explained by the data above
+  if (FX_TARGET[target]) out.push(FX_TARGET[target]);
+  // special moves (field/side effects, switching, unique mechanics…): only the game's text explains them
+  const unique = q >= 10 || (q === 0 && seq && !known && !mv[6] && !FX_TARGET[target]) || (q === 3 && !heal);
+  if (unique || (!known && !damaging)) return null;
+  // nothing in the data, but the game text has a second sentence: that's a mechanic (e.g. Photon Geyser)
+  if (!known && ((DEX.move_desc[id] || "").match(/[.!?](\s|$)/g) || []).length > 1) return null;
+  if (!out.length) out.push("No additional effect.");
+  return out.join(" ");
+}
+function moveDetail(id) {
+  const mv = DEX.moves[id] || [];
+  const prio = mv[6] ? ` · Priority ${mv[6] > 0 ? "+" : ""}${mv[6]}` : "";
+  const fx = moveEffect(id);
+  return esc(fx || DEX.move_desc[id] || "No description.") + (prio ? `<span style="color:var(--accent2)">${prio}</span>` : "");
+}
+
+// Items: exact numbers for the common battle items; other items keep the game's own text
+const GEN = () => (DEX.count <= 649 ? 5 : DEX.count <= 721 ? 6 : 7);
+const ITEM_FX = {
+  kingsrock: "When held: damaging moves have a 10% chance to make the target flinch.",
+  razorfang: "When held: damaging moves have a 10% chance to make the target flinch.",
+  quickclaw: "When held: 20% chance to move first within its priority bracket.",
+  focusband: "When held: 10% chance to survive a hit that would knock it out, with 1 HP left.",
+  focussash: "When held at full HP: survives one hit that would knock it out, with 1 HP left. Used up.",
+  brightpowder: "When held: moves aimed at it have 10% lower accuracy (×0.9).",
+  laxincense: "When held: moves aimed at it have 10% lower accuracy (×0.9).",
+  widelens: "When held: its moves have 10% higher accuracy (×1.1).",
+  zoomlens: "When held: its moves have 20% higher accuracy (×1.2) if it moves after the target.",
+  leftovers: "When held: restores 1/16 of its max HP at the end of every turn.",
+  blacksludge: "When held: a Poison type restores 1/16 of its max HP every turn; any other Pokémon loses 1/8.",
+  shellbell: "When held: restores 1/8 of the damage it deals.",
+  lifeorb: "When held: damaging moves do 30% more damage (×1.3); it loses 10% of its max HP after each one.",
+  rockyhelmet: "When held: an attacker that makes contact loses 1/6 of its max HP.",
+  scopelens: "When held: critical-hit ratio +1 stage.", razorclaw: "When held: critical-hit ratio +1 stage.",
+  choiceband: "When held: Attack ×1.5, but it's locked into the first move it uses until it switches out.",
+  choicespecs: "When held: Sp. Atk ×1.5, but it's locked into the first move it uses until it switches out.",
+  choicescarf: "When held: Speed ×1.5, but it's locked into the first move it uses until it switches out.",
+  expertbelt: "When held: super-effective moves do 20% more damage (×1.2).",
+  muscleband: "When held: physical moves do 10% more damage (×1.1).",
+  wiseglasses: "When held: special moves do 10% more damage (×1.1).",
+  eviolite: "When held: Defense and Sp. Def ×1.5 if it can still evolve.",
+  assaultvest: "When held: Sp. Def ×1.5, but it can only use damaging moves.",
+  lightclay: "When held: Reflect and Light Screen (and Aurora Veil) last 8 turns instead of 5.",
+  bigroot: "When held: HP-draining moves restore 30% more HP.",
+  sitrusberry: "When held: restores 1/4 of its max HP once its HP drops to 50% or less. Used up.",
+  oranberry: "When held: restores 10 HP once its HP drops to 50% or less. Used up.",
+  lumberry: "When held: cures any status condition or confusion. Used up.",
+  airballoon: "When held: immune to Ground-type moves until it's hit by any attack.",
+  weaknesspolicy: "When held: Attack and Sp. Atk +2 stages when hit by a super-effective move. Used up.",
+  stickybarb: "When held: the holder loses 1/8 of its max HP every turn; it can stick to an attacker that makes contact.",
+  toxicorb: "When held: badly poisons the holder at the end of the turn.",
+  flameorb: "When held: burns the holder at the end of the turn.",
+  metronome: "When held: each consecutive use of the same move does more damage (+20% per use, up to ×2).",
+};
+function itemText(id) {
+  const name = DEX.items[id] || "", key = name.toLowerCase().replace(/[^a-z]/g, "");
+  if (ITEM_FX[key]) return ITEM_FX[key];
+  const ball = ballText(name);
+  if (ball) return ball;
+  const t = DEX.item_desc[id] || "";
+  const type = (t.match(/([A-Z][a-z]+)-type/) || [])[1];
+  if (/Gem$/.test(name) && type)
+    return `When held: its first ${type}-type move does ${GEN() === 5 ? "50% more damage (×1.5)" : "30% more damage (×1.3)"}. Used up.`;
+  if (type && /(boosts|powers up|raises|strengthens) the power of/i.test(t) && /held/i.test(t))
+    return `When held: ${type}-type moves do 20% more damage (×1.2).`;
+  return t;
+}
+const abilityDetails = (id, label = "") =>
+  `<details class="ab"><summary>${esc(DEX.abilities[id] || "?")}${label}</summary><p>${esc(DEX.ability_desc[id] || "")}</p></details>`;
+
+// ---- type chart: the game's own (DEX.typechart) or the standard one for its generation ----
+// rows = attacking type, columns = defending type; 0 = no effect, h = ½, 1 = normal, 2 = super effective
+const STD_CHART6 = ["11111h10h111111111", "21hh12h021111h212h", "12111h21h112h11111", "111hhh1h0112111112",
+  "110212h1221h211111", "1h21h121h211112111", "1hhh111hhh1212112h", "0111111211111211h1", "11111211hhh1h12112",
+  "11111h212hh2112h11", "1111221112hh111h11", "11hh22h1hh2h111h11", "11210111112hh11h11", "12121111h1111h1101",
+  "11212111hhh211h211", "11111111h111111210", "1h11111211111211hh", "121h1111hh11111221"];
+function typeChart() {
+  if (DEX._chart) return DEX._chart;
+  const n = DEX.types.length;
+  let m = DEX.typechart && DEX.typechart.length === n ? DEX.typechart : null;
+  if (!m) {
+    m = STD_CHART6.slice(0, n).map(r => [...r.slice(0, n)].map(c => (c === "h" ? 0.5 : +c)));
+    if (n === 17) { m[7][8] = 0.5; m[16][8] = 0.5; }            // Gen 5: Steel still resists Ghost and Dark
+  }
+  return (DEX._chart = m);
+}
+function defenseOf(types) {                                      // multiplier of every attacking type
+  const m = typeChart(), defs = [...new Set(types)];
+  return DEX.types.map((_, a) => defs.reduce((x, d) => x * (m[a] && m[a][d] !== undefined ? m[a][d] : 1), 1));
+}
+function weaknessHtml(types) {
+  const mult = defenseOf(types);
+  const group = (f, label) => {
+    const list = mult.map((v, t) => (f(v) ? t : -1)).filter(t => t >= 0);
+    return list.length ? `<div class="weak"><b>${label}</b> ${list.map(typeChip).join(" ")}</div>` : "";
+  };
+  return `<div class="weakbox"><p class="step" style="margin:12px 0 6px">Weaknesses</p>
+    ${group(v => v >= 4, "4×")}${group(v => v === 2, "2×")}${group(v => v === 0.5, "½×")}${group(v => v > 0 && v <= 0.25, "¼×")}${group(v => v === 0, "0×")}</div>`;
+}
+function renderTypes() {
+  const m = typeChart(), T = DEX.types;
+  const cell = (v) => (v === 2 ? `<td class="x2">2</td>` : v === 0.5 ? `<td class="xh">½</td>` : v === 0 ? `<td class="x0">0</td>` : `<td></td>`);
+  $("dexPage").className = "card";
+  $("dexPage").innerHTML = `<p class="hint" style="margin:0 0 8px">Rows attack, columns defend. ${DEX.typechart ? "Read from this game." :
+      "Standard chart for this generation (this game's own chart wasn't found)."}</p>
+    <div class="typegrid-wrap"><table class="typegrid"><tr><th class="corner">ATK ↓ / DEF →</th>${T.map((t, d) => `<th data-col="${d}" class="col">${typeChip(d).replace(/>(\w{3})\w*</, ">$1<")}</th>`).join("")}</tr>
+    ${T.map((t, a) => `<tr><th>${typeChip(a)}</th>${T.map((_, d) => cell(m[a][d])).join("")}</tr>`).join("")}</table></div>`;
+}
+
+// type chart: highlight the hovered column too (the row is done by CSS), so you see both lines crossing
+$("dexPage").addEventListener("mouseover", (e) => {
+  const cell = e.target.closest("table.typegrid td, table.typegrid th");
+  const table = cell && cell.closest("table.typegrid");
+  document.querySelectorAll("table.typegrid .colhi").forEach(c => c.classList.remove("colhi"));
+  if (!cell || cell.cellIndex < 1) return;
+  [...table.rows].forEach(r => { if (r.cells[cell.cellIndex]) r.cells[cell.cellIndex].classList.add("colhi"); });
+});
+$("dexPage").addEventListener("mouseleave", () => document.querySelectorAll("table.typegrid .colhi").forEach(c => c.classList.remove("colhi")));
+
+// ---- sprites (PokeAPI's sprite collection on GitHub; nothing is shown when offline) ----
+function spriteHtml(sp) {
+  const root = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/";
+  const src = GEN() === 5 && sp <= 649 ? `${root}versions/generation-v/black-white/animated/${sp}.gif` : `${root}${sp}.png`;
+  return `<img class="sprite" src="${src}" alt="" onerror="this.remove()">`;
+}
+
+// ---- catching: ball multipliers (Bulbapedia "Catch rate", per generation) ----
+function ballInfo(name) {                                        // [multiplier or null, condition text]
+  const g = GEN();
+  const map = {
+    "Poké Ball": [1, ""], "Great Ball": [1.5, ""], "Ultra Ball": [2, ""], "Safari Ball": [1.5, "in the Safari Zone"],
+    "Master Ball": [255, "never fails"], "Park Ball": [255, "never fails in the Pal Park"],
+    "Net Ball": [g >= 7 ? 3.5 : 3, "on Bug- or Water-type Pokémon"], "Dive Ball": [3.5, "while surfing or fishing"],
+    "Nest Ball": [null, `×⌊(41 − level) / 10⌋, at least ×1${g >= 6 ? " (only below Lv 30)" : ""}: ×4 at Lv 1, ×3 up to Lv 11, ×2 up to Lv 21`],
+    "Repeat Ball": [g >= 7 ? 3.5 : 3, "on species you've caught before"],
+    "Timer Ball": [null, "×(1 + 0.3 per turn passed), up to ×4 after 10 turns"],
+    "Dusk Ball": [g >= 7 ? 3 : 3.5, "at night or in caves"], "Quick Ball": [5, "on the first turn of the battle"],
+    "Level Ball": [null, "×2 if your Pokémon's level is higher, ×4 if at least double, ×8 if at least four times"],
+    "Lure Ball": [g >= 7 ? 5 : 3, "on Pokémon hooked with a fishing rod"],
+    "Moon Ball": [4, "on Pokémon that evolve with a Moon Stone"], "Love Ball": [8, "on the same species with the opposite gender as yours"],
+    "Fast Ball": [4, "on Pokémon with base Speed 100 or more"],
+    "Heavy Ball": [null, "changes the catch rate by weight: −20 under 100 kg, +20 from 200 kg, +30 from 300 kg"],
+    "Beast Ball": [5, "on Ultra Beasts – only ×0.1 on anything else"],
+    "Luxury Ball": [1, "(friendship grows faster)"], "Premier Ball": [1, ""], "Heal Ball": [1, "(heals the caught Pokémon)"],
+    "Cherish Ball": [1, ""], "Friend Ball": [1, "(caught Pokémon starts at high friendship)"], "Dream Ball": [255, "never fails in the Entree Forest"],
+    "Sport Ball": [1.5, ""] };
+  return map[name] || null;
+}
+function ballText(name) {
+  const b = ballInfo(name);
+  if (!b) return null;
+  const [x, cond] = b;
+  if (GEN() < 7 && ["Level Ball", "Lure Ball", "Moon Ball", "Love Ball", "Fast Ball", "Heavy Ball", "Friend Ball", "Beast Ball"].includes(name))
+    return "Can't be obtained in this game (an old Johto ball still listed in its item data).";
+  if (x === 255) return cond === "never fails" ? "Catch rate: always catches." : `Catch rate: always catches ${cond.replace("never fails ", "")}.`;
+  if (x === null) return `Catch rate: ${cond}.`;
+  return `Catch rate ×${x}${cond ? " " + cond : ""}.`;
+}
+// chance per throw, Gen 5+ formula: (rate · ball · status · HP factor / 255)^0.75
+const catchChance = (rate, ball, status, hpFactor) => Math.min(1, Math.pow(Math.max(0, rate * ball * status * hpFactor) / 255, 0.75));
+const pctText = (p) => (p >= 1 ? "100%" : p >= 0.1 ? Math.round(p * 100) + "%" : (p * 100).toFixed(1) + "%");
+function catchHtml(i, base) {
+  const m = DEX.mons[i];
+  const rate = m[7];
+  if (rate === undefined) return "";
+  // the Apricorn balls and the Beast Ball sit in older item lists too, but can only be had in Gen 7
+  const GEN7_ONLY = ["Level Ball", "Lure Ball", "Moon Ball", "Love Ball", "Fast Ball", "Heavy Ball", "Friend Ball", "Beast Ball"];
+  const has = (n) => DEX.items.includes(n) && (GEN() >= 7 || !GEN7_ONLY.includes(n));
+  const row = (label, x, r = rate) => `<tr><td>${label}</td><td>${pctText(catchChance(r, x, 1, 1 / 3))}</td><td>${pctText(catchChance(r, x, 1, 1))}</td><td>${pctText(catchChance(r, x, 2.5, 1))}</td></tr>`;
+  const types = m[2], speed = m[1][5], g = GEN();
+  // special balls that beat an Ultra Ball (×2) for this Pokémon, when the game has them
+  const better = [];
+  const add = (ball, x, when, r = rate) => { if (has(ball) && x * r > 2 * rate) better.push(row(`${ball} <span class="meta">${when}</span>`, x, r)); };
+  if (types.includes(6) || types.includes(10)) add("Net Ball", g >= 7 ? 3.5 : 3, "Bug/Water");
+  add("Quick Ball", 5, "first turn");
+  add("Dusk Ball", g >= 7 ? 3 : 3.5, "night / cave");
+  add("Dive Ball", 3.5, "surfing / fishing");
+  add("Repeat Ball", g >= 7 ? 3.5 : 3, "if caught before");
+  add("Timer Ball", 4, "after 10 turns");
+  add("Nest Ball", 3, "wild Lv ≤ 11");
+  if (speed >= 100) add("Fast Ball", 4, "Speed ≥ 100");
+  if (((DEX.evos || {})[base] || []).some(e => e[0] === 8 && DEX.items[e[1]] === "Moon Stone")) add("Moon Ball", 4, "Moon Stone evolver");
+  if (has("Heavy Ball") && m[8]) {
+    const kg = m[8] / 10, mod = kg >= 300 ? 30 : kg >= 200 ? 20 : kg >= 100 ? 0 : -20;
+    if (mod > 0) add("Heavy Ball", 1, `${kg} kg`, rate + mod);
+  }
+  if (base >= 793 && base <= 806 && ![800, 801, 802].includes(base)) add("Beast Ball", 5, "Ultra Beast");
+  add("Love Ball", 8, "same species, opposite gender");
+  add("Level Ball", 8, "your Pokémon 4× its level");
+  add("Lure Ball", g >= 7 ? 5 : 3, "fishing");
+  return `<div class="catch"><p class="step" style="margin:0 0 6px">Base catch rate ${rate}</p>
+    <table class="moves ctab"><tr><th>Ball</th><th>Full HP</th><th>1 HP</th><th>1 HP + asleep</th></tr>
+      ${row("Poké Ball", 1)}${row("Great Ball", 1.5)}${row("Ultra Ball", 2)}
+      ${better.length ? `<tr class="loc"><td colspan="4">Better than an Ultra Ball here</td></tr>${better.join("")}` : ""}</table>
+    <p class="hint" style="margin:4px 0 0">Chance per throw; paralysis, poison or burn ×1.5 instead of sleep's ×2.5.</p></div>`;
+}
+
+// ---- evolutions ----
+// [method, value, target, level]; value = item / move / species / type depending on the method
+function evoText(e) {
+  const [m, v, , lv] = e;
+  const L = lv ? "Lv " + lv : "Level up";
+  const item = () => (DEX.items[v] || "item"), move = () => ((DEX.moves[v] || ["a move"])[0]);
+  const mon = () => ((DEX.mons[v] || ["a Pokémon"])[0]);
+  switch (m) {
+    case 1: return "High friendship"; case 2: return "High friendship (day)"; case 3: return "High friendship (night)";
+    case 4: return L; case 5: return "Trade"; case 6: return "Trade holding " + item(); case 7: return "Trade for " + mon();
+    case 8: return "Use " + item(); case 9: return L + " (Atk > Def)"; case 10: return L + " (Atk = Def)";
+    case 11: return L + " (Atk < Def)"; case 12: case 13: return L + " (random)"; case 14: return L;
+    case 15: return L + " (empty party slot + spare Poké Ball)"; case 16: return "Level up with high Beauty";
+    case 17: return "Use " + item() + " (male)"; case 18: return "Use " + item() + " (female)";
+    case 19: return "Level up holding " + item() + " (day)"; case 20: return "Level up holding " + item() + " (night)";
+    case 21: return "Level up knowing " + move(); case 22: return "Level up with " + mon() + " in the party";
+    case 23: return L + " (male)"; case 24: return L + " (female)"; case 25: return "Level up at a magnetic field";
+    case 26: return "Level up near a Moss Rock"; case 27: return "Level up near an Ice Rock";
+    case 28: return L + " holding the 3DS upside down";
+    case 29: return "High affection + knows a " + (DEX.types[v] || "") + "-type move";
+    case 30: return L + " with a Dark-type in the party"; case 31: return L + " in the rain";
+    case 32: return L + " (day)"; case 33: return L + " (night)"; case 34: return L + " (female)";
+    case 36: case 37: case 38: return L + " (depends on game / time)"; case 39: return "Level up at Mount Lanakila";
+    case 40: return L + " (dusk)"; case 41: return "Level up in Ultra Space"; case 42: return "Use " + item() + " in Ultra Space";
+    default: return lv ? L : "Special";
+  }
+}
+function prevoOf() {                                   // target species -> [from species, evolution]
+  if (DEX._prevo) return DEX._prevo;
+  const p = {};
+  Object.entries(DEX.evos || {}).forEach(([sp, list]) => list.forEach(e => { if (!p[e[2]]) p[e[2]] = [+sp, e]; }));
+  return (DEX._prevo = p);
+}
+function familyOf(sp) {                                // [[species, depth, from, evolution], ...] root first
+  const prevo = prevoOf();
+  let root = sp, guard = 0;
+  while (prevo[root] && guard++ < 5) root = prevo[root][0];
+  const out = [[root, 0, 0, null]], seen = new Set([root]);
+  for (let k = 0; k < out.length; k++) {
+    const [s, d] = out[k];
+    ((DEX.evos || {})[s] || []).forEach(e => { if (!seen.has(e[2])) { seen.add(e[2]); out.push([e[2], d + 1, s, e]); } });
+  }
+  return out;
+}
+function learnable(i) {                                // every move a Pokémon can learn: level-up, TM/HM, tutors
+  const m = DEX.mons[i], set = new Set();
+  if (!m) return set;
+  for (let k = 1; k < m[4].length; k += 2) set.add(m[4][k]);
+  const tb = BigInt("0x" + m[5]);
+  DEX.tms.forEach(([, id], k) => { if (tb >> BigInt(k) & 1n) set.add(id); });
+  const ub = BigInt("0x" + m[6]);
+  let k = 0;
+  DEX.tutors.forEach(([, ids]) => ids.forEach(id => { if (ub >> BigInt(k) & 1n) set.add(id); k++; }));
+  return set;
+}
+function evoLine(base) {
+  const fam = familyOf(base);
+  if (fam.length < 2) return `<p class="hint" style="margin:0 0 8px">${esc(DEX.mons[base][0])} doesn't evolve.</p>`;
+  return `<div class="evo-line">${fam.map(([s, d, from, e]) => `<div style="padding-left:${d * 22}px">${d ? "↳ " : ""}<button
+      data-mon="${s}" class="${s === base ? "sel" : ""}">${esc((DEX.mons[s] || ["?"])[0])}</button>
+      ${e ? `<span class="meta">${esc(evoText(e))}</span>` : ""}</div>`).join("")}</div>
+    <p class="hint" style="margin:0 0 6px">Below: level-up moves only ${esc(DEX.mons[base][0])} learns, then the ones only its
+      relatives learn (moves it can't get in any way – not by level-up, TM or tutor).</p>`;
+}
+// level-up moves of relatives that this Pokémon can't learn at all (not by level-up, TM or tutor)
+function evoRows(base, known) {
+  const fam = familyOf(base);
+  if (fam.length < 2) return "";
+  const mine = learnable(base), prevo = prevoOf();
+  const ancestors = new Set();
+  for (let s = base, g = 0; prevo[s] && g < 5; g++) { s = prevo[s][0]; ancestors.add(s); }
+  const list = [];
+  // this Pokémon's own level-up moves that none of its relatives can learn in any way
+  const others = new Set();
+  fam.forEach(([s]) => { if (s !== base) learnable(s).forEach(x => others.add(x)); });
+  const me = DEX.mons[base], own = [];
+  for (let k = 0; k < me[4].length; k += 2) if (!others.has(me[4][k + 1]) && !own.some(x => x[1] === me[4][k + 1]))
+    own.push([me[4][k] ? "Lv " + me[4][k] : "Evolve", me[4][k + 1]]);
+  if (own.length) list.push([`Only ${me[0]} (this Pokémon – its relatives can't learn these)`, null], ...own);
+  fam.forEach(([s, , from, e]) => {
+    if (s === base) return;
+    const m = DEX.mons[s];
+    const only = [];
+    for (let k = 0; k < m[4].length; k += 2) if (!mine.has(m[4][k + 1]) && !only.some(x => x[1] === m[4][k + 1]))
+      only.push([m[4][k] ? "Lv " + m[4][k] : "Evolve", m[4][k + 1]]);
+    if (!only.length) return;
+    let up = s, isEvo = false;
+    for (let g = 0; prevo[up] && g < 5 && !isEvo; g++) { up = prevo[up][0]; isEvo = up === base; }
+    const role = ancestors.has(s) ? "pre-evolution" : isEvo ? "evolution" : "other branch";
+    const how = e ? " · evolves from " + DEX.mons[from][0] + ": " + evoText(e) : "";
+    list.push([`Only ${m[0]} (${role}${how})`, null], ...only);
+  });
+  return moveRows(list, known);
+}
+
+function moveRows(list, known) {
+  // list: [[label, move], ...]; click a row to see what the move does
+  return list.map(([label, id]) => {
+    if (id === null) return `<tr class="loc"><td colspan="7">${esc(label)}</td></tr>`;
+    const mv = DEX.moves[id] || ["?", 0, 0, 0, 0, 0];
+    const acc = mv[4] > 100 || mv[4] === 0 ? "—" : mv[4];
+    return `<tr class="mv ${known.has(id) ? "known" : ""}" data-move="${id}"><td>${esc(label)}</td><td>${esc(mv[0])}</td><td>${typeChip(mv[1])}</td>` +
+           `<td class="cat">${catIcon(mv[2])} ${CATS[mv[2]] || ""}</td><td class="n">${mv[3] > 1 ? mv[3] : "—"}</td><td class="n">${acc}</td><td class="n">${mv[5]}</td></tr>`;
+  }).join("");
+}
+
+function renderDex() {
+  const page = $("dexPage");
+  const i = dexState.index, m = DEX && DEX.mons[i];
+  if (!m) { page.className = "card"; page.innerHTML = `<div class="empty">Search a Pokémon above, or pick one from your team.</div>`; return; }
+  const [name, stats, types, abilities, levelup, tmHex, tutorHex] = m;
+  const base = formOf[i] || i;
+  const you = dexState.member && dexState.member.species === base ? dexState.member : null;
+  const known = new Set(you ? (you.moves || []).filter(x => x) : []);
+  const nat = you && you.summary && typeof you.summary.nature === "number" ? natureText(you.summary.nature) : null;
+
+  const bst = stats.reduce((a, b) => a + b, 0);
+  const statRows = stats.map((v, k) => {
+    const cls = nat && k === nat.plus ? "plus" : nat && k === nat.minus ? "minus" : "";
+    const hue = Math.min(v, 180) / 180 * 120;
+    return `<div class="stat"><span class="${cls}">${STAT_NAMES[k]}</span><b>${v}</b><div class="bar"><i style="width:${Math.min(100, v / 2.2)}%;background:hsl(${hue},75%,50%)"></i></div></div>`;
+  }).join("") + `<div class="stat total"><span>Total</span><b>${bst}</b><span></span></div>`;
+
+  const abil = [];
+  abilities.forEach((a, k) => { if (a && !abil.some(x => x.a === a)) abil.push({ a, hidden: k === 2 && a !== abilities[0] && a !== abilities[1] }); });
+  const abilHtml = abil.map(x => abilityDetails(DEX.abilities.indexOf(x.a),
+    x.hidden ? ' <span style="color:var(--muted)">(hidden)</span>' : "")).join("");
+
+  const forms = DEX.forms[base] ? [base, ...DEX.forms[base]] : null;
+  const formsHtml = forms ? `<div class="forms">${forms.map(f => `<button data-mon="${f}" class="${f === i ? "sel" : ""}">${esc(f === base ? "Normal" : (DEX.mons[f][0].match(/\((.*)\)$/) || [, "Form"])[1])}</button>`).join("")}</div>` : "";
+
+  let youHtml = "";
+  if (you) {
+    const s = you.summary || {};
+    const abilName = typeof s.ability === "number" ? DEX.abilities[s.ability] : null;
+    const item = you.item ? DEX.items[you.item] : null;
+    const grid = (arr) => arr ? arr.map(v => `<b>${v}</b>`).join("") : "";
+    const cur = calcStats(you);
+    const itemHtml = item ? `<details class="ab"><summary>${esc(item)}</summary><p>${esc(itemText(you.item))}</p></details>` : "";
+    // moves in their type's colour, with power and accuracy on the same line
+    const movesHtml = (you.moves || []).filter(x => x).map(x => {
+      const mv = DEX.moves[x] || ["?", 0, 0, 0, 0];
+      const acc = mv[4] > 100 || mv[4] === 0 ? "—" : mv[4] + "%";
+      return `<details class="ab"><summary><span class="mvname" style="--tc:${TYPE_COLORS[mv[1]] || "#999"}">${esc(mv[0])}</span>
+        <span class="mvnum">${catIcon(mv[2])} ${mv[3] > 1 ? mv[3] : "—"} · ${acc}</span></summary><p>${moveDetail(x)}</p></details>`;
+    }).join("") || "—";
+    const bare = calcStats(you, true);
+    const bonus = cur && bare ? cur.map((v, k) => v - bare[k]) : null;
+    youHtml = `<div class="you"><h3>Your ${esc(you.nick || name)} · Lv ${you.level}${cur ? ` · <span style="color:var(--accent)">${sum(cur)} total</span>` : ""}</h3><div class="kv">
+      ${you.hp != null ? `<span>HP</span><div>${you.hp} / ${you.maxHp}</div>` : ""}
+      ${DEX.forms[base] ? `<span>Form</span><div><select class="formpick" data-key="${esc(you.key)}">${[base, ...DEX.forms[base]].map(f =>
+          `<option value="${f}" ${f === memberIndex(you) ? "selected" : ""}>${esc(formLabel(f, base))}</option>`).join("")}</select></div>` : ""}
+      ${nat ? `<span>Nature</span><div>${esc(nat.text)}</div>` : ""}
+      ${abilName ? `<span>Ability</span><div>${abilityDetails(s.ability)}</div>` : ""}
+      ${item ? `<span>Item</span><div>${itemHtml}</div>` : ""}
+      <span>Moves</span><div>${movesHtml}</div></div>
+      ${s.ivs ? `<div class="ivs"><span></span>${["HP", "Atk", "Def", "SpA", "SpD", "Spe", "Total"].map(x => `<span>${x}</span>`).join("")}
+        ${cur ? `<span>Stats</span>${grid(cur)}<b class="tot">${sum(cur)}</b>` : ""}
+        <span>IVs</span>${grid(s.ivs)}<b>${sum(s.ivs)}</b>${s.evs ? `<span>EVs</span>${grid(s.evs)}<b>${sum(s.evs)}</b>` : ""}
+        ${bonus ? `<span title="Stat points the IVs and EVs add at this level">IV+EV</span>${bonus.map(v => `<b class="plusv">+${v}</b>`).join("")}<b class="plusv tot">+${sum(bonus)}</b>` : ""}</div>` : ""}</div>`;
+  }
+
+  let rows;
+  if (dexState.tab === "level") {
+    const list = [];
+    for (let k = 0; k < levelup.length; k += 2) list.push([levelup[k] ? "Lv " + levelup[k] : "Evolve", levelup[k + 1]]);
+    rows = moveRows(list, known);
+  } else if (dexState.tab === "tm") {
+    const bits = BigInt("0x" + tmHex), list = [];
+    DEX.tms.forEach(([label, id], k) => { if (bits >> BigInt(k) & 1n) list.push([label, id]); });
+    rows = moveRows(list, known);
+  } else if (dexState.tab === "tutor") {
+    const bits = BigInt("0x" + tutorHex), list = [];
+    // Move Reminder: your Pokémon can relearn every level-up move up to its current level
+    if (you) {
+      const relearn = [];
+      for (let k = 0; k < levelup.length; k += 2)
+        if (levelup[k] <= you.level && !relearn.some(x => x[1] === levelup[k + 1]))
+          relearn.push([levelup[k] ? "Lv " + levelup[k] : "Evolve", levelup[k + 1]]);
+      list.push([`Move Reminder – what your ${you.nick || name} (Lv ${you.level}) can relearn · 1 Heart Scale per move`, null],
+                ...(relearn.length ? relearn : [["—", null]]));
+    } else list.push(["Move Reminder (1 Heart Scale per move): pick a Pokémon from your team to see what it can relearn at its level", null]);
+    let k = 0;
+    // tutors: [label, moves, costs or null, currency, places per move (optional)] – first column = cost
+    DEX.tutors.forEach(([loc, ids, costs, currency, places]) => {
+      const groups = new Map();                       // place -> rows (one group unless places are given)
+      ids.forEach((id, j) => {
+        if (bits >> BigInt(k) & 1n) {
+          const c = costs && costs[j] ? costs[j] : 0;
+          const cost = c ? (currency === "BP" ? `${c} BP` : `${c} ${currency}${c > 1 ? "s" : ""}`) : currency === "Free" ? "Free" : currency || "";
+          const place = places && places[j] ? places[j] : loc;
+          if (!groups.has(place)) groups.set(place, []);
+          groups.get(place).push([cost, id]);
+        }
+        k++;
+      });
+      groups.forEach((rows_, place) => list.push([place, null], ...rows_));
+    });
+    rows = moveRows(list, known);
+  } else if (dexState.tab === "evo") rows = evoRows(base, known);
+  const head = dexState.tab === "level" ? "Level" : dexState.tab === "tm" ? "TM" : dexState.tab === "evo" ? "Level" : "Cost";
+  page.className = "card";
+  page.innerHTML = `
+    <div class="dex-head">${spriteHtml(base)}<h2>${esc(name)}</h2><span class="num">#${String(base).padStart(3, "0")}</span>
+      ${[...new Set(types)].map(typeChip).join(" ")}</div>
+    ${formsHtml}
+    <div class="dex-cols">
+      <div>${statRows}${weaknessHtml(types)}
+        <div class="kv abil"><span>Abilities</span><div>${abilHtml || "—"}</div></div></div>
+      <div>${youHtml}</div>
+    </div>
+    <div class="tabs">
+      <button data-tab="level" class="${dexState.tab === "level" ? "sel" : ""}">Level-up moves</button>
+      <button data-tab="tm" class="${dexState.tab === "tm" ? "sel" : ""}">TM / HM</button>
+      <button data-tab="tutor" class="${dexState.tab === "tutor" ? "sel" : ""}">Move tutors</button>
+      <button data-tab="evo" class="${dexState.tab === "evo" ? "sel" : ""}">Evolution</button>
+      <button data-tab="catch" class="${dexState.tab === "catch" ? "sel" : ""}">Catching</button>
+    </div>
+    ${dexState.tab === "evo" ? evoLine(base) : ""}
+    ${dexState.tab === "catch" ? catchHtml(i, base) :
+    `<div class="dex-moves"><table class="moves"><tr><th>${head}</th><th>Move</th><th>Type</th><th>Cat.</th><th>Pow</th><th>Acc</th><th>PP</th></tr>
+      ${rows || `<tr><td colspan="7" class="empty">None</td></tr>`}</table></div>`}`;
+}
+
+function showMon(index, member = null) {
+  dexState.index = index; dexState.member = member;
+  document.querySelectorAll(".mon").forEach(b => b.classList.toggle("sel", !!member && b.dataset.key === member.key));
+  renderDex();
+}
+
+$("dexPage").addEventListener("click", (e) => {
+  const row = e.target.closest("tr.mv");
+  if (row) {                                             // expand / collapse what the move does
+    const next = row.nextElementSibling;
+    if (next && next.classList.contains("desc")) next.remove();
+    else row.insertAdjacentHTML("afterend", `<tr class="desc"><td></td><td colspan="6">${moveDetail(+row.dataset.move)}</td></tr>`);
+    return;
+  }
+  const t = e.target.closest("button");
+  if (!t) return;
+  if (t.dataset.tab) { dexState.tab = t.dataset.tab; renderDex(); }
+  if (t.dataset.mon) {
+    const fromList = dexMode !== "mon";
+    setMode("mon"); showMon(+t.dataset.mon, fromList ? null : dexState.member);
+    if (fromList) window.scrollTo(0, 0);
+  }
+});
+
+// search modes: Pokémon (page per species) or a list of moves / abilities / items with what they do
+let dexMode = "mon";
+const PLACEHOLDERS = { mon: "Search a Pokémon – e.g. Mewtwo", move: "Search a move – e.g. Psystrike, or a type like Fire",
+                       ability: "Search an ability – e.g. Pressure", item: "Search an item – e.g. Leftovers",
+                       types: "Type chart of this game", shops: "Search an item – which of your unlocked shops sells it?",
+                       builder: "Add any Pokémon to the team builder – type a name, press Enter" };
+function setMode(mode) {
+  if (mode === dexMode) return;
+  dexMode = mode;
+  $("view-dex").classList.toggle("wide", mode === "builder");   // the team builder uses the whole width
+  document.querySelectorAll("#dexModes button").forEach(b => b.classList.toggle("sel", b.dataset.mode === mode));
+  $("dexSearch").placeholder = PLACEHOLDERS[mode];
+  $("dexSearch").value = "";
+  if (mode === "mon") { $("dexSearch").setAttribute("list", "dexNames"); renderDex(); }
+  else {
+    if (mode === "builder") $("dexSearch").setAttribute("list", "dexNames"); else $("dexSearch").removeAttribute("list");
+    if (mode === "shops") loadShops(true);               // fresh list of places you've been
+    if (mode === "builder") pcPull();                     // newest PC from the save
+    renderList();
+  }
+}
+$("dexModes").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) setMode(b.dataset.mode); });
+
+function learnersOf(moveId) {
+  const out = [];
+  const tmBit = DEX.tms.findIndex(([, id]) => id === moveId);
+  const tutorBits = [];
+  let k = 0;
+  DEX.tutors.forEach(([, ids]) => ids.forEach(id => { if (id === moveId) tutorBits.push(k); k++; }));
+  DEX.mons.forEach((m, i) => {
+    if (!m || !i || (i > DEX.count && !formOf[i])) return;
+    let ok = false;
+    for (let j = 1; j < m[4].length && !ok; j += 2) ok = m[4][j] === moveId;
+    if (!ok && tmBit >= 0) ok = !!(BigInt("0x" + m[5]) >> BigInt(tmBit) & 1n);
+    if (!ok && tutorBits.length) { const b = BigInt("0x" + m[6]); ok = tutorBits.some(t => b >> BigInt(t) & 1n); }
+    if (ok) out.push(i);
+  });
+  return out;
+}
+const monIcon = (sp) => sp > 0 && sp <= 1025 ? `<img class="micon" src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${sp}.png" alt="" loading="lazy" onerror="this.remove()">` : "";
+const monButtons = (list) => `<div class="learners">${list.map(i => `<button data-mon="${i}">${monIcon(formOf[i] || i)}${esc(DEX.mons[i][0])}</button>`).join("")}</div>`;
+
+// quick filters: one choice per group, click again to clear
+const listFilter = { type: null, cat: null, fx: null, sort: "name", item: null };
+// move effect filters, from the move's battle data (fx, see moveEffect)
+function statSides(mv) {
+  const fx = mv[7] || [], damaging = mv[3] > 0 || mv[2] > 0, onUser = (!damaging && fx[8] === 7) || fx[0] === 7;
+  return [[fx[10], fx[13]], [fx[11], fx[14]], [fx[12], fx[15]]].filter(([s, a]) => s && a).map(([, a]) => ({ user: onUser, a }));
+}
+const MOVE_FX = [
+  ["burn", "Burn", (fx) => fx[2] === 4 || fx[2] === 0xFFFF], ["par", "Paralysis", (fx) => fx[2] === 1 || fx[2] === 0xFFFF],
+  ["slp", "Sleep", (fx) => fx[2] === 2 || fx[2] === 14], ["frz", "Freeze", (fx) => fx[2] === 3 || fx[2] === 0xFFFF],
+  ["psn", "Poison", (fx) => fx[2] === 5], ["conf", "Confusion", (fx) => fx[2] === 6], ["flinch", "Flinch", (fx) => fx[5] > 0],
+  ["boost", "Raises own stats", (fx, mv) => statSides(mv).some(s => s.user && s.a > 0)],
+  ["drop", "Lowers foe's stats", (fx, mv) => statSides(mv).some(s => !s.user && s.a < 0)],
+  ["prio", "Priority", (fx, mv) => mv[6] > 0], ["multi", "Multi-hit", (fx) => fx[1] > 0],
+  ["drain", "Drain / heal", (fx) => fx[6] > 0 || fx[7] > 0], ["recoil", "Recoil", (fx) => fx[6] < 0], ["crit", "High crit", (fx) => fx[4] > 0]];
+// item groups (by name and description, plus the items this game's evolutions use)
+const NOT_BALLS = new Set(["Smoke Ball", "Iron Ball", "Light Ball", "Shadow Ball"]);
+function evoItems() {
+  if (DEX._evoItems) return DEX._evoItems;
+  const s = new Set();
+  Object.values(DEX.evos || {}).forEach(list => list.forEach(([m, v]) => { if ([6, 8, 17, 18, 19, 20].includes(m)) s.add(v); }));
+  return (DEX._evoItems = s);
+}
+const ITEM_GROUPS = [
+  ["balls", "Poké Balls", (n) => /Ball$/.test(n) && !NOT_BALLS.has(n)],
+  ["medicine", "Medicine", (n, d) => !/Berry$|Ball$/.test(n) && !/held/i.test(d) && /(restores?|heals?|cures?|revives?)\b/i.test(d)],
+  ["berries", "Berries", (n) => /Berry$/.test(n)],
+  ["battle", "X items", (n) => /^X /.test(n) || /^(Dire Hit|Guard Spec\.?)$/.test(n)],
+  ["held", "Held battle items", (n, d, id) => !/Berry$/.test(n) && !/Ball$/.test(n) && !evoItems().has(id) && /held/i.test(d) && !/Mail$/.test(n)],
+  ["evo", "Evolution items", (n, d, id) => evoItems().has(id) || / Stone$/.test(n)],
+  ["fossil", "Fossils", (n) => /Fossil$|Old Amber/.test(n)]];
+function chipRow(key, options, label = "") {
+  return `<div class="chips">${label ? `<span>${label}</span>` : ""}${options.map(([val, text, extra = ""]) =>
+    `<button data-f="${key}" data-v="${val}" class="${String(listFilter[key]) === String(val) ? "sel" : ""}"${extra}>${text}</button>`).join("")}</div>`;
+}
+// ---- shops: randomized shop contents from the run's spoiler log; a shop unlocks when you've been to its
+// town/route (tracked by the tray) or when you unlock it by hand. Locked shops never show their items.
+let shopData = null, shopRun = null, shopLoading = false;
+let shopUnlocks = {};
+try { shopUnlocks = JSON.parse(localStorage.getItem("weshonator-shops") || "{}"); } catch (e) {}
+function saveUnlocks() { try { localStorage.setItem("weshonator-shops", JSON.stringify(shopUnlocks)); } catch (e) {} }
+const placeWords = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[’'`]/g, "")
+  .replace(/\bnine\b/g, "9").replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean);
+// a shop belongs to a place when its name starts with that place's name (minus "City"/"Town"/"Village"),
+// e.g. "Accumula Secondary" ↔ Accumula Town, "Shopping Mall 9 F1" ↔ Shopping Mall Nine, "Route 2 Secondary" ↔ Route 2
+function shopVisited(name, places) {
+  const alts = name.split("/").map(placeWords);
+  return places.some(pl => {
+    const core = placeWords(pl).filter(w => !["city", "town", "village"].includes(w));
+    return core.length && alts.some(a => core.every((w, k) => a[k] === w));
+  });
+}
+async function loadShops(force) {
+  if (!SYNC || !dexRun || shopLoading) return;
+  if (!force && shopRun === dexRun && shopData) return;
+  shopLoading = true;
+  try {
+    const run = dexRun;
+    const d = await (await fetch(syncUrl("/shops", "&run=" + encodeURIComponent(run)), { cache: "no-store" })).json();
+    if (run === dexRun) { shopData = d; shopRun = run; }
+  } catch (e) { shopData = { error: "Couldn't reach Weshonator in the tray." }; shopRun = dexRun; }
+  shopLoading = false;
+  if (dexMode === "shops") renderShops();
+}
+function renderShops() {
+  const page = $("dexPage");
+  page.className = "card";
+  if (!SYNC) { page.innerHTML = `<div class="empty">Shops come from your souldew run – open Weshonator from the tray (⚡) to use this.</div>`; return; }
+  if (!dexRun) { page.innerHTML = `<div class="empty">Pick one of your souldew runs in the Game list above – the shops come from its spoiler log.</div>`; return; }
+  if (shopRun !== dexRun || !shopData) { page.innerHTML = `<div class="empty">Loading shops…</div>`; loadShops(); return; }
+  if (shopData.error) { page.innerHTML = `<div class="empty">${esc(shopData.error)}</div>`; return; }
+  const shops = (shopData.shops || []).filter(([n]) => n !== "Unused");
+  if (!shops.length) { page.innerHTML = `<div class="empty">This run's spoiler log has no randomized shops.</div>`; return; }
+  const manual = new Set(shopUnlocks[dexRun] || []);
+  const places = shopData.places || [];
+  const state = shops.map(([n, items]) => ({ n, items, auto: shopVisited(n, places), hand: manual.has(n) }));
+  const open = state.filter(s => s.auto || s.hand), locked = state.filter(s => !s.auto && !s.hand);
+  const q = $("dexSearch").value.trim().toLowerCase();
+  const itemRow = (name) => {
+    const id = DEX.items.indexOf(name);
+    return `<details class="entry"><summary>${itemIcon(name)}${esc(name)}</summary><p>${esc(id > 0 ? itemText(id) : "")}</p></details>`;
+  };
+  let html = `<p class="hint" style="margin:0 0 10px">${open.length} of ${state.length} shops unlocked · they unlock by themselves
+    when you've been to their town or route (tracked while Weshonator runs in the tray), or by hand below.</p>`;
+  if (q) {
+    const hits = new Map();                              // item -> shops (unlocked only)
+    open.forEach(s => s.items.forEach(it => { if (it.toLowerCase().includes(q)) { if (!hits.has(it)) hits.set(it, []); hits.get(it).push(s.n); } }));
+    html += hits.size ? [...hits].map(([it, where]) => {
+      const id = DEX.items.indexOf(it);
+      return `<details class="entry"><summary>${itemIcon(it)}${esc(it)} <span class="meta">at ${where.map(esc).join(", ")}</span></summary>
+        <p>${esc(id > 0 ? itemText(id) : "")}</p></details>`;
+    }).join("") : `<div class="empty">None of your unlocked shops sells that.</div>`;
+  } else {
+    html += open.map(s => `<details class="entry"><summary>${esc(s.n)} <span class="meta">${s.items.length} items${s.hand && !s.auto ? " · unlocked by hand" : ""}</span>
+      ${s.hand && !s.auto ? `<button class="lockbtn" data-lock="${esc(s.n)}">Lock again</button>` : ""}</summary>
+      <div class="shopitems">${s.items.map(itemRow).join("")}</div></details>`).join("");
+  }
+  if (locked.length) html += `<p class="step" style="margin:16px 0 6px">Locked shops · unlocking shows what they sell</p>` +
+    locked.map(s => `<div class="locked">🔒 ${esc(s.n)} <button data-unlock="${esc(s.n)}">Unlock</button></div>`).join("");
+  page.innerHTML = html;
+}
+$("dexPage").addEventListener("click", (e) => {
+  const u = e.target.closest("button[data-unlock], button[data-lock]");
+  if (!u) return;
+  e.preventDefault();
+  const list = new Set(shopUnlocks[dexRun] || []);
+  if (u.dataset.unlock) list.add(u.dataset.unlock); else list.delete(u.dataset.lock);
+  shopUnlocks[dexRun] = [...list];
+  saveUnlocks();
+  renderShops();
+});
+
+// ---- team builder (layout after mypokemonteam.com): 6 slot cards with ability, 4 moves and item, filled by
+// dragging from your team / PC on the left (their real ability, moves and item come along) or by name; on the
+// right the team's defence and offence per type ----
+let builderSaved = {};
+try { builderSaved = JSON.parse(localStorage.getItem("weshonator-builder") || "{}"); } catch (e) {}
+const builderKey = () => dexRun || "builtin";
+// a builder member: { key?, species, index (form), ability, moves[4], item, nick?, level?, from }
+function builderMember(p) {
+  const ab = p.summary && typeof p.summary.ability === "number" ? DEX.abilities[p.summary.ability] : "";
+  const index = memberIndex(p);
+  return { key: p.key, species: p.species, index, ability: ab || DEX.mons[index][3].find(Boolean) || "",
+           moves: (p.moves || []).filter(x => x).slice(0, 4), item: p.item ? DEX.items[p.item] || "" : "",
+           nick: p.nick, level: p.level, from: String(p.key || "").startsWith("pc-") ? "PC" : "team" };
+}
+function builderTeam() {
+  const saved = builderSaved[builderKey()];
+  return saved ? saved.map(m => ({ ...m, moves: m.moves || [] })) : team.map(builderMember);   // nothing picked: your team
+}
+function saveBuilder(list) {
+  builderSaved[builderKey()] = list.filter(Boolean).slice(0, 6);
+  try { localStorage.setItem("weshonator-builder", JSON.stringify(builderSaved)); } catch (e) {}
+  renderBuilder();
+}
+function builderAdd(member, at = -1) {
+  const list = builderTeam();
+  const dup = member.key ? list.findIndex(m => m.key === member.key) : -1;
+  if (dup >= 0) list.splice(dup, 1);
+  if (at >= 0 && at < list.length) list[at] = member;
+  else if (list.length < 6) list.push(member);
+  else return;
+  saveBuilder(list);
+}
+// abilities that change what hits a Pokémon (attacking type -> multiplier); type ids are the same in Gen 5–7
+const ABILITY_DEF = { "Levitate": { 4: 0 }, "Flash Fire": { 9: 0 }, "Volt Absorb": { 12: 0 }, "Lightning Rod": { 12: 0 },
+  "Lightningrod": { 12: 0 }, "Motor Drive": { 12: 0 }, "Water Absorb": { 10: 0 }, "Storm Drain": { 10: 0 },
+  "Dry Skin": { 10: 0, 9: 1.25 }, "Sap Sipper": { 11: 0 }, "Thick Fat": { 9: 0.5, 14: 0.5 }, "Heatproof": { 9: 0.5 },
+  "Water Bubble": { 9: 0.5 }, "Fluffy": { 9: 2 } };
+function memberDefense(m) {
+  const mon = DEX.mons[m.index] || DEX.mons[m.species];
+  let mult = defenseOf(mon[2]);
+  const fx = ABILITY_DEF[m.ability];
+  if (fx) mult = mult.map((v, t) => (fx[t] !== undefined ? v * fx[t] : v));
+  if (m.ability === "Wonder Guard") mult = mult.map(v => (v >= 2 ? v : 0));
+  if (["Filter", "Solid Rock", "Prism Armor"].includes(m.ability)) mult = mult.map(v => (v >= 2 ? v * 0.75 : v));
+  return mult;
+}
+function memberAttackTypes(m) {                         // damaging moves' types, or the Pokémon's own types (STAB)
+  const types = new Set();
+  (m.moves || []).forEach(id => { const mv = DEX.moves[id]; if (mv && mv[2] !== 0) types.add(mv[1]); });
+  if (types.size) return { types: [...types], stab: false };
+  return { types: [...new Set((DEX.mons[m.index] || DEX.mons[m.species])[2])], stab: true };
+}
+function heldItemNames() {                              // items worth holding, for the item field
+  if (DEX._held) return DEX._held;
+  const set = new Set();
+  DEX.items.forEach((n, id) => {
+    const d = DEX.item_desc[id] || "";
+    if (n && id && /held|holder|hold it/i.test(d) && !/Mail$/.test(n)) set.add(n);
+  });
+  return (DEX._held = [...set].sort());
+}
+function renderBuilder() {
+  const page = $("dexPage");
+  page.className = "card builder";
+  if (!$("dexHeld")) document.body.insertAdjacentHTML("beforeend", `<datalist id="dexHeld"></datalist>`);
+  if ($("dexHeld").dataset.game !== DEX.game) {
+    $("dexHeld").innerHTML = heldItemNames().map(n => `<option value="${esc(n)}">`).join("");
+    $("dexHeld").dataset.game = DEX.game;
+  }
+  const list = builderTeam();
+  const name = (m) => esc(m.nick || DEX.mons[m.index][0]);
+  const slots = [0, 1, 2, 3, 4, 5].map(k => {
+    const m = list[k];
+    if (!m) return `<div class="bslot empty" data-drop="${k}"><span>Drop a Pokémon here</span></div>`;
+    const mon = DEX.mons[m.index] || DEX.mons[m.species];
+    const abil = [...new Set([m.ability, ...mon[3]].filter(Boolean))];
+    const learn = [...learnable(m.index), ...m.moves].filter((x, i, a) => x && DEX.moves[x] && a.indexOf(x) === i)
+      .sort((a, b) => DEX.moves[a][0].localeCompare(DEX.moves[b][0]));
+    const moveSel = (j) => `<select class="bsel mvsel" data-f="move" data-i="${j}" data-slot="${k}"
+      style="--tc:${m.moves[j] && DEX.moves[m.moves[j]] ? TYPE_COLORS[DEX.moves[m.moves[j]][1]] || "#777" : "transparent"}"><option value="">— move —</option>${learn.map(id =>
+      `<option value="${id}" ${m.moves[j] === id ? "selected" : ""}>${esc(DEX.moves[id][0])}</option>`).join("")}</select>`;
+    return `<div class="bslot" data-drop="${k}">
+      <div class="btop">${spriteHtml(m.species)}<div class="binfo"><b>${name(m)}</b>
+        <small>${esc(mon[0])}${m.level ? " · Lv " + m.level : ""}${m.from ? " · " + esc(m.from) : ""}</small>
+        <div>${[...new Set(mon[2])].map(typeChip).join(" ")}</div></div>
+        <button class="bx" data-bact="remove" data-slot="${k}" title="Remove">×</button></div>
+      <div class="bfields">
+        <label>Ability</label><select class="bsel" data-f="ability" data-slot="${k}">${abil.map(a => `<option ${a === m.ability ? "selected" : ""}>${esc(a)}</option>`).join("")}</select>
+        <label>Item</label><input class="bsel" data-f="item" data-slot="${k}" list="dexHeld" value="${esc(m.item || "")}" placeholder="none" spellcheck="false">
+        <label class="full">Moves</label><div class="bmoves">${[0, 1, 2, 3].map(moveSel).join("")}</div>
+      </div></div>`;
+  }).join("");
+  // defence / offence per type
+  const defs = list.map(memberDefense), chart = typeChart(), atks = list.map(memberAttackTypes);
+  const defTiles = DEX.types.map((t, a) => {
+    const weak = list.filter((m, k) => defs[k][a] > 1).length, res = list.filter((m, k) => defs[k][a] < 1).length;
+    const cls = weak > res ? (weak >= 3 && !res ? "neg2" : "neg") : res > weak ? "pos" : "";
+    const who = list.map((m, k) => `${name(m)}: ${defs[k][a]}×`).join("\n");
+    return `<div class="tile ${cls}" title="${esc(who)}">${typeChip(a)}<span><b class="w ${weak ? "" : "z"}" title="weak">${weak}</b><b class="r ${res ? "" : "z"}" title="resist / immune">${res}</b></span></div>`;
+  }).join("");
+  const offTiles = DEX.types.map((t, d) => {
+    const hit = list.filter((m, k) => atks[k].types.some(a => chart[a] && chart[a][d] >= 2));
+    return `<div class="tile ${hit.length ? (hit.length >= 2 ? "pos" : "") : "neg"}" title="${esc(hit.map(name).join(", ") || "nobody")}">${typeChip(d)}<span><b class="${hit.length ? "r" : "w"}">${hit.length}</b></span></div>`;
+  }).join("");
+  const defRows = DEX.types.map((t, a) => {
+    const weak = [], res = [], imm = [];
+    list.forEach((m, k) => { const v = defs[k][a]; if (v === 0) imm.push(k); else if (v > 1) weak.push(k); else if (v < 1) res.push(k); });
+    return `<tr><td>${typeChip(a)}</td><td>${weak.map(k => (defs[k][a] >= 4 ? `<b>${name(list[k])} 4×</b>` : name(list[k]))).join(", ")}</td>
+      <td>${res.map(k => name(list[k])).join(", ")}</td><td>${imm.map(k => name(list[k])).join(", ")}</td></tr>`;
+  }).join("");
+  const gaps = DEX.types.map((t, d) => d).filter(d => !list.some((m, k) => atks[k].types.some(a => chart[a] && chart[a][d] >= 2)));
+  page.innerHTML = `
+    <div class="bgrid">
+      <div class="bleft">
+        <div class="row" style="margin:0 0 10px;flex-wrap:wrap;gap:6px">
+          ${team.length ? `<button data-bact="useteam">Use my current team</button>` : ""}
+          <button data-bact="clear">Clear</button>
+          <span class="hint">Drag Pokémon in from the left, click them there, or type any name in the search box.</span>
+        </div>
+        <div class="bslots">${slots}</div>
+      </div>
+      <div class="bright">
+        <div class="bpanel"><p class="step">Team defence <span class="where">weak · resist</span></p><div class="tiles">${defTiles}</div></div>
+        <div class="bpanel"><p class="step">Team offence <span class="where">super effective</span></p><div class="tiles">${offTiles}</div>
+          ${gaps.length && list.length ? `<p class="hint" style="margin:6px 0 0">No super-effective hit on: ${gaps.map(typeChip).join(" ")}</p>` : ""}</div>
+        ${list.length ? `<details class="bpanel"><summary class="step">Who is weak to what</summary>
+          <table class="moves btab"><tr><th>Type</th><th>Weak</th><th>Resist</th><th>Immune</th></tr>${defRows}</table></details>` : ""}
+        <p class="hint">Abilities count (Levitate, Flash Fire, Volt/Water Absorb, Sap Sipper, Thick Fat, Wonder Guard…).
+          Offence uses the moves you pick; a Pokémon without damaging moves counts with its own types.</p>
+      </div>
+    </div>`;
+}
+$("dexPage").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-bact]");
+  if (!b || dexMode !== "builder") return;
+  const list = builderTeam(), act = b.dataset.bact;
+  if (act === "remove") saveBuilder(list.filter((_, k) => k !== +b.dataset.slot));
+  else if (act === "clear") saveBuilder([]);
+  else if (act === "useteam") saveBuilder(team.map(builderMember));
+});
+$("dexPage").addEventListener("change", (e) => {
+  const s = e.target.closest(".bsel");
+  if (!s || dexMode !== "builder") return;
+  const list = builderTeam(), k = +s.dataset.slot, m = { ...list[k], moves: [...(list[k].moves || [])] };
+  if (s.dataset.f === "ability") m.ability = s.value;
+  if (s.dataset.f === "item") m.item = s.value.trim();
+  if (s.dataset.f === "move") { m.moves[+s.dataset.i] = s.value ? +s.value : 0; m.moves = m.moves.map(x => x || 0); }
+  list[k] = m;
+  saveBuilder(list);
+});
+// drag & drop from the team / PC panel onto a slot
+$("dexPage").addEventListener("dragover", (e) => {
+  const slot = e.target.closest("[data-drop]");
+  if (!slot || dexMode !== "builder") return;
+  e.preventDefault();
+  document.querySelectorAll(".bslot.over").forEach(x => x.classList.remove("over"));
+  slot.classList.add("over");
+});
+$("dexPage").addEventListener("dragleave", (e) => { const slot = e.target.closest("[data-drop]"); if (slot) slot.classList.remove("over"); });
+$("dexPage").addEventListener("drop", (e) => {
+  const slot = e.target.closest("[data-drop]");
+  if (!slot || dexMode !== "builder") return;
+  e.preventDefault();
+  slot.classList.remove("over");
+  const p = findMember(e.dataTransfer.getData("text/plain"));
+  if (p) builderAdd(builderMember(p), +slot.dataset.drop);
+});
+
+function renderList() {
+  if (dexMode === "types") { renderTypes(); return; }
+  if (dexMode === "shops") { renderShops(); return; }
+  if (dexMode === "builder") { renderBuilder(); return; }
+  const q = $("dexSearch").value.trim().toLowerCase();
+  const page = $("dexPage");
+  page.className = "card";
+  let items = [], head = "";
+  if (dexMode === "move") {
+    head = chipRow("type", DEX.types.map((t, i) => [i, esc(t), ` style="--tc:${TYPE_COLORS[i] || "#777"}"`]), "Type") +
+           chipRow("cat", [[1, "Physical"], [2, "Special"], [0, "Status"]], "Category") +
+           chipRow("fx", MOVE_FX.map(([k, l]) => [k, l]), "Effect") +
+           chipRow("sort", [["name", "Name"], ["power", "Power"], ["acc", "Accuracy"]], "Sort");
+    const fxf = MOVE_FX.find(([k]) => k === listFilter.fx);
+    const list = [];
+    DEX.moves.forEach((mv, id) => {
+      if (!id || !mv[0] || mv[0].startsWith("-")) return;
+      if (q && !mv[0].toLowerCase().includes(q) && (DEX.types[mv[1]] || "").toLowerCase() !== q) return;
+      if (listFilter.type !== null && mv[1] !== +listFilter.type) return;
+      if (listFilter.cat !== null && mv[2] !== +listFilter.cat) return;
+      if (fxf && !(mv[7] && fxf[2](mv[7], mv))) return;
+      list.push(id);
+    });
+    const acc = (mv) => (mv[4] > 100 || mv[4] === 0 ? 101 : mv[4]);
+    if (listFilter.sort === "power") list.sort((a, b) => DEX.moves[b][3] - DEX.moves[a][3]);
+    else if (listFilter.sort === "acc") list.sort((a, b) => acc(DEX.moves[b]) - acc(DEX.moves[a]));
+    else list.sort((a, b) => DEX.moves[a][0].localeCompare(DEX.moves[b][0]));
+    list.forEach(id => {
+      const mv = DEX.moves[id];
+      const a = mv[4] > 100 || mv[4] === 0 ? "—" : mv[4];
+      items.push(`<details class="entry mventry" data-move="${id}" style="--tc:${TYPE_COLORS[mv[1]] || "#777"}"><summary class="mvrow"><span class="mleft"><span class="mvn" title="${esc(mv[0])}">${esc(mv[0])}</span>${typeChip(mv[1])}<span class="mcat">${catIcon(mv[2])} ${CATS[mv[2]]}</span></span><span class="mstat pow">Pow <b>${mv[3] > 1 ? mv[3] : "—"}</b></span><span class="mstat acc">Acc <b>${a}</b></span><span class="mstat pp">PP <b>${mv[5]}</b></span></summary>
+        <p>${moveDetail(id)}</p><div class="who"></div></details>`);
+    });
+  } else if (dexMode === "ability") {
+    DEX.abilities.forEach((a, id) => {
+      if (!id || !a || a.startsWith("-") || (q && !a.toLowerCase().includes(q))) return;
+      items.push(`<details class="entry" data-ability="${id}"><summary>${esc(a)}</summary>
+        <p>${esc(DEX.ability_desc[id] || "")}</p><div class="who"></div></details>`);
+    });
+  } else {
+    head = chipRow("item", ITEM_GROUPS.map(([k, l]) => [k, l]));
+    const grp = ITEM_GROUPS.find(([k]) => k === listFilter.item);
+    const seen = new Set();
+    DEX.items.forEach((it, id) => {
+      const d = DEX.item_desc[id] || "";
+      if (!id || !it || it === "???" || !d.trim() || (q && !it.toLowerCase().includes(q))) return;
+      if (grp && !grp[2](it, d, id)) return;
+      if (seen.has(it)) return;                          // some games list an item twice
+      seen.add(it);
+      const b = ballInfo(it);
+      const tag = b && b[0] !== null ? `<span class="meta">${b[0] === 255 ? "always" : "×" + b[0]}</span>` : "";
+      items.push(`<details class="entry"><summary>${itemIcon(it)}${esc(it)} ${tag}</summary><p>${esc(itemText(id))}</p></details>`);
+    });
+  }
+  const total = items.length;
+  page.innerHTML = head + (total ? items.slice(0, 200).join("") + (total > 200 ? `<p class="hint" style="margin-top:10px">${total - 200} more – type or pick a filter to narrow it down.</p>` : "")
+                         : `<div class="empty">Nothing found.</div>`);
+}
+// filter chips: pick one per group, click again to clear (sort always keeps one)
+$("dexPage").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-f]");
+  if (!b) return;
+  const k = b.dataset.f, v = b.dataset.v;
+  listFilter[k] = k === "sort" ? v : String(listFilter[k]) === v ? null : v;
+  renderList();
+});
+// who learns a move / has an ability: filled in when an entry is opened
+$("dexPage").addEventListener("toggle", (e) => {
+  const d = e.target;
+  if (!d.open || !d.classList.contains("entry")) return;
+  const who = d.querySelector(".who");
+  if (!who || who.dataset.done) return;
+  who.dataset.done = 1;
+  let list;
+  if (d.dataset.move) list = learnersOf(+d.dataset.move);
+  else if (d.dataset.ability) {
+    const name = DEX.abilities[+d.dataset.ability];
+    list = DEX.mons.map((m, i) => m && i && (i <= DEX.count || formOf[i]) && m[3].includes(name) ? i : 0).filter(Boolean);
+  }
+  if (!list) return;
+  who.innerHTML = `<p style="margin:6px 0 0">${d.dataset.move ? "Learned by" : "Pokémon with this ability"} (${list.length}):</p>` +
+                  (list.length ? monButtons(list) : "");
+}, true);
+
+// form picker in "Your Pokémon": remembered per team member, used for its stats, types and abilities
+$("dexPage").addEventListener("change", (e) => {
+  const sel = e.target.closest("select.formpick");
+  if (!sel) return;
+  const p = team.find(x => x.key === sel.dataset.key);
+  if (!p) return;
+  setMemberForm(p.key, +sel.value);
+  renderTeam(lastTeamInfo);
+  showMon(memberIndex(p), p);
+});
+
+function dexSearch() {
+  if (dexMode === "builder") {                           // add any Pokémon (for planning)
+    const i = findMon($("dexSearch").value);
+    if (i) builderAdd({ species: formOf[i] || i, index: i, ability: DEX.mons[i][3].find(Boolean) || "", moves: [], from: "plan" });
+    $("dexSearch").value = "";
+    return;
+  }
+  if (dexMode !== "mon") { renderList(); return; }
+  const i = findMon($("dexSearch").value); if (i) { showMon(i); $("dexSearch").select(); }
+}
+$("dexGo").addEventListener("click", dexSearch);
+$("dexSearch").addEventListener("keydown", (e) => { if (e.key === "Enter") dexSearch(); });
+$("dexSearch").addEventListener("input", () => { if (dexMode !== "mon" && dexMode !== "builder") renderList(); });
+$("dexSearch").addEventListener("change", () => { const q = $("dexSearch").value.trim().toLowerCase();
+  if (dexMode === "mon" && DEX.mons.some(m => m && m[0].toLowerCase() === q)) dexSearch(); });
+
+// live team from souldew (via the tray, see SYNC)
+let teamJson = "", team = [], lastTeamInfo = null;
+const monCard = (p, cls = "mon") => {
+  const fi = memberIndex(p), m = DEX.mons[fi];
+  const hp = p.maxHp ? Math.round(100 * p.hp / p.maxHp) : null;
+  const cur = calcStats(p);
+  const pot = potentialBst(p, potLv);
+  return `<button class="${cls} ${dexState.member && dexState.member.key === p.key ? "sel" : ""}" data-key="${esc(p.key)}" draggable="true">
+    <span class="msprite">${p.species <= 1025 ? `<img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${p.species}.png" alt="" draggable="false" loading="lazy" onerror="this.remove()">` : ""}</span>
+    <div style="flex:1;min-width:0"><b>${esc(p.nick || (m ? m[0] : "?"))}</b>
+      <small>${m && p.nick && p.nick !== m[0] ? esc(m[0]) + " · " : ""}${m ? [...new Set(m[2])].map(t => esc(DEX.types[t])).join("/") : ""}${fi !== p.species ? " · ✦" : ""}</small>
+      ${hp !== null ? `<div class="hpbar"><i style="width:${hp}%;background:${hp > 50 ? "var(--ok)" : hp > 20 ? "#f5c542" : "var(--bad)"}"></i></div>` : ""}</div>
+    <span class="lv">Lv ${p.level}${cur ? `<span class="total" title="Current stat total (HP+Atk+Def+SpA+SpD+Spe)">${sum(cur)}</span>` : ""}${pot !== null ? `<span class="pot" data-key="${esc(p.key)}" title="Expected stat total at the slider's level, with its IVs, EVs, nature and ability">${potText(pot)}</span>` : ""}</span></button>`;
+};
+// potential stat total at another level: same IVs, current EVs, nature; Huge Power / Pure Power double Attack
+let potLv = 50;
+try { potLv = Math.min(100, Math.max(1, +localStorage.getItem("weshonator-potlv") || 50)); } catch (e) {}
+function potentialBst(p, L) {
+  const s = calcStats({ ...p, level: L, maxHp: 0 });
+  if (!s) return null;
+  const ab = p.summary && typeof p.summary.ability === "number" ? DEX.abilities[p.summary.ability] : "";
+  if (ab === "Huge Power" || ab === "Pure Power") s[1] *= 2;
+  return sum(s);
+}
+const potText = (v) => `<i>Lv ${potLv}</i> ${v}`;
+function updatePotentials() {
+  $("potLvVal").textContent = potLv;
+  document.querySelectorAll(".mon .pot[data-key]").forEach(el => {
+    const p = findMember(el.dataset.key), v = p && potentialBst(p, potLv);
+    if (v) el.innerHTML = potText(v);
+  });
+}
+$("potLv").value = potLv;
+$("potLv").addEventListener("input", () => {
+  potLv = +$("potLv").value; updatePotentials();
+  try { localStorage.setItem("weshonator-potlv", potLv); } catch (e) {}
+});
+function renderTeam(info) {
+  lastTeamInfo = info;
+  team = (info && Array.isArray(info.party)) ? info.party : [];
+  $("teamHint").hidden = team.length > 0;
+  $("teamWhere").textContent = info && info.location ? "· " + info.location : "";
+  $("team").innerHTML = team.map(p => monCard(p)).join("");
+  $("dragNote").hidden = !(team.length || pcMembers.length);
+  renderBattle(info && info.fight);
+  if (dexMode === "builder" && !document.activeElement?.closest(".bslot")) renderBuilder();
+  if (dexState.member) {                               // keep the open page in step with the game
+    const now = team.find(p => p.key === dexState.member.key);
+    if (now) { dexState.member = now;
+      if (dexMode === "mon" && (dexState.index === now.species || formOf[dexState.index] === now.species)) renderDex(); }
+  }
+}
+
+// ---- the PC: read by the tray from the run's in-game save (as of the last time you saved) ----
+let pcMembers = [], pcJson = "", pcRun = null;
+const EXP_TABLES = {};
+function expFor(g, n) {                                  // EXP needed for level n, per growth rate
+  const c = n * n * n;
+  switch (g) {
+    case 1: return n < 50 ? Math.floor(c * (100 - n) / 50) : n < 68 ? Math.floor(c * (150 - n) / 100) : n < 98 ? Math.floor(c * Math.floor((1911 - 10 * n) / 3) / 500) : Math.floor(c * (160 - n) / 100);
+    case 2: return n < 15 ? Math.floor(c * (Math.floor((n + 1) / 3) + 24) / 50) : n < 36 ? Math.floor(c * (n + 14) / 50) : Math.floor(c * (Math.floor(n / 2) + 32) / 50);
+    case 3: return Math.floor(6 * c / 5 - 15 * n * n + 100 * n - 140);
+    case 4: return Math.floor(4 * c / 5);
+    case 5: return Math.floor(5 * c / 4);
+    default: return c;
+  }
+}
+function levelFromExp(species, exp) {
+  const g = (DEX.mons[species] || [])[9] || 0;
+  const t = EXP_TABLES[g] || (EXP_TABLES[g] = Array.from({ length: 101 }, (_, n) => (n < 2 ? 0 : expFor(g, n))));
+  let lv = 1;
+  while (lv < 100 && t[lv + 1] <= exp) lv++;
+  return lv;
+}
+async function pcPull() {
+  if (!SYNC || !dexRun || $("view-dex").hidden) return;
+  try {
+    const run = dexRun;
+    const text = await (await fetch(syncUrl("/pc", "&run=" + encodeURIComponent(run)), { cache: "no-store" })).text();
+    if (run !== dexRun || (text === pcJson && pcRun === run)) return;
+    pcJson = text; pcRun = run;
+    const d = JSON.parse(text);
+    pcMembers = (d.boxes || []).filter(b => DEX.mons[b.species]).map(b => ({
+      key: b.key, species: b.species, form: b.form, nick: b.nick, item: b.item, moves: b.moves, box: b.box, slot: b.slot,
+      level: levelFromExp(b.species, b.exp), summary: { nature: b.nature, ability: b.ability, ivs: b.ivs, evs: b.evs } }));
+    renderPc(d);
+  } catch (e) {}
+}
+function renderPc(d) {
+  $("pcWrap").hidden = !SYNC || !dexRun;
+  $("pcSaved").textContent = d && d.saved ? "· as of your in-game save " + d.saved.slice(5) : "";
+  const boxes = new Map();
+  pcMembers.forEach(p => { if (!boxes.has(p.box)) boxes.set(p.box, []); boxes.get(p.box).push(p); });
+  $("pc").innerHTML = d && d.error ? `<p class="hint">${esc(d.error)}</p>` : !pcMembers.length ? `<p class="hint">Nothing in the PC yet.</p>` :
+    [...boxes].map(([box, list], k) => `<details class="pcbox" ${k === 0 ? "open" : ""}><summary>Box ${box} <span class="meta">${list.length}</span></summary>
+      ${list.map(p => monCard(p, "mon pcmon")).join("")}</details>`).join("");
+  $("dragNote").hidden = !(team.length || pcMembers.length);
+}
+const findMember = (key) => team.find(p => p.key === key) || pcMembers.find(p => p.key === key);
+document.querySelector(".dex-team").addEventListener("click", (e) => {
+  const b = e.target.closest(".mon");
+  const p = b && findMember(b.dataset.key);
+  if (!p || !DEX.mons[p.species]) return;
+  if (dexMode === "builder") { builderAdd(builderMember(p)); return; }     // in the builder a click adds it
+  setMode("mon"); showMon(memberIndex(p), p);
+});
+document.querySelector(".dex-team").addEventListener("dragstart", (e) => {
+  const b = e.target.closest("[draggable][data-key]");
+  if (b) { e.dataTransfer.setData("text/plain", b.dataset.key); e.dataTransfer.effectAllowed = "copy"; }
+});
+
+// ---- back / forward (mouse thumb buttons, Alt+←/→): every page you've looked at, with what was unfolded ----
+const navHist = []; let navPos = -1, navRestoring = false, navTimer = 0;
+const detailsId = (d) => d.dataset.move ? "m" + d.dataset.move : d.dataset.ability ? "a" + d.dataset.ability
+  : "s" + (d.querySelector("summary") || d).textContent.trim().slice(0, 60);
+function navSnap() {
+  const view = ([...document.querySelectorAll("main[id^=view-]")].find(m => !m.hidden) || { id: "view-home" }).id.slice(5);
+  const s = { view, run: dexRun };
+  if (view === "dex") Object.assign(s, { mode: dexMode, q: dexMode === "mon" || dexMode === "builder" ? "" : $("dexSearch").value.trim(),
+    index: dexMode === "mon" ? dexState.index : 0, member: dexMode === "mon" && dexState.member ? dexState.member.key : null,
+    tab: dexMode === "mon" ? dexState.tab : "", f: dexMode === "mon" ? "" : JSON.stringify(listFilter) });
+  return { key: JSON.stringify(s), s, open: [...$("dexPage").querySelectorAll("details[open]")].map(detailsId), y: window.scrollY };
+}
+function navCheck() {                                     // a new place -> new entry; same place -> remember scroll + unfolded
+  if (navRestoring) return;
+  const n = navSnap(), cur = navHist[navPos];
+  if (cur && cur.key === n.key) { cur.open = n.open; cur.y = n.y; return; }
+  if (cur && cur.s.run !== n.s.run) { navHist.length = 0; navPos = -1; }   // another game: old pages don't apply
+  navHist.length = navPos + 1;
+  navHist.push(n); navPos = navHist.length - 1;
+  if (navHist.length > 100) { navHist.shift(); navPos--; }
+}
+const navSoon = (ms = 0) => { clearTimeout(navTimer); navTimer = setTimeout(navCheck, ms); };
+function navGo(step) {
+  navCheck();
+  const to = navPos + step;
+  if (to < 0 || to >= navHist.length) return;
+  navPos = to;
+  const { s, open, y } = navHist[to];
+  navRestoring = true;
+  try {
+    showView(s.view);
+    if (s.view === "dex") {
+      if (s.f) Object.assign(listFilter, JSON.parse(s.f));
+      if (dexMode !== s.mode) setMode(s.mode);
+      if (s.mode === "mon") { dexState.tab = s.tab || "level"; $("dexSearch").value = "";
+                              showMon(s.index, s.member ? findMember(s.member) || null : null); }
+      else { $("dexSearch").value = s.q; renderList(); }
+      $("dexPage").querySelectorAll("details").forEach(d => { if (open.includes(detailsId(d))) d.open = true; });
+    }
+  } finally {
+    requestAnimationFrame(() => { window.scrollTo(0, y); setTimeout(() => { navRestoring = false; }, 50); });
+  }
+}
+document.addEventListener("click", () => navSoon(), true);
+document.addEventListener("change", () => navSoon(), true);
+document.addEventListener("toggle", () => navSoon(), true);
+document.addEventListener("input", () => navSoon(700), true);
+window.addEventListener("scroll", () => navSoon(250));
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") navSoon();
+  if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) { e.preventDefault(); navGo(e.key === "ArrowLeft" ? -1 : 1); }
+});
+["mousedown", "auxclick"].forEach(t => document.addEventListener(t, (e) => { if (e.button === 3 || e.button === 4) e.preventDefault(); }));
+document.addEventListener("mouseup", (e) => {
+  if (e.button !== 3 && e.button !== 4) return;
+  e.preventDefault(); navGo(e.button === 3 ? -1 : 1);
+});
+window.addEventListener("load", () => navSoon());
+
+// ---- what you're fighting right now (souldew writes species + level + wild/trainer while a battle runs) ----
+const battleKind = {};                                   // "species-level" -> your own choice of wild / trainer
+function renderBattle(fight) {
+  const el = $("battle");
+  if (!fight || !fight.species || !DEX.mons[fight.species]) { el.hidden = true; el.innerHTML = ""; return; }
+  const sp = fight.species, lv = fight.level || 0, m = DEX.mons[sp], id = sp + "-" + lv;
+  const kind = battleKind[id] || (fight.kind === "wild" ? "wild" : "trainer");
+  const mult = defenseOf(m[2]);
+  const weak = mult.map((v, t) => (v >= 2 ? t : -1)).filter(t => t >= 0);
+  let catchPart = "";
+  if (kind === "wild" && m[7] !== undefined) {
+    const rate = m[7], g = GEN();
+    const has = (n) => DEX.items.includes(n) && (g >= 7 || !["Level Ball", "Lure Ball", "Moon Ball", "Love Ball", "Fast Ball", "Heavy Ball", "Friend Ball", "Beast Ball"].includes(n));
+    let nest = lv ? Math.max(1, Math.floor((41 - lv) / 10)) : 1;   // Nest Ball at this wild level
+    if (g >= 6 && lv >= 30) nest = 1;
+    const specials = [["Quick Ball", 5, "turn 1"], ["Dusk Ball", g >= 7 ? 3 : 3.5, "night/cave"], ["Timer Ball", 4, "10+ turns"],
+      ["Net Ball", g >= 7 ? 3.5 : 3, "Bug/Water", m[2].includes(6) || m[2].includes(10)], ["Nest Ball", nest, "Lv " + lv, nest > 2],
+      ["Repeat Ball", g >= 7 ? 3.5 : 3, "caught before"], ["Dive Ball", 3.5, "surf/fish"], ["Fast Ball", 4, "fast", m[1][5] >= 100]]
+      .filter(([n, x, , ok]) => has(n) && ok !== false && x > 2);
+    const row = (label, x) => `<tr><td>${label}</td><td>${pctText(catchChance(rate, x, 1, 1 / 3))}</td><td>${pctText(catchChance(rate, x, 1, 1))}</td></tr>`;
+    catchPart = `<table class="moves bcatch"><tr><th>Catch rate ${rate}</th><th>Full HP</th><th>1 HP</th></tr>
+      ${row("Poké Ball", 1)}${row("Great Ball", 1.5)}${row("Ultra Ball", 2)}
+      ${specials.map(([n, x, w]) => row(`${n} <span class="meta">${w}</span>`, x)).join("")}</table>`;
+  }
+  el.hidden = false;
+  el.innerHTML = `<p class="step" style="margin:0 0 6px">Now battling</p>
+    <div class="bhead">${spriteHtml(sp)}<div><b>${esc(m[0])}</b> <span class="meta">Lv ${lv || "?"}</span>
+      <div>${[...new Set(m[2])].map(typeChip).join(" ")}</div></div></div>
+    <div class="kind"><button data-kind="wild" class="${kind === "wild" ? "sel" : ""}">Wild</button><button data-kind="trainer"
+      class="${kind === "trainer" ? "sel" : ""}">Trainer</button></div>
+    ${weak.length ? `<div class="weak"><b>Weak</b> ${weak.map(t => typeChip(t) + (mult[t] >= 4 ? " 4×" : "")).join(" ")}</div>` : ""}
+    ${catchPart}
+    <button class="switch" data-openmon="${sp}" style="margin-top:6px">Open in Pokédex ›</button>`;
+  el.dataset.id = id;
+  el.dataset.auto = fight.kind === "wild" ? "wild" : "trainer";
+}
+$("battle").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  e.stopPropagation();
+  const el = $("battle");
+  if (b.dataset.kind) {
+    if (b.dataset.kind === el.dataset.auto) delete battleKind[el.dataset.id]; else battleKind[el.dataset.id] = b.dataset.kind;
+    renderBattle(lastTeamInfo && lastTeamInfo.fight);
+  }
+  if (b.dataset.openmon) { setMode("mon"); showMon(+b.dataset.openmon); window.scrollTo(0, 0); }
+});
+
+async function teamPull() {
+  if (!SYNC || $("view-dex").hidden) return;
+  try {
+    const run = dexRun;
+    const text = await (await fetch(syncUrl("/party", run ? "&run=" + encodeURIComponent(run) : ""), { cache: "no-store" })).text();
+    if (text === teamJson || run !== dexRun) return;
+    teamJson = text;
+    renderTeam(JSON.parse(text));
+  } catch (e) {}
+}
+
+// game picker: the built-in Volt White 2 Redux data, or any of your souldew runs (read from that run's game file
+// by the tray, so randomized TMs/abilities/stats are right). The most recently played run is picked on start.
+const BUILTIN_DEX = DEX;
+let dexRun = "";                                     // "" = built in
+function setDex(d) {
+  DEX = d;
+  indexForms();
+  dexNamesList();
+  $("dexTitle").textContent = "Pokédex · " + (d.game || "");
+  dexState.index = 0; dexState.member = null;
+  teamJson = ""; pcJson = ""; pcMembers = []; renderPc(null); renderTeam(null); pcPull();
+  if (dexMode === "mon") renderDex(); else renderList();
+  teamPull();
+}
+async function pickGame(id) {
+  dexRun = id;
+  $("dexGame").value = id;
+  if (!id) { $("dexStatus").textContent = ""; setDex(BUILTIN_DEX); return; }
+  $("dexStatus").textContent = "Reading the game… (the first time takes a few seconds)";
+  try {
+    const d = await (await fetch(syncUrl("/dex", "&run=" + encodeURIComponent(id)), { cache: "no-store" })).json();
+    if (id !== dexRun) return;                        // picked something else meanwhile
+    if (d.error) { $("dexStatus").textContent = "Couldn't read this game: " + d.error; return; }
+    $("dexStatus").textContent = "";
+    setDex(d);
+  } catch (e) { if (id === dexRun) $("dexStatus").textContent = "Couldn't reach Weshonator in the tray."; }
+}
+async function loadRuns() {
+  try {
+    const runs = await (await fetch(syncUrl("/runs"), { cache: "no-store" })).json();
+    $("dexGame").innerHTML = `<option value="">Volt White 2 Redux (built in)</option>` +
+      runs.map(r => `<option value="${esc(r.id)}">${esc(r.game)} · ${esc(r.name)}</option>`).join("");
+    if (runs.length) pickGame(runs[0].id);
+  } catch (e) {}
+}
+$("dexGame").addEventListener("change", (e) => pickGame(e.target.value));
+
+if (DEX) {
+  dexNamesList();
+  renderDex();
+  if (SYNC) {
+    loadRuns();
+    setInterval(teamPull, 3000);
+    setInterval(pcPull, 15000);                         // the save changes only when you save in the game
+    document.querySelectorAll('[data-view="dex"]').forEach(b => b.addEventListener("click", () => setTimeout(pcPull, 0)));
+    document.querySelectorAll('[data-view="dex"]').forEach(b => b.addEventListener("click", () => setTimeout(teamPull, 0)));
+  } else $("gamePick").hidden = true;
+}
+
+$("go").addEventListener("click", () => {
+  if (!romBytes) return;
+  const kinds = ["legendary", "static", "starter", "gift", "egg"].filter(k => $("k_" + k).checked);
+  if (!kinds.length) { setStatus("Pick at least one thing to randomize.", "bad"); return; }
+  const seed = ($("seed").value.trim() || newSeed());
+  $("seed").value = seed;
+  const opts = { kinds, seed, fastEggs: $("o_fasteggs").checked, starterScreen: $("o_screen").checked,
+                 rareCandies: $("o_candies").checked, maxFriendship: $("o_friendship").checked };
+  setStatus("Randomizing …"); $("go").disabled = true;
+  setTimeout(() => {
+    try {
+      const { rom: out, result } = buildRom(romBytes, opts);   // the loaded ROM stays clean
+      lastBase = `${romName} - randomized ${seed}`;
+      lastRom = new Blob([out], { type: "application/octet-stream" });
+      lastSpoiler = new Blob([spoilerText(result, opts)], { type: "text/plain" });
+      download(lastRom, lastBase + ".nds");
+      const chips = $("starterChips"); chips.innerHTML = "";
+      if (kinds.includes("starter")) {
+        STARTERS.forEach((n, i) => { const c = document.createElement("span"); c.className = "chip";
+          c.textContent = n + " → " + DATA.names[result.picks[n]]; chips.appendChild(c); });
+        $("starterBox").style.display = "";
+      } else $("starterBox").style.display = "none";
+      $("after").classList.add("show");
+      setStatus(`Done! Seed "${seed}" – ${result.encounters.length} encounters randomized. Check your Downloads folder.`, "ok");
+    } catch (e) { setStatus("Something went wrong: " + e.message, "bad"); }
+    $("go").disabled = false;
+  }, 30);
+});
+$("dlRom").addEventListener("click", () => lastRom && download(lastRom, lastBase + ".nds"));
+$("dlSpoiler").addEventListener("click", () => lastSpoiler && download(lastSpoiler, lastBase.replace(" - randomized ", " - spoiler ") + ".txt"));
+</script>
+</body>
+</html>
