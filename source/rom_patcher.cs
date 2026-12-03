@@ -92,6 +92,122 @@ static class RomPatcher
         return true;
     }
 
+    // randomized runs: the same patch, written into the run's LayeredFS folder (the base game stays untouched).
+    // Uses the randomizer's copy of the Pokémon data if it wrote one, else the base game's.
+    public static bool PatchMods(string baseCxi, string modRomfs, bool friendship, bool fastEggs, out string message)
+    {
+        try
+        {
+            byte[] d; bool xy; string file;
+            using (FileStream f = new FileStream(baseCxi, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            {
+                DexReader.CxiFile c = new DexReader.CxiFile(f);
+                xy = c.Title.StartsWith("kujira");
+                file = xy ? "a/2/1/8" : "a/0/1/7";
+                if (!c.Has(file)) { message = "not X/Y, Sun/Moon or Ultra Sun/Ultra Moon"; return false; }
+                string mod = Path.Combine(modRomfs, file.Replace('/', Path.DirectorySeparatorChar));
+                d = File.Exists(mod) ? File.ReadAllBytes(mod) : c.File(file);
+            }
+            List<long> entries = GarcEntries(d, xy ? 0x40 : 0x54, 0);
+            if (entries.Count < 600) { message = "couldn't find the Pokémon data"; return false; }
+            foreach (long at in entries)
+            {
+                if (fastEggs) d[at + Cycles] = 0;
+                if (friendship) d[at + Friendship] = 255;
+            }
+            string dest = Path.Combine(modRomfs, file.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(dest));
+            File.WriteAllBytes(dest, d);
+            List<string> what = new List<string>();
+            if (friendship) what.Add("max friendship");
+            if (fastEggs) what.Add("fast-hatching eggs");
+            message = string.Join(" + ", what) + " (" + entries.Count + " entries)";
+            return true;
+        }
+        catch (Exception e) { message = e.Message; return false; }
+    }
+
+    // Sun / Moon, Ultra Sun / Ultra Moon: battles give 1 EXP. Every species' base EXP yield (personal u16 at 0x22) -> 0, so
+    // the game's formula leaves only its "+ 1" (times the trainer / Lucky Egg bonuses). EVs come from other bytes and stay.
+    // Done in the run's LayeredFS folder (<save>\Azahar\load\mods\<title id>\romfs\a\0\1\7) when the game starts, so it
+    // can be switched off again: a file that was there before is kept as .wesh-orig and put back.
+    public const int BaseExp = 0x22;
+    public static string LowExp(string rom, string saveDir, bool on)
+    {
+        try
+        {
+            string modRoot = Path.Combine(saveDir, "Azahar", "load", "mods");
+            using (FileStream f = new FileStream(rom, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            {
+                DexReader.CxiFile c = new DexReader.CxiFile(f);
+                ulong top = c.ProgramId & 0xFFFFFFFFFFFFFF00UL;
+                bool gen7 = top == 0x0004000000164800UL || top == 0x0004000000175E00UL || top == 0x00040000001B5000UL || top == 0x00040000001B5100UL;
+                if (!gen7 || !c.Has("a/0/1/7")) return on ? "1 EXP: only Sun / Moon and Ultra Sun / Ultra Moon" : null;
+                string tid = c.ProgramId.ToString("X16");
+                string dir = Directory.Exists(modRoot) ? Directory.GetDirectories(modRoot).FirstOrDefault(x => Path.GetFileName(x).Equals(tid, StringComparison.OrdinalIgnoreCase)) : null;
+                if (dir == null) dir = Path.Combine(modRoot, tid);
+                string file = Path.Combine(dir, "romfs", "a", "0", "1", "7"), mark = file + ".wesh-1exp", orig = file + ".wesh-orig";
+                if (!on)
+                {
+                    if (!File.Exists(mark)) return null;
+                    if (File.Exists(orig)) { File.Copy(orig, file, true); File.Delete(orig); }
+                    else if (File.Exists(file)) File.Delete(file);
+                    File.Delete(mark);
+                    return "1 EXP off: battles give normal EXP again";
+                }
+                if (File.Exists(mark) && File.Exists(file)) return null;          // on already
+                byte[] d;
+                if (File.Exists(file)) { File.Copy(file, orig, true); d = File.ReadAllBytes(file); }
+                else d = c.File("a/0/1/7");
+                List<long> entries = GarcEntries(d, 0x54, 0);
+                if (entries.Count < 600) return "1 EXP: couldn't find the Pokémon data";
+                foreach (long at in entries) { d[at + BaseExp] = 0; d[at + BaseExp + 1] = 0; }
+                Directory.CreateDirectory(Path.GetDirectoryName(file));
+                File.WriteAllBytes(file, d);
+                File.WriteAllText(mark, "Weshonator 3000: base EXP 0 for " + entries.Count + " entries (" + DateTime.Now.ToString("s") + ")");
+                return "1 EXP on: battles give 1 EXP (" + entries.Count + " entries)";
+            }
+        }
+        catch (Exception e) { return "1 EXP not applied: " + e.Message; }
+    }
+    // the run's switch, in its 3DS save folder
+    public static bool LowExpWanted(string saveDir)
+    {
+        try { string f = Path.Combine(saveDir, "weshonator.ini"); return File.Exists(f) && File.ReadAllLines(f).Any(l => l.Trim() == "lowexp=1"); } catch { return false; }
+    }
+    public static void SetLowExpWanted(string saveDir, bool on)
+    {
+        Directory.CreateDirectory(saveDir);
+        File.WriteAllText(Path.Combine(saveDir, "weshonator.ini"), "lowexp=" + (on ? 1 : 0) + Environment.NewLine);
+    }
+
+    // offsets of every personal entry in a GARC held in memory (+ base, for offsets inside a bigger file)
+    static List<long> GarcEntries(byte[] d, int size, long baseOff)
+    {
+        if (Encoding.ASCII.GetString(d, 0, 4) != "CRAG") throw new InvalidDataException("Pokémon data isn't a GARC");
+        int pos = BitConverter.ToInt32(d, 4), dataOff = BitConverter.ToInt32(d, 0x10);
+        int fato = BitConverter.ToInt32(d, pos + 4), count = BitConverter.ToUInt16(d, pos + 8);
+        int fatb = pos + fato;
+        List<int[]> files = new List<int[]>();               // [start, length] inside the GARC
+        for (int i = 0; i < count; i++)
+        {
+            int p = fatb + 12 + BitConverter.ToInt32(d, pos + 12 + 4 * i);
+            if (BitConverter.ToUInt32(d, p) == 0) { files.Add(new[] { 0, 0 }); continue; }
+            int s = BitConverter.ToInt32(d, p + 4), en = BitConverter.ToInt32(d, p + 8);
+            files.Add(new[] { dataOff + s, en - s });
+        }
+        if (files.Count < 2 || files[1][1] != size) throw new InvalidDataException("unexpected Pokémon data size");
+        List<long> l = new List<long>();
+        for (int i = 1; i < files.Count; i++)
+        {
+            int[] fl = files[i];
+            if (fl[1] == size) l.Add(baseOff + fl[0]);
+            else if (i == files.Count - 1 && fl[1] > size && fl[1] % size == 0)          // the whole table in one file
+                for (int k = 1; k < fl[1] / size; k++) l.Add(baseOff + fl[0] + (long)k * size);
+        }
+        return l;
+    }
+
     static string Top(Dictionary<int, int> h)
     {
         return string.Join(" ", h.OrderByDescending(x => x.Value).Take(4).Select(x => x.Key + "×" + x.Value));

@@ -75,19 +75,24 @@ static class DexReader
         "pokemon-x", "pokemon-y", "pokemon-sun", "pokemon-moon", "pokemon-ultra-sun", "pokemon-ultra-moon" };
 
     // ---------------------------------------------------------------------------------------------
-    public static string ForRom(string romPath, string gameLabel)
+    // mods: a LayeredFS folder (code.bin + romfs\…) whose files replace the game's – a randomized run (null = none)
+    public static string ForRom(string romPath, string gameLabel, string mods = null)
     {
         FileInfo fi = new FileInfo(romPath);
+        string modStamp = "";
+        if (mods != null && Directory.Exists(mods))
+            modStamp = mods.ToLowerInvariant() + "|" + Directory.GetFiles(mods, "*", SearchOption.AllDirectories).Select(x => File.GetLastWriteTimeUtc(x).Ticks).DefaultIfEmpty(0).Max();
+        else mods = null;
         string key;
         using (SHA1 h = SHA1.Create())
             key = BitConverter.ToString(h.ComputeHash(Encoding.UTF8.GetBytes(
-                fi.FullName.ToLowerInvariant() + "|" + fi.Length + "|" + fi.LastWriteTimeUtc.Ticks + "|v6"))).Replace("-", "").Substring(0, 16);
+                fi.FullName.ToLowerInvariant() + "|" + fi.Length + "|" + fi.LastWriteTimeUtc.Ticks + "|v6" + modStamp))).Replace("-", "").Substring(0, 16);
         string dir = Path.Combine(Paths.Home, "dex");
         string cache = Path.Combine(dir, key + ".json");
         lock (CacheLock)
         {
             if (File.Exists(cache)) return File.ReadAllText(cache, Encoding.UTF8);
-            Dictionary<string, object> d = Extract(romPath);
+            Dictionary<string, object> d = Extract(romPath, mods);
             d["game"] = gameLabel;
             string json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Serialize(d);
             Directory.CreateDirectory(dir);
@@ -99,12 +104,123 @@ static class DexReader
         }
     }
 
-    public static Dictionary<string, object> Extract(string path)
+    // Gen 5 names for the live reader: place names (index = met location), zone id -> place name index (zone headers
+    // a/0/1/2, 48 bytes per zone, name at +0x1A), species names. Text file 89 (B/W) / 109 (B2/W2) of a/0/0/2.
+    public class Gen5Names { public string Code; public string[] Places, Species; public int[] ZonePlace; public byte[] ZoneTable; public int[] Routes; public string RouteInfo;
+        public Dictionary<int, HashSet<int>> Wild = new Dictionary<int, HashSet<int>>();   // Gen 7: place → species in its wild tables
+    }
+    public static Gen5Names Gen5(string path)
+    {
+        using (FileStream f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        {
+            NdsFile nds = new NdsFile(f);
+            string code = Encoding.ASCII.GetString(nds.Header, 0x0C, 4);
+            bool b2w2 = code.StartsWith("IRE") || code.StartsWith("IRD");
+            List<byte[]> texts = Narc(nds.File("a/0/0/2"));
+            byte[] zones = Narc(nds.File("a/0/1/2"))[0];
+            Gen5Names n = new Gen5Names { Code = code, Places = DecodeText5(texts[b2w2 ? 109 : 89]) ?? new string[0], ZoneTable = zones };
+            n.ZonePlace = new int[zones.Length / 48];
+            for (int z = 0; z < n.ZonePlace.Length; z++) n.ZonePlace[z] = zones[z * 48 + 0x1A];
+            n.Species = Text.Find(texts.Select(DecodeText5)).Species ?? new string[0];
+            return n;
+        }
+    }
+
+    // Gen 7 names for the live reader (Sun / Moon, Ultra Sun / Ultra Moon): place names (index = met location; an even
+    // entry is the place, the odd one after it the part of it, e.g. "Route 1" + "Hau'oli Outskirts"), the zone table
+    // (a/0/7/7 file 0, LZ11, 0x54 bytes per zone, its place at +0x1C; pk3DS's ZoneData7) and species names, from the English text
+    // the places with wild Pokémon, in the order the game's zones come (roughly the story's): pk3DS's Area7 – each zone's
+    // world (a/0/7/7 file 1: u16 per zone) maps it to an encounter area (the world file, a/0/9/1, "WD" pack: from the
+    // offset at +8, { u16 zone, u16 area }), area i's tables are encounter file 9 + 11 i (a/0/8/2 Sun, a/0/8/3 Moon)
+    static int[] Routes7(CxiFile c, int[] zonePlace, Dictionary<int, HashSet<int>> wild, out string info)
+    {
+        List<byte[]> zd = Garc(c.File("a/0/7/7"));
+        byte[] worldOf = zd[1]; if (worldOf.Length > 4 && worldOf[0] == 0x11) worldOf = Lz.Decompress(worldOf);
+        List<byte[]> worlds = Garc(c.File("a/0/9/1")).Select(b => b.Length > 4 && b[0] == 0x11 ? Lz.Decompress(b) : b).ToList();
+        // Sun / Ultra Sun: a/0/8/2, Moon / Ultra Moon: a/0/8/3 (title IDs ...164800 / ...175E00 Sun / Moon, ...1B5000 / ...1B5100 US / UM)
+        bool moon = (c.ProgramId & 0xFFFFFF00) == 0x001B5100 || (c.ProgramId & 0xFFFFFF00) == 0x00175E00;
+        List<byte[]> enc = Garc(c.File(moon ? "a/0/8/3" : "a/0/8/2"));
+        int[] area = new int[zonePlace.Length];
+        for (int z = 0; z < area.Length; z++)
+        {
+            area[z] = -1;
+            int w = 2 * z + 1 < worldOf.Length ? BitConverter.ToUInt16(worldOf, 2 * z) : -1;
+            if (w < 0 || w >= worlds.Count) continue;
+            byte[] wd = worlds[w];
+            if (wd.Length < 12 || wd[0] != 'W' || wd[1] != 'D') continue;
+            byte[] first = Mini(wd)[0];
+            if (first.Length < 12) continue;
+            int map = BitConverter.ToInt32(first, 8);
+            for (int i = map; i >= 0 && i + 4 <= first.Length; i += 4)
+                if (BitConverter.ToUInt16(first, i) == z) { area[z] = BitConverter.ToUInt16(first, i + 2); break; }
+        }
+        List<int> places = new List<int>();
+        for (int z = 0; z < area.Length; z++)
+        {
+            int f = area[z] < 0 ? -1 : 9 + 11 * area[z];
+            int len = f >= 0 && f < enc.Count ? enc[f].Length : -1;
+            if (len > 0x10 && !places.Contains(zonePlace[z])) places.Add(zonePlace[z]);
+            if (len > 0x10) try { WildSpecies(enc[f], zonePlace[z], wild); } catch { }
+        }
+        info = (moon ? "Moon" : "Sun") + " encounter files " + enc.Count + ", worlds " + worlds.Count;
+        return places.ToArray();
+    }
+
+    // every species in an area's wild tables (LZ11; tables are min / max level, 10 rates adding up to 100, then 80 slots
+    // of species | form << 11 – 10 regular + 7 SOS rows)
+    static void WildSpecies(byte[] d, int place, Dictionary<int, HashSet<int>> wild)
+    {
+        if (d.Length < 4 || d[0] != 0x11) return;
+        byte[] u = Lz.Decompress(d);
+        HashSet<int> set;
+        if (!wild.TryGetValue(place, out set)) wild[place] = set = new HashSet<int>();
+        for (int t = 0; t + 12 + 320 <= u.Length; )
+        {
+            int sum = 0; for (int k = 2; k < 12; k++) sum += u[t + k];
+            bool table = u[t] >= 1 && u[t] <= u[t + 1] && u[t + 1] <= 100 && sum == 100;
+            for (int k = 0; table && k < 80; k++) { uint v = BitConverter.ToUInt32(u, t + 12 + 4 * k); if ((v >> 16) != 0 || (v & 0x7FF) > 807) table = false; }
+            if (!table) { t += 4; continue; }
+            for (int k = 0; k < 80; k++) { int sp = BitConverter.ToUInt16(u, t + 12 + 4 * k) & 0x7FF; if (sp > 0) set.Add(sp); }
+            t += 12 + 320;
+        }
+    }
+
+    public static Gen5Names Gen7(string path, string mods)
+    {
+        using (FileStream f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        {
+            CxiFile c = new CxiFile(f) { Mods = mods };
+            for (int i = 0; i < 10; i++)
+            {
+                string p = "a/0/3/" + i;
+                if (!c.Has(p)) continue;
+                List<string[]> texts;
+                try { texts = Garc(c.File(p)).Select(b => { try { return DecodeText67(b); } catch { return null; } }).ToList(); } catch { continue; }
+                Text t = Text.Find(texts);
+                if (t.Species == null || t.Moves == null || t.Moves[1] != "Pound") continue;        // the English archive
+                string[] raw = texts.FirstOrDefault(l => l != null && l.Length > 100 && l[6] == "Route 1" && l[2] == "Mystery Zone");
+                if (raw == null) throw new InvalidDataException("no place names found in this game");
+                string[] places = new string[raw.Length];
+                for (int k = 0; k < raw.Length; k++)
+                    places[k] = k % 2 == 0 && k + 1 < raw.Length && raw[k + 1].Length > 0 ? raw[k] + " (" + raw[k + 1] + ")" : raw[k];
+                byte[] zones = Garc(c.File("a/0/7/7"))[0];
+                if (zones.Length > 4 && zones[0] == 0x11) zones = Lz.Decompress(zones);       // LZ11-packed
+                Gen5Names n = new Gen5Names { Code = c.Title, Places = places, Species = t.Species };
+                n.ZonePlace = new int[zones.Length / 0x54];
+                for (int z = 0; z < n.ZonePlace.Length; z++) n.ZonePlace[z] = BitConverter.ToInt32(zones, z * 0x54 + 0x1C);
+                try { n.Routes = Routes7(c, n.ZonePlace, n.Wild, out n.RouteInfo); } catch (Exception e) { n.RouteInfo = "routes: " + e.Message; }
+                return n;
+            }
+            throw new InvalidDataException("no English text found in this game");
+        }
+    }
+
+    public static Dictionary<string, object> Extract(string path, string mods = null)
     {
         using (FileStream f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
         {
             byte[] head = Read(f, 0, 0x200);
-            if (Encoding.ASCII.GetString(head, 0x100, 4) == "NCCH") return Extract3ds(f);
+            if (Encoding.ASCII.GetString(head, 0x100, 4) == "NCCH") return Extract3ds(f, mods);
             return Extract5(f);
         }
     }
@@ -206,9 +322,9 @@ static class DexReader
 
     // ---------------------------------------------------------------------------------------------
     // Gen 6 / 7 (.cxi)
-    static Dictionary<string, object> Extract3ds(FileStream f)
+    static Dictionary<string, object> Extract3ds(FileStream f, string mods)
     {
-        CxiFile c = new CxiFile(f);
+        CxiFile c = new CxiFile(f) { Mods = mods };
         bool xy = c.Title.StartsWith("kujira");                             // X/Y; Gen 7 is "niji…" / "momiji"
         if (c.Title.StartsWith("sango")) throw new InvalidDataException("Omega Ruby / Alpha Sapphire isn't supported yet");
         List<byte[]> personal, learn, moves;
@@ -667,12 +783,14 @@ static class DexReader
         readonly Dictionary<string, long[]> files = new Dictionary<string, long[]>();
         readonly byte[] dirMeta, fileMeta;
         public readonly string Title;                                       // exheader application title
+        public readonly ulong ProgramId;                                    // e.g. 0x00040000001B5100 (Ultra Moon)
 
         public CxiFile(FileStream fs)
         {
             f = fs;
             byte[] h = Read(f, 0, 0x200);
             Title = Encoding.ASCII.GetString(Read(f, 0x200, 8)).TrimEnd('\0');
+            ProgramId = BitConverter.ToUInt64(h, 0x118);
             exefs = BitConverter.ToUInt32(h, 0x1A0) * 0x200L;
             long romfs = BitConverter.ToUInt32(h, 0x1B0) * 0x200L;
             codeCompressed = (Read(f, 0x200 + 0xD, 1)[0] & 1) != 0;          // exheader system control info flags
@@ -709,10 +827,22 @@ static class DexReader
 
         public bool Has(string path) { return files.ContainsKey(path); }
         public long[] Entry(string path) { return files[path]; }          // [absolute offset in the .cxi, size]
-        public byte[] File(string path) { long[] e = files[path]; return Read(f, e[0], (int)e[1]); }
+        public string Mods;                                                 // LayeredFS folder whose files win (randomized runs)
+        public byte[] File(string path)
+        {
+            if (Mods != null)
+            {
+                string m = Path.Combine(Mods, "romfs", path.Replace('/', Path.DirectorySeparatorChar));
+                if (System.IO.File.Exists(m)) return System.IO.File.ReadAllBytes(m);
+            }
+            long[] e = files[path]; return Read(f, e[0], (int)e[1]);
+        }
 
         public byte[] Code()
         {
+            if (Mods != null)
+                foreach (string m in new[] { Path.Combine(Mods, "code.bin"), Path.Combine(Mods, "exefs", "code.bin") })
+                    if (System.IO.File.Exists(m)) return System.IO.File.ReadAllBytes(m);
             byte[] h = Read(f, exefs, 0x200);
             for (int i = 0; i < 10; i++)
                 if (Encoding.ASCII.GetString(h, 16 * i, 8).TrimEnd('\0') == ".code")

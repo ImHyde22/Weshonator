@@ -1,0 +1,785 @@
+// Randomizer runs (3DS first: Sun/Moon, Ultra Sun/Ultra Moon, X/Y) built with Universal Pokemon Randomizer ZX.
+//
+//   Game library   <Home>\library\<id>.cxi (+ .png box art)  – the base game, copied once, never changed
+//   A run          <Home>\runs\<run>\run.json + spoiler.txt   – settings, seed, build state
+//                  <Home>\3ds\<run>\Azahar\load\mods\<title id>\ – only the files the randomizer changed (LayeredFS);
+//                  the 3DS core loads them over the base game, so a build takes seconds and no ROM is copied
+//   Tools          <Home>\java\ (Temurin JRE, downloaded once), <Home>\randomizer\ (UPR ZX jar + our WeshUpr.class)
+//
+// Each player builds their own run on their own PC (no waiting for each other); several builds can run at once.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+
+static partial class Watcher
+{
+    // ---- tools ---------------------------------------------------------------------------------
+    const string JreUrl = "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jre_x64_windows_hotspot_21.0.13.1_2.zip";
+    const string JreSha256 = "e15ee1e54a5a3b38027a09cedfa87bc3348d7dd3ce50866dd3d9671d7fffc6c1";
+    const string UprUrl = "https://github.com/Ajarmar/universal-pokemon-randomizer-zx/releases/download/v4.6.1/PokeRandoZX-v4_6_1.zip";
+    const string UprJarSha256 = "380dc1e6c704a9a4ed8433e8b7892a149390f8912b9107a2a0e7263cfd71c7d8";
+
+    static string LibDir { get { return Path.Combine(Paths.Home, "library"); } }
+    static string ToolDir { get { return Path.Combine(Paths.Home, "randomizer"); } }
+    static string JavaExe()
+    {
+        string root = Path.Combine(Paths.Home, "java");
+        if (!Directory.Exists(root)) return null;
+        return Directory.GetFiles(root, "java.exe", SearchOption.AllDirectories).FirstOrDefault(p => p.EndsWith("\\bin\\java.exe", StringComparison.OrdinalIgnoreCase));
+    }
+    static bool ToolsReady() { return JavaExe() != null && File.Exists(Path.Combine(ToolDir, "PokeRandoZX.jar")); }
+
+    static readonly object toolLock = new object();
+    static string toolState = "";                     // what the download is doing right now (for the page)
+    static void Download(string url, string file)
+    {
+        ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;          // TLS 1.2
+        using (WebClient wc = new WebClient()) { wc.Headers["User-Agent"] = "Weshonator3000"; wc.DownloadFile(url, file); }
+    }
+    static string Sha256(string file)
+    {
+        using (SHA256 h = SHA256.Create()) using (FileStream f = File.OpenRead(file))
+            return BitConverter.ToString(h.ComputeHash(f)).Replace("-", "").ToLowerInvariant();
+    }
+    // Java (~49 MB) and the randomizer (~1 MB), once; both checked against known SHA-256s
+    static void InstallTools()
+    {
+        lock (toolLock)
+        {
+            if (JavaExe() == null)
+            {
+                toolState = "Downloading Java (49 MB, once)…";
+                string root = Path.Combine(Paths.Home, "java"), zip = Path.Combine(Paths.Home, "java-download.zip");
+                Download(JreUrl, zip);
+                if (Sha256(zip) != JreSha256) { File.Delete(zip); throw new InvalidDataException("the Java download is damaged – try again"); }
+                toolState = "Unpacking Java…";
+                if (Directory.Exists(root)) Directory.Delete(root, true);
+                System.IO.Compression.ZipFile.ExtractToDirectory(zip, root);
+                File.Delete(zip);
+                Log.Write("installed Java (Temurin JRE 21)");
+            }
+            string jar = Path.Combine(ToolDir, "PokeRandoZX.jar");
+            if (!File.Exists(jar))
+            {
+                toolState = "Downloading the randomizer (1 MB, once)…";
+                Directory.CreateDirectory(ToolDir);
+                string zip = Path.Combine(ToolDir, "upr-download.zip");
+                Download(UprUrl, zip);
+                using (System.IO.Compression.ZipArchive a = System.IO.Compression.ZipFile.OpenRead(zip))
+                {
+                    System.IO.Compression.ZipArchiveEntry e = a.Entries.FirstOrDefault(x => x.Name == "PokeRandoZX.jar");
+                    if (e == null) throw new InvalidDataException("the randomizer download has no PokeRandoZX.jar");
+                    System.IO.Compression.ZipFileExtensions.ExtractToFile(e, jar + ".part", true);
+                }
+                File.Delete(zip);
+                if (Sha256(jar + ".part") != UprJarSha256) { File.Delete(jar + ".part"); throw new InvalidDataException("the randomizer download is damaged – try again"); }
+                File.Move(jar + ".part", jar);
+                Log.Write("installed Universal Pokemon Randomizer ZX 4.6.1");
+            }
+            // our small front end for it, shipped inside the .exe
+            using (Stream s = typeof(Watcher).Assembly.GetManifestResourceStream("WeshUpr.class"))
+            {
+                if (s == null) throw new InvalidDataException("WeshUpr.class missing from the app");
+                byte[] b = new byte[s.Length]; s.Read(b, 0, b.Length);
+                string cls = Path.Combine(ToolDir, "WeshUpr.class");
+                if (!File.Exists(cls) || !File.ReadAllBytes(cls).SequenceEqual(b)) File.WriteAllBytes(cls, b);
+            }
+            toolState = "";
+        }
+    }
+
+    // ---- game library ----------------------------------------------------------------------------
+    class GameKind { public string Id, Name, Art; public bool Ds; }
+    static readonly Dictionary<string, GameKind> TitleIds = new Dictionary<string, GameKind> {
+        { "0004000000055D00", new GameKind { Id = "pokemon-x", Name = "Pokémon X", Art = "3DS|Pokemon X (USA) (En,Ja,Fr,De,Es,It,Ko)" } },
+        { "0004000000055E00", new GameKind { Id = "pokemon-y", Name = "Pokémon Y", Art = "3DS|Pokemon Y (USA) (En,Ja,Fr,De,Es,It,Ko)" } },
+        { "0004000000164800", new GameKind { Id = "pokemon-sun", Name = "Pokémon Sun", Art = "3DS|Pokemon Sun (USA) (En,Ja,Fr,De,Es,It,Zh,Ko)" } },
+        { "0004000000175E00", new GameKind { Id = "pokemon-moon", Name = "Pokémon Moon", Art = "3DS|Pokemon Moon (USA) (En,Ja,Fr,De,Es,It,Zh,Ko)" } },
+        { "00040000001B5000", new GameKind { Id = "pokemon-ultra-sun", Name = "Pokémon Ultra Sun", Art = "3DS|Pokemon Ultra Sun (USA) (En,Ja,Fr,De,Es,It,Zh,Ko)" } },
+        { "00040000001B5100", new GameKind { Id = "pokemon-ultra-moon", Name = "Pokémon Ultra Moon", Art = "3DS|Pokemon Ultra Moon (USA) (En,Ja,Fr,De,Es,It,Zh,Ko)" } } };
+    static readonly Dictionary<string, GameKind> DsCodes = new Dictionary<string, GameKind> {
+        { "IRB", new GameKind { Id = "pokemon-black", Name = "Pokémon Black", Ds = true, Art = "DS|Pokemon - Black Version (USA, Europe) (NDSi Enhanced)" } },
+        { "IRA", new GameKind { Id = "pokemon-white", Name = "Pokémon White", Ds = true, Art = "DS|Pokemon - White Version (USA, Europe) (NDSi Enhanced)" } },
+        { "IRE", new GameKind { Id = "pokemon-black-2", Name = "Pokémon Black 2", Ds = true, Art = "DS|Pokemon - Black Version 2 (USA, Europe) (NDSi Enhanced)" } },
+        { "IRD", new GameKind { Id = "pokemon-white-2", Name = "Pokémon White 2", Ds = true, Art = "DS|Pokemon - White Version 2 (USA, Europe) (NDSi Enhanced)" } } };
+
+    static string LibFile { get { return Path.Combine(LibDir, "library.json"); } }
+    static List<Dictionary<string, object>> LibLoad()
+    {
+        try { return Json.Deserialize<List<Dictionary<string, object>>>(File.ReadAllText(LibFile)) ?? new List<Dictionary<string, object>>(); }
+        catch { return new List<Dictionary<string, object>>(); }
+    }
+    static void LibSave(List<Dictionary<string, object>> l)
+    {
+        Directory.CreateDirectory(LibDir);
+        File.WriteAllText(LibFile + ".tmp", Json.Serialize(l), new UTF8Encoding(false));
+        if (File.Exists(LibFile)) File.Delete(LibFile);
+        File.Move(LibFile + ".tmp", LibFile);
+    }
+    static Dictionary<string, object> LibGet(string id) { return LibLoad().FirstOrDefault(g => (g["id"] as string) == id); }
+    static string LibPath(Dictionary<string, object> g) { return Path.Combine(LibDir, (string)g["file"]); }
+
+    public static string Library()
+    {
+        List<Dictionary<string, object>> l = LibLoad().Where(g => File.Exists(LibPath(g))).ToList();
+        foreach (Dictionary<string, object> g in l) { g["hasArt"] = File.Exists(Path.Combine(LibDir, (string)g["id"] + ".png")); g["intro"] = IntroInfo((string)g["id"]); g["intros"] = IntroList((string)g["id"]); g["introSel"] = IntroSelected((string)g["id"]); }
+        return Json.Serialize(new Dictionary<string, object> { { "games", l }, { "tools", ToolsReady() }, { "toolState", toolState }, { "adding", libAdding } });
+    }
+    public static byte[] LibraryArt(string id)
+    {
+        if (id == null || !Regex.IsMatch(id, "^[a-z0-9-]+$")) return null;
+        string p = Path.Combine(LibDir, id + ".png");
+        return File.Exists(p) ? File.ReadAllBytes(p) : null;
+    }
+
+    // NCCH program id of a .cxi (NCCH at 0) or .3ds/.cci (NCSD, the game in partition 0); start = where the NCCH begins
+    static string ProgramId(string path, out long start, out long size)
+    {
+        start = 0; size = 0;
+        using (FileStream f = File.OpenRead(path))
+        {
+            byte[] h = new byte[0x200];
+            if (f.Read(h, 0, h.Length) < h.Length) return null;
+            string magic = Encoding.ASCII.GetString(h, 0x100, 4);
+            if (magic == "NCSD")
+            {
+                start = BitConverter.ToUInt32(h, 0x120) * 0x200L; size = BitConverter.ToUInt32(h, 0x124) * 0x200L;
+                f.Position = start;
+                if (f.Read(h, 0, h.Length) < h.Length) return null;
+                magic = Encoding.ASCII.GetString(h, 0x100, 4);
+            }
+            else size = f.Length;
+            if (magic != "NCCH") return null;
+            if ((h[0x188 + 7] & 4) == 0) throw new InvalidDataException("this game file is encrypted – it needs to be a decrypted dump (.3ds / .cxi)");
+            return BitConverter.ToUInt64(h, 0x118).ToString("X16");
+        }
+    }
+
+    static volatile string libAdding = "";
+    // "Add a game…": pick the file, recognise it, copy it into the library (3DS: just the game partition, as .cxi)
+    public static string LibraryAdd()
+    {
+        string picked = PickFile("Add a game – pick its ROM – Weshonator 3000", "Pokémon games (*.3ds, *.cci, *.cxi, *.nds)|*.3ds;*.cci;*.cxi;*.nds");
+        if (picked == null) return Json.Serialize(new Dictionary<string, object> { { "cancelled", true } });
+        try
+        {
+            GameKind kind; string tid = null, ext; long start = 0, size = 0; bool vw2 = false;
+            if (picked.EndsWith(".nds", StringComparison.OrdinalIgnoreCase))
+            {
+                string code;
+                using (FileStream f = File.OpenRead(picked)) { byte[] h = new byte[16]; f.Read(h, 0, 16); code = Encoding.ASCII.GetString(h, 12, 3); }
+                if (!DsCodes.TryGetValue(code, out kind)) return Err("That's not Pokémon Black, White, Black 2, White 2 or Volt White 2 Redux (game code " + code + ").");
+                vw2 = code == "IRD" && (Patcher.LooksLikeVw2(picked) || Regex.IsMatch(Path.GetFileName(picked), "volt|redux", RegexOptions.IgnoreCase));
+                ext = ".nds";
+            }
+            else
+            {
+                tid = ProgramId(picked, out start, out size);
+                if (tid == null) return Err("That file isn't a 3DS game.");
+                if (!TitleIds.TryGetValue(tid, out kind))
+                    return Err(tid == "000400000011C400" || tid == "000400000011C500" ? "Omega Ruby / Alpha Sapphire isn't supported yet."
+                                                                                       : "That's not a Pokémon game Weshonator knows (title " + tid + ").");
+                ext = ".cxi";
+            }
+            string id = vw2 ? "volt-white-2-redux" : kind.Id;
+            string name = vw2 ? "Volt White 2 Redux" : kind.Name;
+            Directory.CreateDirectory(LibDir);
+            string dest = Path.Combine(LibDir, id + ext);
+            libAdding = name;
+            try
+            {
+                // copy (a 3DS game is a few GB – the page shows "adding…" meanwhile)
+                using (FileStream src = File.OpenRead(picked)) using (FileStream dst = File.Create(dest + ".part"))
+                {
+                    if (size == 0) size = src.Length;
+                    src.Position = start;
+                    byte[] buf = new byte[4 << 20]; long left = size;
+                    while (left > 0) { int r = src.Read(buf, 0, (int)Math.Min(buf.Length, left)); if (r <= 0) throw new EndOfStreamException(); dst.Write(buf, 0, r); left -= r; }
+                }
+                if (File.Exists(dest)) File.Delete(dest);
+                File.Move(dest + ".part", dest);
+            }
+            finally { libAdding = ""; try { File.Delete(dest + ".part"); } catch { } }
+            try
+            {   // box art from libretro-thumbnails (best effort)
+                string[] a = kind.Art.Split('|');
+                string repo = a[0] == "3DS" ? "Nintendo_-_Nintendo_3DS" : "Nintendo_-_Nintendo_DS";
+                Download("https://raw.githubusercontent.com/libretro-thumbnails/" + repo + "/master/Named_Boxarts/" + Uri.EscapeDataString(a[1]) + ".png", Path.Combine(LibDir, id + ".png"));
+            }
+            catch (Exception e) { Log.Write("box art for " + id + ": " + e.Message); }
+            List<Dictionary<string, object>> l = LibLoad().Where(g => (g["id"] as string) != id).ToList();
+            l.Add(new Dictionary<string, object> { { "id", id }, { "game", kind.Id }, { "name", name }, { "file", id + ext }, { "titleId", tid },
+                                                   { "ds", kind.Ds }, { "vw2", vw2 }, { "source", Path.GetFileName(picked) }, { "added", DateTime.UtcNow.ToString("o") } });
+            LibSave(l);
+            Log.Write("library: added " + name + " from " + picked);
+            return Json.Serialize(new Dictionary<string, object> { { "ok", true }, { "id", id }, { "name", name } });
+        }
+        catch (Exception e) { Log.Write("library add failed: " + e); return Err(e.Message); }
+    }
+
+    public static string LibraryRemove(string id)
+    {
+        List<Dictionary<string, object>> l = LibLoad();
+        Dictionary<string, object> g = l.FirstOrDefault(x => (x["id"] as string) == id);
+        if (g == null) return Err("not in the library");
+        if (Runs().Any(r => r.Own && string.Equals(r.Rom, LibPath(g), StringComparison.OrdinalIgnoreCase)))
+            return Err("Runs still use this game – remove them first.");
+        try { File.Delete(LibPath(g)); File.Delete(Path.Combine(LibDir, id + ".png")); } catch (Exception e) { return Err(e.Message); }
+        LibSave(l.Where(x => x != g).ToList());
+        return Library();
+    }
+
+    // ---- runs --------------------------------------------------------------------------------------
+    static string ModsDir(string runId, string titleId) { return Path.Combine(Paths.Home, "3ds", runId, "Azahar", "load", "mods", titleId); }
+
+    static long NewSeed()
+    {
+        byte[] b = new byte[8];
+        using (RandomNumberGenerator r = RandomNumberGenerator.Create()) r.GetBytes(b);
+        return (long)(BitConverter.ToUInt64(b, 0) % 1000000000000UL);       // 12 digits: easy to read out loud
+    }
+    static Dictionary<string, object> ReadRun(string dir) { return Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(Path.Combine(dir, "run.json"))); }
+    static void WriteRun(string dir, Dictionary<string, object> run)
+    {
+        string p = Path.Combine(dir, "run.json");
+        File.WriteAllText(p + ".tmp", Json.Serialize(run), new UTF8Encoding(false));
+        if (File.Exists(p)) File.Delete(p);
+        File.Move(p + ".tmp", p);
+    }
+
+    // POST body: { game, name, mode: "solo"|"soullink", seed (optional), upr: {UPR setting: value}, tweaks: [..], extras: {friendship, fastEggs} }
+    public static string RandoNew(string body)
+    {
+        try
+        {
+            Dictionary<string, object> req = Json.Deserialize<Dictionary<string, object>>(body);
+            Dictionary<string, object> g = LibGet(Get(req, "game") as string);
+            if (g == null) return Err("Pick a game first.");
+            if ((bool)g["ds"]) return Err("DS games use the classic new-run flow for now.");
+            string name = ((Get(req, "name") as string) ?? "").Trim();
+            if (name.Length == 0) name = (string)g["name"] + " – " + DateTime.Now.ToString("d MMM yyyy");
+            if (name.Length > 60) name = name.Substring(0, 60);
+            long seed;
+            if (!long.TryParse(Convert.ToString(Get(req, "seed")), out seed)) seed = NewSeed();
+            string id;
+            using (RandomNumberGenerator r = RandomNumberGenerator.Create()) { byte[] b = new byte[4]; r.GetBytes(b); id = "w" + BitConverter.ToString(b).Replace("-", "").ToLowerInvariant(); }
+            string dir = Path.Combine(Paths.OwnRuns, id);
+            Directory.CreateDirectory(dir);
+            Dictionary<string, object> run = new Dictionary<string, object> {
+                { "weshonator", 1 }, { "name", name }, { "game", new Dictionary<string, object> { { "id", g["game"] } } },
+                { "created", DateTime.UtcNow.ToString("o") }, { "base", g["id"] }, { "mode", (Get(req, "mode") as string) == "soullink" ? "soullink" : "solo" },
+                { "rando", new Dictionary<string, object> { { "seed", seed.ToString() }, { "upr", Get(req, "upr") ?? new Dictionary<string, object>() },
+                                                            { "tweaks", Get(req, "tweaks") ?? new object[0] }, { "extras", Get(req, "extras") ?? new Dictionary<string, object>() } } },
+                { "build", "building" }, { "chain", Get(req, "chain") as string },
+                { "outputs", new Dictionary<string, object> { { "p1", new Dictionary<string, object> { { "rom", LibPath(g) }, { "log", "spoiler.txt" } } } } } };
+            WriteRun(dir, run);
+            string introId = Get(req, "introId") as string;
+            bool intro = introId != null ? introId != "" && IntroApply((string)g["id"], id, null, introId)
+                                         : Get(req, "intro") is bool && (bool)req["intro"] && IntroApply((string)g["id"], id, null);
+            StartBuild(id);
+            return Json.Serialize(new Dictionary<string, object> { { "ok", true }, { "id", id }, { "name", name }, { "intro", intro } });
+        }
+        catch (Exception e) { Log.Write("new randomized run failed: " + e); return Err(e.Message); }
+    }
+
+    // a fresh run with the same game and settings, new seed ("Same settings again" after a lost run)
+    public static string RandoAgain(string runId, bool intro = false)
+    {
+        try
+        {
+            string dir = Path.Combine(Paths.OwnRuns, runId);
+            Dictionary<string, object> run = ReadRun(dir);
+            Dictionary<string, object> rando = Get(run, "rando") as Dictionary<string, object>;
+            if (rando == null) return Err("This run wasn't made by the randomizer.");
+            string name = Regex.Replace((string)run["name"], @"\s+#\d+$", "");
+            int n = NextAttempt(name);
+            return RandoNew(Json.Serialize(new Dictionary<string, object> { { "game", run["base"] }, { "name", name + " #" + n }, { "mode", run["mode"] },
+                { "upr", rando["upr"] }, { "tweaks", rando["tweaks"] }, { "extras", rando["extras"] },
+                { "chain", (Get(run, "chain") as string) ?? runId }, { "intro", intro } }));
+        }
+        catch (Exception e) { return Err(e.Message); }
+    }
+
+    // new seed for a run that hasn't been played yet (unplayable starters? reroll in seconds)
+    public static string RandoReroll(string runId, string seedText)
+    {
+        try
+        {
+            string dir = Path.Combine(Paths.OwnRuns, runId);
+            Dictionary<string, object> run = ReadRun(dir);
+            Dictionary<string, object> rando = Get(run, "rando") as Dictionary<string, object>;
+            if (rando == null) return Err("This run wasn't made by the randomizer.");
+            if (Playing(runId)) return Err("Quit the game first.");
+            if (Played(runId)) return Err("This run has a save already – use “Same settings again” for a fresh run.");
+            if (building.ContainsKey(runId)) return Err("It's still building.");
+            long seed;
+            rando["seed"] = (long.TryParse(seedText, out seed) ? seed : NewSeed()).ToString();
+            run["build"] = "building";
+            WriteRun(dir, run);
+            StartBuild(runId);
+            return Json.Serialize(new Dictionary<string, object> { { "ok", true } });
+        }
+        catch (Exception e) { return Err(e.Message); }
+    }
+
+    static bool Played(string runId)
+    {
+        string sd = Path.Combine(Paths.Home, "3ds", runId, "Azahar", "sdmc", "Nintendo 3DS");
+        return Directory.Exists(sd) && Directory.GetFiles(sd, "main", SearchOption.AllDirectories).Any();
+    }
+
+    static readonly Dictionary<string, string> building = new Dictionary<string, string>();   // run -> what it's doing
+    static void StartBuild(string runId)
+    {
+        lock (building) building[runId] = "Starting…";
+        new Thread(() =>
+        {
+            string dir = Path.Combine(Paths.OwnRuns, runId);
+            string state = "failed", msg = null;
+            List<string> starters = new List<string>();
+            try
+            {
+                Dictionary<string, object> run = ReadRun(dir);
+                lock (building) building[runId] = "Getting the randomizer ready…";
+                InstallTools();                                   // downloads only the first time; refreshes WeshUpr.class
+                Dictionary<string, object> g = LibGet(run["base"] as string);
+                if (g == null) throw new InvalidDataException("the game isn't in the library any more");
+                Dictionary<string, object> rando = (Dictionary<string, object>)run["rando"];
+                string seed = (string)rando["seed"];
+                // settings file: UPR fields + misc tweaks
+                StringBuilder props = new StringBuilder("# Weshonator → UPR ZX settings\n");
+                Dictionary<string, object> upr = Get(rando, "upr") as Dictionary<string, object> ?? new Dictionary<string, object>();
+                foreach (KeyValuePair<string, object> kv in upr)
+                    if (Regex.IsMatch(kv.Key, "^[A-Za-z0-9]+$"))
+                        props.Append(kv.Key).Append('=').Append(kv.Value is bool ? ((bool)kv.Value ? "true" : "false") : Convert.ToString(kv.Value, System.Globalization.CultureInfo.InvariantCulture)).Append('\n');
+                object[] tw = Get(rando, "tweaks") as object[] ?? (Get(rando, "tweaks") as System.Collections.ArrayList ?? new System.Collections.ArrayList()).ToArray();
+                props.Append("@miscTweaks=").Append(string.Join(",", tw.Select(t => Convert.ToString(t)).Where(t => Regex.IsMatch(t, "^[A-Z0-9_]+$")))).Append('\n');
+                string propsFile = Path.Combine(dir, "settings.properties");
+                File.WriteAllText(propsFile, props.ToString(), new UTF8Encoding(false));
+
+                string tid = (string)g["titleId"];
+                string mods = ModsDir(runId, tid), tmp = Path.Combine(dir, "build");
+                string work = Path.Combine(dir, "work");
+                foreach (string x in new[] { tmp, work }) if (Directory.Exists(x)) Directory.Delete(x, true);
+                Directory.CreateDirectory(work);
+                // UPR keeps its temp files next to its jar: each build gets its own copy (1 MB), so builds can run side by side
+                File.Copy(Path.Combine(ToolDir, "PokeRandoZX.jar"), Path.Combine(work, "PokeRandoZX.jar"));
+                lock (building) building[runId] = "Randomizing…";
+                string log = Path.Combine(dir, "spoiler.txt"), outLog = Path.Combine(dir, "build-log.txt");
+                ProcessStartInfo psi = new ProcessStartInfo(JavaExe(),
+                    "-Xmx4096M -cp \"" + ToolDir + ";" + Path.Combine(work, "PokeRandoZX.jar") + "\" WeshUpr \"" + LibPath(g) + "\" \"" + tmp + "\" \"" + propsFile + "\" " + seed + " \"" + log + "\"")
+                    { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = work };
+                Stopwatch sw = Stopwatch.StartNew();
+                StringBuilder output = new StringBuilder();
+                using (Process p = Process.Start(psi))
+                {
+                    p.OutputDataReceived += (s, e) => { if (e.Data != null && !e.Data.StartsWith("NCCH: Visiting")) lock (output) output.AppendLine(e.Data); };
+                    p.ErrorDataReceived += (s, e) => { if (e.Data != null) lock (output) output.AppendLine(e.Data); };
+                    p.BeginOutputReadLine(); p.BeginErrorReadLine();
+                    if (!p.WaitForExit(10 * 60 * 1000)) { try { p.Kill(); } catch { } throw new TimeoutException("the randomizer took more than 10 minutes"); }
+                    p.WaitForExit();
+                    File.WriteAllText(outLog, output.ToString(), new UTF8Encoding(false));
+                    if (p.ExitCode != 0)
+                    {
+                        string err = output.ToString().Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.StartsWith("ERROR") || l.Contains("Exception")) ?? "exit code " + p.ExitCode;
+                        throw new InvalidDataException("the randomizer failed: " + err);
+                    }
+                }
+                // the randomizer writes <tmp>\<title id>\ (code.bin + romfs\…): move it where the 3DS core looks
+                string built = Path.Combine(tmp, tid);
+                if (!Directory.Exists(built)) throw new InvalidDataException("the randomizer wrote no files");
+                lock (building) building[runId] = "Finishing…";
+                Dictionary<string, object> extras = Get(rando, "extras") as Dictionary<string, object> ?? new Dictionary<string, object>();
+                bool fr = Get(extras, "friendship") is bool && (bool)extras["friendship"], eggs = Get(extras, "fastEggs") is bool && (bool)extras["fastEggs"];
+                if (fr || eggs)
+                {
+                    string m;
+                    if (RomPatcher.PatchMods(LibPath(g), Path.Combine(built, "romfs"), fr, eggs, out m)) Log.Write("run " + runId + ": " + m);
+                    else Log.Write("run " + runId + ": extras not applied: " + m);
+                }
+                if (Get(extras, "lowExp") is bool && (bool)extras["lowExp"])    // applied when the game starts (switchable in the game)
+                    RomPatcher.SetLowExpWanted(Path.Combine(Paths.Home, "3ds", runId), true);
+                if (Directory.Exists(mods)) Directory.Delete(mods, true);
+                Directory.CreateDirectory(Path.GetDirectoryName(mods));
+                Directory.Move(built, mods);
+                Directory.Delete(tmp, true);
+                try { Directory.Delete(work, true); } catch { }
+                foreach (string line in File.ReadAllLines(log))
+                {
+                    Match mt = Regex.Match(line, @"^\s*Set starter \d+ to (.+)$");
+                    if (mt.Success) starters.Add(mt.Groups[1].Value.Trim());
+                }
+                state = "ready";
+                Log.Write("run " + runId + " randomized in " + sw.ElapsedMilliseconds + " ms (seed " + seed + ")");
+            }
+            catch (Exception e) { msg = e.Message; Log.Write("build of run " + runId + " failed: " + e); }
+            try
+            {
+                Dictionary<string, object> run = ReadRun(dir);
+                run["build"] = state; run["buildMsg"] = msg; run["starters"] = starters; run["builtAt"] = DateTime.UtcNow.ToString("o");
+                WriteRun(dir, run);
+            }
+            catch (Exception e) { Log.Write("run " + runId + ": couldn't record the build: " + e.Message); }
+            lock (building) building.Remove(runId);
+        }) { IsBackground = true, Name = "build " + runId }.Start();
+    }
+
+    public static string RandoStatus(string runId)
+    {
+        string now;
+        lock (building) building.TryGetValue(runId ?? "", out now);
+        if (now != null) return Json.Serialize(new Dictionary<string, object> { { "build", "building" }, { "step", toolState != "" && now.StartsWith("Getting") ? toolState : now } });
+        try
+        {
+            Dictionary<string, object> run = ReadRun(Path.Combine(Paths.OwnRuns, runId));
+            return Json.Serialize(new Dictionary<string, object> { { "build", Get(run, "build") ?? "ready" }, { "msg", Get(run, "buildMsg") }, { "starters", Get(run, "starters") } });
+        }
+        catch (Exception e) { return Err(e.Message); }
+    }
+
+    // the run's settings (for "Change settings" in the new-run form)
+    public static string RandoSettings(string runId)
+    {
+        try
+        {
+            Dictionary<string, object> run = ReadRun(Path.Combine(Paths.OwnRuns, runId));
+            return Json.Serialize(new Dictionary<string, object> { { "game", run["base"] }, { "mode", run["mode"] }, { "rando", run["rando"] }, { "name", run["name"] } });
+        }
+        catch (Exception e) { return Err(e.Message); }
+    }
+
+    // extra fields for the runs list
+    static void RandoInfo(RunInfo r, Dictionary<string, object> d)
+    {
+        if (!r.Own) return;
+        try
+        {
+            Dictionary<string, object> run = ReadRun(r.Dir);
+            if (Get(run, "rando") == null) return;
+            string now;
+            lock (building) building.TryGetValue(r.Id, out now);
+            d["rando"] = true;
+            d["build"] = now != null ? "building" : (Get(run, "build") as string) == "building" ? "failed" : Get(run, "build") ?? "ready";   // "building" on disk + no thread = the app was closed meanwhile
+            d["buildMsg"] = now ?? Get(run, "buildMsg");
+            d["starters"] = Get(run, "starters");
+            d["seed"] = Get((Dictionary<string, object>)run["rando"], "seed");
+            d["mode"] = Get(run, "mode");
+            d["base"] = Get(run, "base");
+            d["played"] = Played(r.Id);
+        }
+        catch { }
+    }
+}
+
+static partial class Watcher
+{
+    // why a randomized run can't be played yet (null = it can)
+    static string RandoNotReady(RunInfo r)
+    {
+        if (!r.Own) return null;
+        Dictionary<string, object> d = new Dictionary<string, object>();
+        RandoInfo(r, d);
+        if (!d.ContainsKey("rando")) return null;
+        if ((d["build"] as string) == "building") return "It's still being randomized – a few seconds.";
+        if ((d["build"] as string) != "ready") return "This run's randomization failed – press Reroll to build it again.";
+        return null;
+    }
+    // folder with the randomized game files of a run (null = not a randomized run)
+    static string RandoMods(RunInfo r)
+    {
+        if (!r.Own) return null;
+        try
+        {
+            Dictionary<string, object> run = ReadRun(r.Dir);
+            if (Get(run, "rando") == null) return null;
+            Dictionary<string, object> g = LibGet(run["base"] as string);
+            return g == null ? null : ModsDir(r.Id, (string)g["titleId"]);
+        }
+        catch { return null; }
+    }
+}
+
+// ---- restarts, intro saves, run pictures --------------------------------------------------------------------
+//   A restart ("End & reset run") makes a new attempt of the same run: same game and settings, new seed, and the
+//   new run.json gets "chain" = the first attempt's id, so attempts of one run belong together.
+//   Intro save   <Home>\intros\<library game>\ (intro.json + the 3DS SD card "sdmc\", or a DS "save.sav"): a save you
+//                made once (e.g. right before the starters) that new attempts / runs of that game can start from.
+static partial class Watcher
+{
+    // the next attempt number after every "<name> #n" there is (counts up even when older attempts were removed)
+    static int NextAttempt(string name)
+    {
+        int n = 1;
+        foreach (RunInfo r in Runs())
+        {
+            Match m = Regex.Match(r.Name, "^" + Regex.Escape(name) + @"\s+#(\d+)$");
+            if (m.Success) n = Math.Max(n, int.Parse(m.Groups[1].Value));
+        }
+        return n + 1;
+    }
+    // <Home>\intros\<game>\<intro id>\ (intro.json + "sdmc\" or "save.sav"); selected.txt = the one new attempts start from
+    static string IntroDir(string lib) { return Path.Combine(Paths.Home, "intros", lib); }
+    static string IntroSlot(string lib, string id) { return Path.Combine(IntroDir(lib), id); }
+
+    // the first version kept one intro right in the game's folder: move it into a slot of its own
+    static void IntroMigrate(string lib)
+    {
+        try
+        {
+            string dir = IntroDir(lib), old = Path.Combine(dir, "intro.json");
+            if (!File.Exists(old)) return;
+            string id = "i" + File.GetLastWriteTimeUtc(old).ToString("yyyyMMddHHmmss"), slot = IntroSlot(lib, id);
+            Directory.CreateDirectory(slot);
+            foreach (string n in new[] { "sdmc", "save.sav" })
+            {
+                string f = Path.Combine(dir, n);
+                if (Directory.Exists(f)) Directory.Move(f, Path.Combine(slot, n));
+                else if (File.Exists(f)) File.Move(f, Path.Combine(slot, n));
+            }
+            File.Move(old, Path.Combine(slot, "intro.json"));
+            File.WriteAllText(Path.Combine(dir, "selected.txt"), id);
+        }
+        catch (Exception e) { Log.Write("intro migrate " + lib + ": " + e.Message); }
+    }
+
+    static List<Dictionary<string, object>> IntroList(string lib)
+    {
+        List<Dictionary<string, object>> l = new List<Dictionary<string, object>>();
+        if (string.IsNullOrEmpty(lib) || !Directory.Exists(IntroDir(lib))) return l;
+        IntroMigrate(lib);
+        foreach (string d in Directory.GetDirectories(IntroDir(lib)).OrderBy(x => x))
+            try
+            {
+                string f = Path.Combine(d, "intro.json");
+                if (!File.Exists(f)) continue;
+                Dictionary<string, object> i = Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(f));
+                i["id"] = Path.GetFileName(d);
+                if (!(Get(i, "name") is string)) i["name"] = "Intro " + (l.Count + 1);
+                l.Add(i);
+            }
+            catch { }
+        return l;
+    }
+    static string IntroSelected(string lib)
+    {
+        if (string.IsNullOrEmpty(lib)) return null;
+        IntroMigrate(lib);
+        string f = Path.Combine(IntroDir(lib), "selected.txt");
+        string id = File.Exists(f) ? File.ReadAllText(f).Trim() : null;
+        return !string.IsNullOrEmpty(id) && File.Exists(Path.Combine(IntroSlot(lib, id), "intro.json")) ? id : null;
+    }
+    // the library game a run is made from (null = not in the library)
+    static string LibFor(RunInfo r)
+    {
+        if (!string.IsNullOrEmpty(r.Base)) return r.Base;
+        if (!string.IsNullOrEmpty(r.Lib)) return r.Lib;
+        Dictionary<string, object> g = LibLoad().FirstOrDefault(x => (x["game"] as string) == r.GameId && (Get(x, "vw2") is bool && (bool)x["vw2"]) == r.Vw2);
+        return g == null ? null : (string)g["id"];
+    }
+
+    // the intro new attempts start from (null = from the very beginning)
+    static Dictionary<string, object> IntroInfo(string lib)
+    {
+        string id = IntroSelected(lib);
+        return id == null ? null : IntroList(lib).FirstOrDefault(i => (string)i["id"] == id);
+    }
+
+    // extra fields for the runs list: picture, last played, restart / intro info
+    static void RunExtras(RunInfo r, Dictionary<string, object> d)
+    {
+        string lib = LibFor(r);
+        bool ds = r.Rom.EndsWith(".nds", StringComparison.OrdinalIgnoreCase);
+        d["lib"] = lib;
+        d["art"] = (lib != null && File.Exists(Path.Combine(LibDir, lib + ".png"))) || ds;
+        d["active"] = r.Active.ToString("o");
+        d["chain"] = r.Chain;
+        d["is3ds"] = !ds;
+        d["canRestart"] = r.Own && lib != null && (ds || d.ContainsKey("rando"));
+        d["intro"] = IntroInfo(lib);
+        try { d["hasSave"] = SaveReader.FindSave(r.Dir, r.Id, r.Slot, r.Rom) != null; } catch { d["hasSave"] = false; }
+    }
+
+    // a run's picture: the library game's box art, else a DS ROM's own icon (from its banner)
+    public static byte[] RunArt(string runId)
+    {
+        RunInfo r = Runs().FirstOrDefault(x => x.Id == runId);
+        if (r == null) return null;
+        string lib = LibFor(r);
+        if (lib != null && File.Exists(Path.Combine(LibDir, lib + ".png"))) return File.ReadAllBytes(Path.Combine(LibDir, lib + ".png"));
+        if (!r.Rom.EndsWith(".nds", StringComparison.OrdinalIgnoreCase)) return null;
+        try
+        {
+            using (FileStream f = File.OpenRead(r.Rom))
+            {
+                byte[] h = new byte[0x70]; f.Read(h, 0, h.Length);
+                long banner = BitConverter.ToUInt32(h, 0x68);
+                if (banner == 0) return null;
+                byte[] b = new byte[0x240]; f.Position = banner; if (f.Read(b, 0, b.Length) < b.Length) return null;
+                using (System.Drawing.Bitmap bmp = new System.Drawing.Bitmap(32, 32, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
+                {
+                    System.Drawing.Color[] pal = new System.Drawing.Color[16];
+                    for (int i = 0; i < 16; i++)
+                    {
+                        int c = BitConverter.ToUInt16(b, 0x220 + 2 * i);
+                        pal[i] = System.Drawing.Color.FromArgb(i == 0 ? 0 : 255, (c & 31) * 255 / 31, ((c >> 5) & 31) * 255 / 31, ((c >> 10) & 31) * 255 / 31);
+                    }
+                    for (int ty = 0; ty < 4; ty++) for (int tx = 0; tx < 4; tx++) for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++)
+                    {
+                        int v = b[0x20 + (ty * 4 + tx) * 32 + y * 4 + x / 2];
+                        bmp.SetPixel(tx * 8 + x, ty * 8 + y, pal[(x & 1) == 0 ? v & 15 : v >> 4]);
+                    }
+                    using (MemoryStream m = new MemoryStream()) { bmp.Save(m, System.Drawing.Imaging.ImageFormat.Png); return m.ToArray(); }
+                }
+            }
+        }
+        catch { return null; }
+    }
+
+    // "Save as a new intro": copies the run's current in-game save into a new intro of its game (and picks it)
+    public static string IntroSave(string runId, string name)
+    {
+        try
+        {
+            RunInfo r = Runs().FirstOrDefault(x => x.Id == runId);
+            if (r == null) return Err("run not found");
+            string lib = LibFor(r);
+            if (lib == null) return Err("This run's game isn't in your library – add it on the Play page (＋ New run → Add a game) first.");
+            string save = SaveReader.FindSave(r.Dir, r.Id, r.Slot, r.Rom);
+            if (save == null) return Err("No save yet – save in the game first.");
+            IntroMigrate(lib);
+            name = (name ?? "").Trim();
+            if (name.Length == 0) name = "Intro " + (IntroList(lib).Count + 1);
+            if (name.Length > 40) name = name.Substring(0, 40);
+            string id = "i" + DateTime.UtcNow.ToString("yyyyMMddHHmmss"), slot = IntroSlot(lib, id), tmp = slot + ".new";
+            if (Directory.Exists(tmp)) Directory.Delete(tmp, true);
+            Directory.CreateDirectory(tmp);
+            if (r.Rom.EndsWith(".nds", StringComparison.OrdinalIgnoreCase)) File.Copy(save, Path.Combine(tmp, "save.sav"));
+            else
+            {
+                int at = save.IndexOf(@"\sdmc\", StringComparison.OrdinalIgnoreCase);
+                if (at < 0) return Err("Couldn't find the save's SD card folder.");
+                CopyDir(Path.Combine(save.Substring(0, at), "sdmc", "Nintendo 3DS"), Path.Combine(tmp, "sdmc", "Nintendo 3DS"));
+            }
+            File.WriteAllText(Path.Combine(tmp, "intro.json"), Json.Serialize(new Dictionary<string, object> {
+                { "name", name }, { "saved", File.GetLastWriteTime(save).ToString("yyyy-MM-dd HH:mm") }, { "from", r.Name } }), new UTF8Encoding(false));
+            if (Directory.Exists(slot)) Directory.Delete(slot, true);
+            Directory.Move(tmp, slot);
+            File.WriteAllText(Path.Combine(IntroDir(lib), "selected.txt"), id);
+            Log.Write("intro save “" + name + "” for " + lib + " from run " + r.Id + " (" + save + ")");
+            return Json.Serialize(new Dictionary<string, object> { { "ok", true }, { "lib", lib }, { "id", id }, { "intro", IntroInfo(lib) } });
+        }
+        catch (Exception e) { Log.Write("intro save failed: " + e); return Err(e.Message); }
+    }
+
+    static bool IntroOk(string lib, string id)
+    {
+        return lib != null && Regex.IsMatch(lib, "^[a-z0-9-]+$") && (id == null || Regex.IsMatch(id, "^i[0-9]+$"));
+    }
+    public static string IntroRemove(string lib, string id)
+    {
+        if (!IntroOk(lib, id) || id == null) return Err("bad intro");
+        try
+        {
+            if (Directory.Exists(IntroSlot(lib, id))) Directory.Delete(IntroSlot(lib, id), true);
+            return Json.Serialize(new Dictionary<string, object> { { "ok", true } });
+        }
+        catch (Exception e) { return Err(e.Message); }
+    }
+    // which intro new attempts of the game start from ("" = from the beginning)
+    public static string IntroSelect(string lib, string id)
+    {
+        if (string.IsNullOrEmpty(id)) id = null;
+        if (!IntroOk(lib, id)) return Err("bad intro");
+        try
+        {
+            Directory.CreateDirectory(IntroDir(lib));
+            File.WriteAllText(Path.Combine(IntroDir(lib), "selected.txt"), id ?? "");
+            return Json.Serialize(new Dictionary<string, object> { { "ok", true } });
+        }
+        catch (Exception e) { return Err(e.Message); }
+    }
+
+    // puts an intro save into a new run (3DS: its SD card; DS: the .sav next to its ROM); id null = the picked one
+    static bool IntroApply(string lib, string runId, string rom, string id = null)
+    {
+        try
+        {
+            if (id == null) id = IntroSelected(lib);
+            if (id == null || !IntroOk(lib, id)) return false;
+            string dir = IntroSlot(lib, id);
+            if (!File.Exists(Path.Combine(dir, "intro.json"))) return false;
+            if (Directory.Exists(Path.Combine(dir, "sdmc")))
+                CopyDir(Path.Combine(dir, "sdmc"), Path.Combine(Paths.Home, "3ds", runId, "Azahar", "sdmc"));
+            else if (rom != null && File.Exists(Path.Combine(dir, "save.sav")))
+                File.Copy(Path.Combine(dir, "save.sav"), Path.ChangeExtension(rom, ".sav"), true);
+            else return false;
+            Log.Write("run " + runId + " starts from the " + lib + " intro " + id);
+            return true;
+        }
+        catch (Exception e) { Log.Write("intro for run " + runId + " failed: " + e.Message); return false; }
+    }
+
+    // the run's "Battle style: Set" / "Text speed: Fast" settings go into its save every time it starts
+    static void RunSaveOptions(RunInfo r)
+    {
+        try
+        {
+            if (!r.Own || Playing(r.Id)) return;            // never under a running game
+            Dictionary<string, object> rando = Get(ReadRun(r.Dir), "rando") as Dictionary<string, object>;
+            Dictionary<string, object> x = rando == null ? null : Get(rando, "extras") as Dictionary<string, object>;
+            bool set = Get(x, "battleSet") is bool && (bool)x["battleSet"], fast = Get(x, "textFast") is bool && (bool)x["textFast"];
+            if (!set && !fast) return;
+            string save = SaveReader.FindSave(r.Dir, r.Id, r.Slot, r.Rom);
+            if (save == null) return;
+            string m = SaveEditor.SetOptions7(save, set, fast);
+            if (!string.IsNullOrEmpty(m)) Log.Write("run " + r.Id + ": save options set: " + m);
+        }
+        catch (Exception e) { Log.Write("save options for run " + r.Id + ": " + e.Message); }
+    }
+
+    static void CopyDir(string from, string to)
+    {
+        Directory.CreateDirectory(to);
+        foreach (string f in Directory.GetFiles(from)) File.Copy(f, Path.Combine(to, Path.GetFileName(f)), true);
+        foreach (string d in Directory.GetDirectories(from)) CopyDir(d, Path.Combine(to, Path.GetFileName(d)));
+    }
+
+    // "End & reset run": a new attempt (same game + settings, new seed), optionally removing this one
+    public static string RunRestart(string runId, bool delete, bool intro)
+    {
+        try
+        {
+            RunInfo r = Runs().FirstOrDefault(x => x.Id == runId);
+            if (r == null) return Err("run not found");
+            if (!r.Own) return Err("Runs made in souldew restart in souldew.");
+            if (Playing(runId)) return Err("Quit the game first.");
+            string lib = LibFor(r), res;
+            if (Get(ReadRun(r.Dir), "rando") != null) res = RandoAgain(runId, intro);
+            else if (lib != null && r.Rom.EndsWith(".nds", StringComparison.OrdinalIgnoreCase))
+            {
+                string name = Regex.Replace(r.Name, @"\s+#\d+$", "");
+                int n = NextAttempt(name);
+                res = NewRun(name + " #" + n, null, lib, intro ? "picked" : null, r.Chain ?? r.Id);
+            }
+            else return Err("This run's game isn't in your library – add it on the Play page first.");
+            Dictionary<string, object> d = Json.Deserialize<Dictionary<string, object>>(res);
+            if (!d.ContainsKey("ok")) return res;
+            if (delete)
+            {
+                Dictionary<string, object> del = Json.Deserialize<Dictionary<string, object>>(DeleteRun(runId));
+                d["deleted"] = del.ContainsKey("ok");
+                if (!del.ContainsKey("ok")) d["deleteError"] = del["error"];
+            }
+            Log.Write("run " + runId + " restarted as " + d["id"] + (delete ? " (old attempt removed)" : ""));
+            return Json.Serialize(d);
+        }
+        catch (Exception e) { Log.Write("restart failed: " + e); return Err(e.Message); }
+    }
+}

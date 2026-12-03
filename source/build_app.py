@@ -33,16 +33,17 @@ from vw2_species import NAMES, LEGENDARY
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP_NAME = "Weshonator 3000"
-APP_VERSION = "1.13.1"
+APP_VERSION = "1.27.0"
 REPO = "ImHyde22/Weshonator"
 RELEASE_DIR = os.path.join(HERE, "release")
 RELEASE_ASSET = "Weshonator-3000.exe"                     # no spaces: GitHub would rename it
 VERSION_CS = os.path.join(HERE, "app_version.cs")         # generated
 OUT_HTML = os.path.join(HERE, APP_NAME + ".html")
-OUT_EXE = os.path.join(HERE, APP_NAME + ".exe")
+OUT_EXE = os.environ.get("WESH_OUT_EXE") or os.path.join(HERE, APP_NAME + ".exe")   # WESH_OUT_EXE: test builds elsewhere
 ICON = os.path.join(HERE, "app_icon.ico")
 DATA_JSON = os.path.join(HERE, "app_data.json")          # same data, embedded in the .exe for auto-patching
-CLEAN_ROM = os.path.join(HERE, "Pokemon Volt White 2 Redux lol.nds")   # only read, to map the table to scripts
+WV2 = os.path.join(HERE, "webview2")                      # Microsoft.Web.WebView2 1.0.4370.26 (NuGet): Core, WinForms, x64 loader
+CLEAN_ROM =os.path.join(HERE, "Pokemon Volt White 2 Redux lol.nds")   # only read, to map the table to scripts
 
 
 # --------------------------------------------------------------------------
@@ -128,6 +129,19 @@ def app_data():
     return {"encounters": encounters, "names": NAMES, "legendary": sorted(LEGENDARY)}
 
 
+def trainer_sprites():
+    """small trainer pictures for the level cap card (trainer_sprites/*.png, from Pokémon Showdown) as data URIs"""
+    import base64
+    d = os.path.join(HERE, "trainer_sprites")
+    out = {}
+    if os.path.isdir(d):
+        for n in sorted(os.listdir(d)):
+            if n.endswith(".png"):
+                with open(os.path.join(d, n), "rb") as f:
+                    out[n[:-4]] = "data:image/png;base64," + base64.b64encode(f.read()).decode()
+    return out
+
+
 def build_html(icon_uri, data, dex):
     with open(os.path.join(HERE, "app_template.html"), encoding="utf-8") as f:
         html = f.read()
@@ -137,13 +151,33 @@ def build_html(icon_uri, data, dex):
             raise SystemExit(f"placeholder {placeholder} missing in app_template.html")
     html = (html.replace("/*DATA*/null", json.dumps(data, separators=(",", ":")))
                 .replace("/*DEX*/null", json.dumps(dex, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/"))
-                .replace("%%ICON%%", icon_uri).replace("%%VERSION%%", APP_VERSION))
+                .replace("%%ICON%%", icon_uri).replace("%%VERSION%%", APP_VERSION)
+                .replace("/*TRAINERS*/null", json.dumps(trainer_sprites(), separators=(",", ":"))))
     with open(OUT_HTML, "w", encoding="utf-8") as f:
         f.write(html)
     print(f"Wrote {OUT_HTML} ({len(html) // 1024} KB, {len(ENCOUNTERS)} encounters)")
 
 
+WESHUPR_CLASS = os.path.join(HERE, "weshupr", "classes", "WeshUpr.class")
+
+
+def build_weshupr():
+    """Our UPR ZX front end (weshupr/WeshUpr.java), compiled for Java 8+ when a JDK is in tools/ (else the
+    checked-in .class is used). The app ships the .class; UPR itself is downloaded on the player's PC."""
+    javac = sorted(glob.glob(os.path.join(HERE, "tools", "jdk-*", "bin", "javac.exe")))
+    jar = os.path.join(HERE, "tools", "upr-dl", "PokeRandoZX.jar")
+    src = os.path.join(HERE, "weshupr", "WeshUpr.java")
+    if javac and os.path.exists(jar):
+        r = subprocess.run([javac[-1], "--release", "8", "-nowarn", "-cp", jar, "-d", os.path.dirname(WESHUPR_CLASS), src],
+                           capture_output=True, text=True)
+        if r.returncode != 0:
+            raise SystemExit("javac failed: " + r.stdout + r.stderr)
+    if not os.path.exists(WESHUPR_CLASS):
+        raise SystemExit("weshupr/classes/WeshUpr.class missing (needs a JDK in tools/ once)")
+
+
 def build_exe():
+    build_weshupr()
     compilers = sorted(glob.glob(r"C:\Windows\Microsoft.NET\Framework64\v4*\csc.exe"))
     if not compilers:
         print("C# compiler not found - skipped the .exe")
@@ -158,7 +192,17 @@ def build_exe():
            "/reference:System.Windows.Forms.dll", "/reference:System.Drawing.dll",
            "/reference:System.Web.Extensions.dll", os.path.join(HERE, "app_launcher.cs"),
            os.path.join(HERE, "dex_reader.cs"), os.path.join(HERE, "save_reader.cs"), os.path.join(HERE, "rom_patcher.cs"),
-           VERSION_CS]
+           os.path.join(HERE, "save_editor.cs"), os.path.join(HERE, "save_tables.cs"), os.path.join(HERE, "emulator.cs"), os.path.join(HERE, "emulator_input.cs"), os.path.join(HERE, "live_reader.cs"), os.path.join(HERE, "live_reader7.cs"), os.path.join(HERE, "run_tracker.cs"), os.path.join(HERE, "mqtt.cs"), os.path.join(HERE, "ws_server.cs"), os.path.join(HERE, "soullink.cs"), os.path.join(HERE, "gl_context.cs"), os.path.join(HERE, "vk_context.cs"), os.path.join(HERE, "randomizer.cs"),
+           f"/resource:{WESHUPR_CLASS},WeshUpr.class",
+           "/reference:System.Numerics.dll", "/reference:Microsoft.VisualBasic.dll", "/reference:System.IO.Compression.dll",
+           "/reference:System.IO.Compression.FileSystem.dll", VERSION_CS,
+           # the app's own window: WebView2 (Microsoft, from NuGet), packed into the .exe
+           os.path.join(HERE, "app_window.cs"),
+           f"/reference:{os.path.join(WV2, 'Microsoft.Web.WebView2.Core.dll')}",
+           f"/reference:{os.path.join(WV2, 'Microsoft.Web.WebView2.WinForms.dll')}",
+           f"/resource:{os.path.join(WV2, 'Microsoft.Web.WebView2.Core.dll')},wv2.core.dll",
+           f"/resource:{os.path.join(WV2, 'Microsoft.Web.WebView2.WinForms.dll')},wv2.winforms.dll",
+           f"/resource:{os.path.join(WV2, 'WebView2Loader.dll')},wv2.loader.dll"]
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode != 0:
         raise SystemExit("C# compile failed:\n" + r.stdout + r.stderr)

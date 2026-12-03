@@ -1,7 +1,21 @@
 # ⚡ Weshonator 3000
 
-A small Windows app for Pokémon runs in **souldew** – a special-encounter randomizer for **Volt White 2 Redux**, ROM extras for
-the other games, and a live Pokédex.
+A Windows app for Pokémon runs and SoulLinks: play DS and 3DS games built in, randomize runs in seconds, link up with a
+partner, and look everything up in a live Pokédex. Works on its own or next to **souldew**.
+
+## Play
+
+- Built-in emulators: DS (melonDS) and 3DS (Azahar), installed with one click. Keyboard, controllers, save states,
+  fast-forward, game clock, cheats.
+- New runs in seconds: pick a game from your library, solo or SoulLink, choose what to randomize (Universal Pokemon
+  Randomizer ZX under the hood) – Ultra Sun / Ultra Moon, Sun / Moon, X / Y; Volt White 2 Redux with its own randomizer.
+- ⟲ End & reset run: a new attempt with the same settings and a new seed, optionally starting from an intro save
+  (e.g. right before the starters). Extras like Battle style: Set, Fast text and "battles give only 1 EXP".
+
+## SoulLink
+
+Link a run with your partner by invite code: catches link per route, deaths link up, and each of you sees the other's
+team, place and live screen. End-to-end encrypted, nothing to host.
 
 ## Volt White 2 Redux randomizer
 

@@ -25,6 +25,7 @@ using System.Net.Sockets;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
@@ -44,6 +45,7 @@ static class Program
     [STAThread]
     static int Main(string[] args)
     {
+        Embedded.Install();                            // the packed WebView2 libraries
         try
         {
             if (args.Length >= 2 && args[0] == "--patch")
@@ -52,6 +54,57 @@ static class Program
                 bool ok = Patcher.PatchFile(args[1], Settings.Load(), out msg);
                 Log.Write("--patch " + args[1] + ": " + msg);
                 return ok ? 0 : 1;
+            }
+            if (args.Length >= 2 && args[0] == "--play") return EmuWindow.Play(args[1]);   // the game window (own process)
+            if (args.Length >= 4 && args[0] == "--embed") return EmuWindow.Embed(args[1], int.Parse(args[2]), args[3], args.Length >= 5 ? args[4] : null);   // the game for the app page
+            if (args.Length >= 3 && args[0] == "--partner-sim")    // testing: play the partner of an invite code
+            {
+                string msg;
+                try { msg = SoulLink.PartnerSim(args[1], args.Length > 3 && args[3] == "cleanup"); } catch (Exception e) { msg = "FAIL " + e; }
+                File.WriteAllText(args[2], msg, new UTF8Encoding(false));
+                return 0;
+            }
+            if (args.Length >= 2 && args[0] == "--relay-test")     // testing: SoulLink relays + encryption
+            {
+                string msg;
+                try { msg = SoulLink.RelayTest(); } catch (Exception e) { msg = "FAIL " + e; }
+                File.WriteAllText(args[1], msg, new UTF8Encoding(false));
+                return 0;
+            }
+            if (args.Length >= 4 && args[0] == "--live-test")       // testing: what the live reader sees after N frames
+            {
+                string msg;
+                try { msg = EmuWindow.LiveTest(args[1], int.Parse(args[2]), args[3]); } catch (Exception e) { msg = "FAIL " + e; }
+                File.WriteAllText(args[3] + ".txt", msg, new UTF8Encoding(false));
+                return 0;
+            }
+            if (args.Length >= 4 && args[0] == "--play-test")       // testing: run N frames headless, save the last frame
+            {
+                string msg;
+                try { msg = EmuWindow.Test(args[1], int.Parse(args[2]), args[3]); } catch (Exception e) { msg = "FAIL " + e; }
+                File.WriteAllText(args[3] + ".txt", msg, new UTF8Encoding(false));
+                return 0;
+            }
+            if (args.Length >= 3 && args[0] == "--save-test")       // testing: save editor round trip (writes nothing)
+            {
+                string msg;
+                try { msg = "OK " + SaveEditor.SelfTest(args[1]); } catch (Exception e) { msg = "FAIL " + e; }
+                File.WriteAllText(args[2], msg, new UTF8Encoding(false));
+                return 0;
+            }
+            if (args.Length >= 4 && args[0] == "--save-apply")      // testing: apply edits (JSON file) to a save copy
+            {
+                string msg;
+                try { msg = "OK " + SaveEditor.Apply(args[1], new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<Dictionary<string, object>>(File.ReadAllText(args[2]))); }
+                catch (Exception e) { msg = "FAIL " + e; }
+                File.WriteAllText(args[3], msg, new UTF8Encoding(false));
+                return 0;
+            }
+            if (args.Length >= 3 && args[0] == "--save-load")       // testing: what the editor reads, as JSON
+            {
+                try { File.WriteAllText(args[2], new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Serialize(SaveEditor.Load(args[1])), new UTF8Encoding(false)); }
+                catch (Exception e) { File.WriteAllText(args[2], "FAIL " + e); }
+                return 0;
             }
             if (args.Length >= 3 && args[0] == "--rom-check")       // testing: what the ROMs tab would change (writes nothing)
             {
@@ -99,13 +152,14 @@ static class Program
             }
             if (!created)
             {
-                if (!background) Window.Open();
+                if (!background && !Window.AskTray()) Window.Open(true);
                 return 0;
             }
             Updater.CleanUpOld();                      // the old copy has closed by now
             Sync.Start();
-            if (!background) Window.Open();
             Application.EnableVisualStyles();
+            AppHost.Init();
+            if (!background) Window.Open();
             Application.Run(new TrayApp(args.Contains("--updated")));
             Sync.Stop();
             GC.KeepAlive(Mutex);
@@ -139,6 +193,11 @@ static class Paths
     {
         get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SoulLink Studio"); }
     }
+    // Weshonator's own runs: <Home>\runs\<id>\ with run.json (souldew's shape: name, game, outputs.p1.rom) + the ROM + its .sav
+    public static string OwnRuns
+    {
+        get { string r = Path.Combine(Home, "runs"); Directory.CreateDirectory(r); return r; }
+    }
     public static string Runs
     {
         get
@@ -156,7 +215,7 @@ static class Log
         try
         {
             string p = Path.Combine(Paths.Home, "log.txt");
-            if (File.Exists(p) && new FileInfo(p).Length > 1000000) File.Delete(p);
+            if (File.Exists(p) && new FileInfo(p).Length > 1000000) { string old = Path.Combine(Paths.Home, "log.old.txt"); File.Delete(old); File.Move(p, old); }   // the one before stays
             File.AppendAllText(p, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + line + Environment.NewLine);
         }
         catch { }
@@ -238,7 +297,8 @@ class Settings
 // ------------------------------------------------------------------------------------------------
 static class Window
 {
-    public static void Open()
+    public static void Open() { Open(false); }
+    public static void Open(bool browserOnly)
     {
         string page = Path.Combine(Paths.Home, "app.html");
         string html;
@@ -248,6 +308,26 @@ static class Window
         // tells the page how to reach the tray, so its checkboxes and the tray menu stay in sync
         File.WriteAllText(page, html.Replace("/*SYNC*/null", Sync.PageInfo()), new UTF8Encoding(false));
         string url = new Uri(page).AbsoluteUri;
+        if (!browserOnly && AppHost.Open(url)) return;             // the app's own window (WebView2)
+        OpenBrowser(url);
+    }
+
+    // a second start: the running tray brings its window to the front (older trays don't know /show)
+    public static bool AskTray()
+    {
+        try
+        {
+            string[] p = File.ReadAllText(Path.Combine(Paths.Home, "sync.txt")).Trim().Split(' ');
+            HttpWebRequest r = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + p[0] + "/show?t=" + p[1]);
+            r.Timeout = 3000; r.Proxy = null;
+            using (HttpWebResponse resp = (HttpWebResponse)r.GetResponse()) return resp.StatusCode == HttpStatusCode.OK;
+        }
+        catch { return false; }
+    }
+
+    public static void OpenBrowser(string url)
+    {
+        string page = new Uri(url).LocalPath;
         string browser = FindBrowser("msedge.exe", @"Microsoft\Edge\Application\msedge.exe")
                       ?? FindBrowser("chrome.exe", @"Google\Chrome\Application\chrome.exe");
         if (browser == null)
@@ -349,11 +429,20 @@ static class Sync
                 NetworkStream ns = c.GetStream();
                 StreamReader reader = new StreamReader(ns, Encoding.ASCII);
                 string request = reader.ReadLine() ?? "";
-                string h;
-                while (!string.IsNullOrEmpty(h = reader.ReadLine())) { }
-                int status = 404; string body = "{}";
+                string h; int contentLength = 0;
+                while (!string.IsNullOrEmpty(h = reader.ReadLine()))
+                    if (h.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase)) int.TryParse(h.Substring(15).Trim(), out contentLength);
+                string postBody = "";
+                if (contentLength > 0 && contentLength < 8 * 1024 * 1024)
+                {   // the page sends ASCII-only JSON (non-ASCII escaped as \uXXXX)
+                    char[] buf = new char[contentLength]; int got = 0;
+                    c.ReceiveTimeout = 10000;
+                    while (got < contentLength) { int r = reader.Read(buf, got, contentLength - got); if (r <= 0) break; got += r; }
+                    postBody = new string(buf, 0, got);
+                }
+                int status = 404; string body = "{}"; byte[] bin = null;
                 string[] parts = request.Split(' ');
-                if (parts.Length >= 2 && parts[0] == "GET")
+                if (parts.Length >= 2 && (parts[0] == "GET" || parts[0] == "POST"))
                 {
                     string target = parts[1]; int q = target.IndexOf('?');
                     string path = q < 0 ? target : target.Substring(0, q);
@@ -367,6 +456,7 @@ static class Sync
                     string t;
                     if (!args.TryGetValue("t", out t) || t != token) status = 403;
                     else if (path == "/settings") { status = 200; body = Json(Settings.Load()); }
+                    else if (path == "/show") { status = 200; AppHost.OnUi(() => Window.Open()); }
                     else if (path == "/party")
                     {
                         string run; args.TryGetValue("run", out run);
@@ -387,6 +477,122 @@ static class Sync
                     {
                         string run; args.TryGetValue("run", out run);
                         status = 200; body = Watcher.RunShops(run ?? "");
+                    }
+                    else if (path == "/play")
+                    {
+                        string run; args.TryGetValue("run", out run);
+                        status = 200; body = Watcher.PlayRun(run ?? "");
+                    }
+                    else if (path == "/playfile") { status = 200; body = Watcher.PlayFile(); }
+                    else if (path == "/restart") { status = 200; body = Watcher.RestartGame(); }
+                    else if (path == "/newrun")
+                    {
+                        string name, kind, lib, intro; args.TryGetValue("name", out name); args.TryGetValue("kind", out kind); args.TryGetValue("lib", out lib); args.TryGetValue("introId", out intro);
+                        status = 200; body = Watcher.NewRun(name, kind, lib, intro);
+                    }
+                    else if (path == "/library") { status = 200; body = Watcher.Library(); }
+                    else if (path == "/library/add") { status = 200; body = Watcher.LibraryAdd(); }
+                    else if (path == "/library/remove")
+                    {
+                        string id; args.TryGetValue("id", out id);
+                        status = 200; body = Watcher.LibraryRemove(id ?? "");
+                    }
+                    else if (path == "/run/art")
+                    {
+                        string run; args.TryGetValue("run", out run);
+                        bin = Watcher.RunArt(run ?? "");
+                        status = bin != null ? 200 : 404;
+                    }
+                    else if (path == "/library/art")
+                    {
+                        string id; args.TryGetValue("id", out id);
+                        bin = Watcher.LibraryArt(id);
+                        status = bin != null ? 200 : 404;
+                    }
+                    else if (path == "/rando/new" && parts[0] == "POST") { status = 200; body = Watcher.RandoNew(postBody); }
+                    else if (path.StartsWith("/rando/"))
+                    {
+                        string run, seed; args.TryGetValue("run", out run); args.TryGetValue("seed", out seed);
+                        status = 200;
+                        if (path == "/rando/status") body = Watcher.RandoStatus(run ?? "");
+                        else if (path == "/rando/again") body = Watcher.RandoAgain(run ?? "");
+                        else if (path == "/rando/reroll") body = Watcher.RandoReroll(run ?? "", seed);
+                        else if (path == "/rando/settings") body = Watcher.RandoSettings(run ?? "");
+                        else status = 404;
+                    }
+                    else if (path == "/run/restart")
+                    {
+                        string run, del, intro; args.TryGetValue("run", out run); args.TryGetValue("delete", out del); args.TryGetValue("intro", out intro);
+                        status = 200; body = Watcher.RunRestart(run ?? "", del == "1", intro == "1");
+                    }
+                    else if (path == "/intro/save")
+                    {
+                        string run, name; args.TryGetValue("run", out run); args.TryGetValue("name", out name);
+                        status = 200; body = Watcher.IntroSave(run ?? "", name);
+                    }
+                    else if (path == "/intro/remove")
+                    {
+                        string lib, id; args.TryGetValue("lib", out lib); args.TryGetValue("id", out id);
+                        status = 200; body = Watcher.IntroRemove(lib ?? "", id);
+                    }
+                    else if (path == "/intro/select")
+                    {
+                        string lib, id; args.TryGetValue("lib", out lib); args.TryGetValue("id", out id);
+                        status = 200; body = Watcher.IntroSelect(lib ?? "", id);
+                    }
+                    else if (path == "/delrun")
+                    {
+                        string run; args.TryGetValue("run", out run);
+                        status = 200; body = Watcher.DeleteRun(run ?? "");
+                    }
+                    else if (path == "/link/signal" && parts[0] == "POST")
+                    {
+                        string run; args.TryGetValue("run", out run);
+                        status = 200; body = SoulLink.Signal(run ?? "", postBody) ? "{\"ok\":true}" : "{\"ok\":false}";
+                    }
+                    else if (path == "/link/signals")
+                    {
+                        string run, after; args.TryGetValue("run", out run); args.TryGetValue("after", out after);
+                        long a; long.TryParse(after, out a);
+                        status = 200; body = new JavaScriptSerializer().Serialize(SoulLink.Signals(run ?? "", a));
+                    }
+                    else if (path.StartsWith("/link/"))
+                    {
+                        string run, name, code;
+                        args.TryGetValue("run", out run); args.TryGetValue("name", out name); args.TryGetValue("code", out code);
+                        status = 200;
+                        try
+                        {
+                            if (string.IsNullOrEmpty(run)) throw new InvalidDataException("no run");
+                            if (path == "/link/create") SoulLink.Create(run, name);
+                            else if (path == "/link/join") SoulLink.Join(run, code, name);
+                            else if (path == "/link/leave") SoulLink.Leave(run);
+                            body = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Serialize(SoulLink.Status(run));
+                        }
+                        catch (Exception e) { body = new JavaScriptSerializer().Serialize(new Dictionary<string, object> { { "error", e.Message } }); }
+                    }
+                    else if (path == "/game") { status = 200; body = Watcher.CurrentGame(); }
+                    else if (path == "/cores") { status = 200; body = Watcher.CoreStatus(); }
+                    else if (path == "/installcore")
+                    {
+                        string which; args.TryGetValue("core", out which);
+                        status = 200; body = Watcher.InstallCore(which ?? "ds");
+                    }
+                    else if (path == "/running") { status = 200; body = Watcher.GameRunning() ? "{\"running\":true}" : "{\"running\":false}"; }
+                    else if (path == "/save")
+                    {
+                        string run; args.TryGetValue("run", out run);
+                        status = 200; body = Watcher.SaveLoad(run ?? "");
+                    }
+                    else if (path == "/savewrite" && parts[0] == "POST")
+                    {
+                        string run; args.TryGetValue("run", out run);
+                        status = 200; body = Watcher.SaveWrite(run ?? "", postBody);
+                    }
+                    else if (path == "/saverestore")
+                    {
+                        string run, backup; args.TryGetValue("run", out run); args.TryGetValue("backup", out backup);
+                        status = 200; body = Watcher.SaveRestore(run ?? "", backup ?? "");
                     }
                     else if (path == "/dex")
                     {
@@ -412,9 +618,9 @@ static class Sync
                         status = 200; body = Json(s);
                     }
                 }
-                byte[] data = Encoding.UTF8.GetBytes(body);
+                byte[] data = bin ?? Encoding.UTF8.GetBytes(body);
                 byte[] head = Encoding.ASCII.GetBytes("HTTP/1.1 " + status + (status == 200 ? " OK" : " Error") +
-                    "\r\nContent-Type: application/json; charset=utf-8\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: no-store" +
+                    "\r\nContent-Type: " + (bin != null ? "image/png" : "application/json; charset=utf-8") + "\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: no-store" +
                     "\r\nContent-Length: " + data.Length + "\r\nConnection: close\r\n\r\n");
                 ns.Write(head, 0, head.Length);
                 ns.Write(data, 0, data.Length);
@@ -468,7 +674,7 @@ class TrayApp : ApplicationContext
             new Font(menu.Font, FontStyle.Bold);
         menu.Items.Add("Check for updates", null, delegate { CheckForUpdates(true); });
         menu.Items.Add(new ToolStripSeparator());
-        autoItem = new ToolStripMenuItem("Auto-randomize new souldew VW2 runs");
+        autoItem = new ToolStripMenuItem("Auto-randomize new VW2 runs");
         autoItem.Checked = settings.AutoPatch;
         autoItem.Click += delegate { ToggleAuto(); };
         menu.Items.Add(autoItem);
@@ -496,14 +702,12 @@ class TrayApp : ApplicationContext
         what.DropDownOpening += delegate { RefreshChecks(); };
         others.DropDownOpening += delegate { RefreshChecks(); };
 
-        menu.Items.Add("Open souldew runs folder", null, delegate {
-            if (Directory.Exists(Paths.Runs)) Process.Start("explorer.exe", "\"" + Paths.Runs + "\"");
-        });
+        menu.Items.Add("Open runs folder", null, delegate { Process.Start("explorer.exe", "\"" + Paths.OwnRuns + "\""); });
         startupItem = new ToolStripMenuItem("Start with Windows") { Checked = StartsWithWindows() };
         startupItem.Click += delegate { SetStartWithWindows(!startupItem.Checked); startupItem.Checked = StartsWithWindows(); };
         menu.Items.Add(startupItem);
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Exit", null, delegate { icon.Visible = false; ExitThread(); });
+        menu.Items.Add("Exit", null, delegate { icon.Visible = false; try { SoulLink.Stop(); } catch { } ExitThread(); });
         icon.ContextMenuStrip = menu;
 
         Log.Write("tray started v" + AppInfo.Version + "; auto-patch " + (settings.AutoPatch ? "on" : "off") + ", runs folder " + Paths.Runs);
@@ -513,6 +717,7 @@ class TrayApp : ApplicationContext
             Notify("Weshonator 3000 is watching souldew",
                    "New Volt White 2 Redux runs get their special encounters randomized automatically.");
         timer = new System.Threading.Timer(delegate { Scan(); }, null, 2000, 3000);
+        try { SoulLink.Start(); } catch (Exception e) { Log.Write("soullink start failed: " + e.Message); }
         updateTimer = new System.Threading.Timer(delegate { CheckForUpdates(false); }, null, 15000, 6 * 3600 * 1000);
     }
 
@@ -758,7 +963,7 @@ static class Updater
 
 // ------------------------------------------------------------------------------------------------
 // Finds souldew VW2 ROMs that are ready to patch.
-static class Watcher
+static partial class Watcher
 {
     static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
     static readonly Dictionary<string, string> skipped = new Dictionary<string, string>();   // rom -> reason key
@@ -893,15 +1098,16 @@ static class Watcher
         { "pokemon-white-2", "White 2" }, { "pokemon-x", "X" }, { "pokemon-y", "Y" }, { "pokemon-sun", "Sun" },
         { "pokemon-moon", "Moon" }, { "pokemon-ultra-sun", "Ultra Sun" }, { "pokemon-ultra-moon", "Ultra Moon" } };
 
-    class RunInfo { public string Id, Dir, Name, Game, Slot, Rom, Log; public DateTime Active; }
+    class RunInfo { public string Id, Dir, Name, Game, Slot, Rom, Log, GameId, Base, Lib, Chain; public DateTime Active; public bool Own, Vw2; }
 
     // this player's runs of a game the Pokédex can read, most recently played first
     static List<RunInfo> Runs()
     {
         List<RunInfo> list = new List<RunInfo>();
-        if (!Directory.Exists(Paths.Runs)) return list;
         string installId = ReadText(Path.Combine(Paths.SoulLink, "install-id.txt"));
-        foreach (string dir in Directory.GetDirectories(Paths.Runs))
+        List<string> dirs = Directory.GetDirectories(Paths.OwnRuns).ToList();       // Weshonator's own runs
+        if (Directory.Exists(Paths.Runs)) dirs.AddRange(Directory.GetDirectories(Paths.Runs));   // + souldew's, if it's installed
+        foreach (string dir in dirs)
         {
             try
             {
@@ -920,12 +1126,18 @@ static class Watcher
                 if (rom == null || !File.Exists(Path.Combine(dir, rom))) continue;
                 string doc = Path.Combine(dir, "doc.json");
                 string log = Get(mine, "log") as string;
+                bool own = Get(run, "weshonator") != null;
+                DateTime active = File.Exists(doc) ? File.GetLastWriteTimeUtc(doc) : File.GetLastWriteTimeUtc(runJson);
+                foreach (string f in new[] { Path.ChangeExtension(Path.Combine(dir, rom), ".sav"),
+                                             Path.Combine(Paths.Home, "nuzlocke", Path.GetFileName(dir) + ".live.json") })
+                    if (File.Exists(f) && File.GetLastWriteTimeUtc(f) > active) active = File.GetLastWriteTimeUtc(f);
                 list.Add(new RunInfo {
-                    Id = Path.GetFileName(dir), Dir = dir, Slot = slot, Rom = Path.Combine(dir, rom),
+                    Id = Path.GetFileName(dir), Dir = dir, Slot = slot, Rom = Path.Combine(dir, rom), Own = own,
                     Log = log == null ? null : Path.Combine(dir, log),
                     Name = (Get(run, "name") as string) ?? Path.GetFileName(dir),
                     Game = hack == "volt-white-2-redux" ? "Volt White 2 Redux" : "Pokémon " + GameNames[gameId],
-                    Active = File.Exists(doc) ? File.GetLastWriteTimeUtc(doc) : File.GetLastWriteTimeUtc(runJson) });
+                    GameId = gameId, Vw2 = hack == "volt-white-2-redux", Base = Get(run, "base") as string, Lib = Get(run, "lib") as string,
+                    Chain = Get(run, "chain") as string, Active = active });
             }
             catch { }                                              // half-written run: skip
         }
@@ -934,8 +1146,103 @@ static class Watcher
 
     public static string RunList()
     {
-        return Json.Serialize(Runs().Select(r => new Dictionary<string, object> {
-            { "id", r.Id }, { "name", r.Name }, { "game", r.Game } }).ToList());
+        return Json.Serialize(Runs().Select(r =>
+        {
+            Dictionary<string, object> d = new Dictionary<string, object> { { "id", r.Id }, { "name", r.Name }, { "game", r.Game }, { "own", r.Own } };
+            RandoInfo(r, d);
+            RunExtras(r, d);
+            return d;
+        }).ToList());
+    }
+
+    // ---- new run (no souldew needed): pick a DS ROM, it's copied into <Home>\runs\<id>\ and patched like the ROMs tab says ----
+    public static string NewRun(string name, string kind, string lib = null, string introId = null, string chain = null)      // kind: "vw2" = it's Volt White 2 Redux, else detect; lib: a game from the library
+    {
+        string picked = null;
+        if (!string.IsNullOrEmpty(lib))
+        {
+            Dictionary<string, object> g = LibGet(lib);
+            if (g == null) return Err("That game isn't in the library.");
+            picked = LibPath(g);
+            if (Get(g, "vw2") is bool && (bool)g["vw2"]) kind = "vw2";
+        }
+        else picked = PickFile("New run – pick the game's ROM (.nds) – Weshonator 3000", "DS games (*.nds)|*.nds");
+        if (picked == null) return Json.Serialize(new Dictionary<string, object> { { "cancelled", true } });
+        try
+        {
+            string code;
+            using (FileStream f = File.OpenRead(picked)) { byte[] h = new byte[16]; f.Read(h, 0, 16); code = Encoding.ASCII.GetString(h, 12, 3); }
+            Dictionary<string, string> ids = new Dictionary<string, string> {
+                { "IRB", "pokemon-black" }, { "IRA", "pokemon-white" }, { "IRE", "pokemon-black-2" }, { "IRD", "pokemon-white-2" } };
+            if (!ids.ContainsKey(code)) return Err("That's not Pokémon Black, White, Black 2, White 2 or Volt White 2 Redux (game code " + code + ").");
+            if (kind == "vw2" && code != "IRD") return Err("That ROM isn't Volt White 2 Redux (it's a different game, code " + code + ").");
+            bool vw2 = code == "IRD" && (kind == "vw2" || Patcher.LooksLikeVw2(picked) || Regex.IsMatch(Path.GetFileName(picked), "volt|redux", RegexOptions.IgnoreCase));
+            name = (name ?? "").Trim();
+            if (name.Length == 0) name = (vw2 ? "Volt White 2 Redux" : "Pokémon " + GameNames[ids[code]]) + " – " + DateTime.Now.ToString("d MMM yyyy");
+            if (name.Length > 60) name = name.Substring(0, 60);
+            string id;
+            using (RandomNumberGenerator r = RandomNumberGenerator.Create()) { byte[] b = new byte[4]; r.GetBytes(b); id = "w" + BitConverter.ToString(b).Replace("-", "").ToLowerInvariant(); }
+            string dir = Path.Combine(Paths.OwnRuns, id);
+            Directory.CreateDirectory(dir);
+            string file = new string(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c).ToArray()) + ".nds";
+            string rom = Path.Combine(dir, file);
+            File.Copy(picked, rom);
+            List<string> notes = new List<string>();
+            Settings s = Settings.Load();
+            string msg;
+            if (vw2 && s.AutoPatch) { if (Patcher.PatchFile(rom, s, out msg)) notes.Add(msg); else notes.Add("not randomized: " + msg); }
+            if (!vw2 && s.RomAny && RomPatcher.Patch(rom, s.RomFriendship, s.RomFastEggs, s.RomRareCandies, false, out msg)) notes.Add(msg);
+            Dictionary<string, object> game = new Dictionary<string, object> { { "id", ids[code] } };
+            if (vw2) game["hackId"] = "volt-white-2-redux";
+            File.WriteAllText(Path.Combine(dir, "run.json"), Json.Serialize(new Dictionary<string, object> {
+                { "weshonator", 1 }, { "name", name }, { "game", game }, { "created", DateTime.UtcNow.ToString("o") },
+                { "source", Path.GetFileName(picked) }, { "lib", lib }, { "chain", chain },
+                { "outputs", new Dictionary<string, object> { { "p1", new Dictionary<string, object> { { "rom", file } } } } } }), new UTF8Encoding(false));
+            if (!string.IsNullOrEmpty(introId) && !string.IsNullOrEmpty(lib) && IntroApply(lib, id, rom, introId == "picked" ? null : introId)) notes.Add("starts at your intro save");
+            Log.Write("new run " + id + " (" + name + ") from " + picked + (notes.Count > 0 ? ": " + string.Join("; ", notes) : ""));
+            return Json.Serialize(new Dictionary<string, object> { { "ok", true }, { "id", id }, { "name", name }, { "notes", notes } });
+        }
+        catch (Exception e) { Log.Write("new run failed: " + e); return Err(e.Message); }
+    }
+
+    // removes one of Weshonator's own runs (to the Recycle Bin: ROM, save, run.json); souldew's runs are never touched
+    public static string DeleteRun(string id)
+    {
+        RunInfo r = Runs().FirstOrDefault(x => x.Id == id);
+        if (r == null || !r.Own) return Err("run not found");
+        if (Playing(id)) return Err("Quit the game first.");
+        try
+        {
+            Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(r.Dir, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
+                Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+            string load = Path.Combine(Paths.Home, "3ds", r.Id, "Azahar", "load");      // randomized game files: rebuilt on demand, no need to keep
+            if (Directory.Exists(load)) Directory.Delete(load, true);
+            string ctr = Path.Combine(Paths.Home, "3ds", r.Id);                          // the 3DS save (emulated SD card): Recycle Bin too
+            if (Directory.Exists(ctr))
+                Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(ctr, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
+                    Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+            Log.Write("run " + id + " moved to the Recycle Bin");
+            return Json.Serialize(new Dictionary<string, object> { { "ok", true } });
+        }
+        catch (Exception e) { return Err(e.Message); }
+    }
+
+    static string PickFile(string title, string filter)
+    {
+        string picked = Environment.GetEnvironmentVariable("WESH_PICK");      // testing: no dialog
+        if (!string.IsNullOrEmpty(picked)) return picked;
+        Thread t = new Thread(() =>
+        {
+            using (Form owner = new Form { TopMost = true, ShowInTaskbar = false, Opacity = 0, StartPosition = FormStartPosition.CenterScreen })
+            using (OpenFileDialog d = new OpenFileDialog { Title = title, Filter = filter })
+            {
+                owner.Show();                                         // keeps the dialog in front of the app window
+                if (d.ShowDialog(owner) == DialogResult.OK) picked = d.FileName;
+            }
+        });
+        t.SetApartmentState(ApartmentState.STA);
+        t.Start(); t.Join();
+        return picked;
     }
 
     // ---- shops: what the randomizer put in each shop (spoiler log) + the places this player has been ----
@@ -951,10 +1258,16 @@ static class Watcher
         {
             try
             {
+                string place = null;
                 Dictionary<string, object> doc = ReadDoc(r.Dir);
-                if (doc == null) continue;
-                Dictionary<string, object> where = Get(Get(doc, "where:" + r.Slot) as Dictionary<string, object>, "v") as Dictionary<string, object>;
-                string place = Get(where, "name") as string;
+                if (doc != null)
+                {
+                    Dictionary<string, object> where = Get(Get(doc, "where:" + r.Slot) as Dictionary<string, object>, "v") as Dictionary<string, object>;
+                    place = Get(where, "name") as string;
+                }
+                string lf = Path.Combine(Paths.Home, "nuzlocke", r.Id + ".live.json");       // the built-in game's live side
+                if (File.Exists(lf) && (doc == null || File.GetLastWriteTimeUtc(lf) > File.GetLastWriteTimeUtc(Path.Combine(r.Dir, "doc.json"))))
+                    place = (Get(ReadNuzlocke(r.Id, ".live.json"), "place") as string) ?? place;
                 if (string.IsNullOrEmpty(place)) continue;
                 string file = VisitedFile(r.Id);
                 HashSet<string> seen = new HashSet<string>(File.Exists(file) ? File.ReadAllLines(file, Encoding.UTF8) : new string[0]);
@@ -962,6 +1275,19 @@ static class Watcher
             }
             catch (Exception e) { Log.Write("visit tracking: " + e.Message); }
         }
+    }
+
+    static Dictionary<string, object> ReadNuzlocke(string runId, string ext)
+    {
+        try
+        {
+            string p = Path.Combine(Paths.Home, "nuzlocke", runId + ext);
+            if (!File.Exists(p)) return null;
+            using (FileStream f = new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (StreamReader rd = new StreamReader(f, Encoding.UTF8))
+                return Json.Deserialize<Dictionary<string, object>>(rd.ReadToEnd());
+        }
+        catch { return null; }
     }
 
     static string VisitedFile(string runId)
@@ -1034,7 +1360,22 @@ static class Watcher
         if (r == null) return Json.Serialize(new Dictionary<string, object> { { "error", "run not found" } });
         Dictionary<string, object> doc = ReadDoc(r.Dir);
         List<object> list = new List<object>();
-        if (doc == null) return Json.Serialize(new Dictionary<string, object> { { "roster", list } });
+        if (doc == null)
+        {   // played in Weshonator: nuzlocke\<run>.json – one encounter per route, Picks[0] is mine
+            Dictionary<string, object> run = ReadNuzlocke(r.Id, ".json");
+            foreach (object eo in (Get(run, "Encounters") as System.Collections.ArrayList) ?? new System.Collections.ArrayList())
+            {
+                Dictionary<string, object> e = eo as Dictionary<string, object>;
+                System.Collections.ArrayList picks = Get(e, "Picks") as System.Collections.ArrayList;
+                Dictionary<string, object> p = picks != null && picks.Count > 0 ? picks[0] as Dictionary<string, object> : null;
+                if (p == null || !(Get(p, "Species") is int) || (int)Get(p, "Species") <= 0) continue;
+                list.Add(new Dictionary<string, object> {
+                    { "key", "enc-" + Get(p, "Pid") }, { "area", Convert.ToString(Get(e, "Place")) }, { "place", Get(e, "Name") },
+                    { "species", Get(p, "Species") }, { "nick", Get(p, "Nick") }, { "level", Get(p, "Level") }, { "form", 0 },
+                    { "dead", Get(p, "Dead") is bool && (bool)Get(p, "Dead") } });
+            }
+            return Json.Serialize(new Dictionary<string, object> { { "roster", list } });
+        }
         HashSet<string> deadAreas = new HashSet<string>();
         List<Dictionary<string, object>> evolves = new List<Dictionary<string, object>>();
         Dictionary<string, string> areaNames = new Dictionary<string, string>();
@@ -1093,11 +1434,231 @@ static class Watcher
         }
     }
 
+    // ---- save editor: load, write (with a backup first) and restore a run's in-game save ----
+    static string Err(string msg) { return Json.Serialize(new Dictionary<string, object> { { "error", msg } }); }
+
+    // souldew (and its 3DS emulator host) must be closed: the game would overwrite edits with its own copy
+    public static bool GameRunning()
+    {
+        if (Environment.GetEnvironmentVariable("WESH_IGNORE_SOULDEW") == "1") return false;     // testing
+        foreach (string n in new[] { "souldew", "SoulLink Studio" })
+            if (Process.GetProcessesByName(n).Length > 0) return true;
+        // souldew's 3DS emulator host on its own: only while it's really running. souldew can leave a stuck one behind
+        // (one thread left, can't be closed until Windows restarts) – that one doesn't play anything
+        foreach (Process p in Process.GetProcessesByName("ctrhost"))
+            try { if (!p.HasExited && p.Threads.Count > 1) return true; } catch { }
+        return false;
+    }
+
+    // the built-in game is playing this run right now
+    public static bool Playing(string runId)
+    {
+        RunInfo r = Runs().FirstOrDefault(x => x.Id == runId);
+        lock (gameLock) return r != null && game != null && !game.HasExited && string.Equals(gameRom, r.Rom, StringComparison.OrdinalIgnoreCase) && gameRun == r.Id;
+    }
+
+    static string BackupDir(string runId) { return Path.Combine(Paths.Home, "save-backups", runId); }
+
+    static List<string> Backups(string runId)
+    {
+        string dir = BackupDir(runId);
+        return Directory.Exists(dir) ? Directory.GetFiles(dir).Select(Path.GetFileName).OrderByDescending(x => x).ToList() : new List<string>();
+    }
+
+    static string SavePathFor(string id, out string error)
+    {
+        error = null;
+        RunInfo r = Runs().FirstOrDefault(x => x.Id == id);
+        if (r == null) { error = "run not found"; return null; }
+        string save = SaveReader.FindSave(r.Dir, r.Id, r.Slot, r.Rom);
+        if (save == null) error = "no save yet – save in the game once";
+        return save;
+    }
+
+    public static string SaveLoad(string id)
+    {
+        try
+        {
+            string err, save = SavePathFor(id, out err);
+            if (save == null) return Err(err);
+            Dictionary<string, object> d = SaveEditor.Load(save);
+            d["saved"] = File.GetLastWriteTime(save).ToString("yyyy-MM-dd HH:mm");
+            d["running"] = GameRunning();
+            d["backups"] = Backups(id);
+            return Json.Serialize(d);
+        }
+        catch (Exception e) { Log.Write("save load " + id + " failed: " + e); return Err(e.Message); }
+    }
+
+    public static string SaveWrite(string id, string body)
+    {
+        try
+        {
+            if (GameRunning()) return Err("Close souldew first – the game would overwrite your changes.");
+            if (Playing(id)) return Err("Quit the game first – it would overwrite your changes.");
+            string err, save = SavePathFor(id, out err);
+            if (save == null) return Err(err);
+            Dictionary<string, object> edits = Json.Deserialize<Dictionary<string, object>>(body);
+            string dir = BackupDir(id);
+            Directory.CreateDirectory(dir);
+            string backup = DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss") + "_" + Path.GetFileName(save);
+            File.Copy(save, Path.Combine(dir, backup), true);
+            foreach (string old in Backups(id).Skip(30)) File.Delete(Path.Combine(dir, old));       // keep the newest 30
+            string msg = SaveEditor.Apply(save, edits);
+            Log.Write("save edit " + save + ": " + msg + " (backup " + backup + ")");
+            return Json.Serialize(new Dictionary<string, object> { { "ok", true }, { "message", msg }, { "backup", backup } });
+        }
+        catch (Exception e) { Log.Write("save write " + id + " failed: " + e); return Err(e.Message); }
+    }
+
+    public static string SaveRestore(string id, string backup)
+    {
+        try
+        {
+            if (GameRunning()) return Err("Close souldew first.");
+            if (Playing(id)) return Err("Quit the game first.");
+            if (backup.Contains("..") || backup.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return Err("bad backup name");
+            string src = Path.Combine(BackupDir(id), backup);
+            if (!File.Exists(src)) return Err("backup not found");
+            string err, save = SavePathFor(id, out err);
+            if (save == null) return Err(err);
+            File.Copy(src, save, true);
+            Log.Write("save restored " + save + " from " + backup);
+            return Json.Serialize(new Dictionary<string, object> { { "ok", true }, { "message", "restored " + backup } });
+        }
+        catch (Exception e) { return Err(e.Message); }
+    }
+
+    // ---- built-in emulator: start the game window for a run's ROM or a ROM file ----
+    static string StartGame(string rom, string saveDir = null, string runId = null, string title = null)
+    {
+        runId = runId ?? Path.GetFileName(Path.GetDirectoryName(rom));       // randomized runs: the game itself sits in the library
+        if (EmuWindow.CoreFor(rom) == null) return Err("Weshonator plays DS (.nds) and 3DS (.cxi / .3ds) games.");
+        if (!File.Exists(EmuWindow.CoreFor(rom))) return Err("The " + (EmuWindow.Is3ds(rom) ? "3DS" : "DS") + " emulator isn't installed yet.");
+        if (GameRunning()) return Err("Close souldew first – two emulators would overwrite each other's save.");
+        lock (gameLock)
+        {
+            // the same game still running (the page was reloaded): hand out its connection again
+            if (game != null && !game.HasExited && gameRom == rom && gameRun == runId) return GameInfo();
+            if (game != null && !game.HasExited) return Err("Another game is still open – quit it first.");
+            TcpListener probe = new TcpListener(System.Net.IPAddress.Loopback, 0);
+            probe.Start(); gamePort = ((System.Net.IPEndPoint)probe.LocalEndpoint).Port; probe.Stop();
+            byte[] b = new byte[16];
+            using (RandomNumberGenerator r = RandomNumberGenerator.Create()) r.GetBytes(b);
+            gameToken = BitConverter.ToString(b).Replace("-", "").ToLowerInvariant();
+            gameRom = rom; gameRun = runId; gameTitle = title ?? Path.GetFileNameWithoutExtension(rom);
+            ProcessStartInfo psi = new ProcessStartInfo(Application.ExecutablePath, "--embed \"" + rom + "\" " + gamePort + " " + gameToken + (saveDir != null ? " \"" + saveDir.TrimEnd('\\') + "\"" : "")) { UseShellExecute = false };
+            psi.EnvironmentVariables["WESH_RUN"] = runId;
+            game = Process.Start(psi);
+            return GameInfo();
+        }
+    }
+    static readonly object gameLock = new object();
+    static Process game; static string gameRom, gameRun, gameTitle, gameToken; static int gamePort;
+    static string GameInfo()
+    {
+        return Json.Serialize(new Dictionary<string, object> { { "ok", true }, { "port", gamePort }, { "token", gameToken },
+            { "rom", Path.GetFileName(gameRom) }, { "run", gameRun }, { "title", gameTitle } });
+    }
+    // the last game again, after it was turned off from the game view (the save may have been edited meanwhile)
+    public static string RestartGame()
+    {
+        string rom, run;
+        lock (gameLock)
+        {
+            if (game != null && !game.HasExited) return Err("The game is still shutting down…");
+            rom = gameRom; run = gameRun;
+        }
+        if (string.IsNullOrEmpty(rom)) return Err("No game to start again.");
+        try { return Runs().Any(x => x.Id == run) ? PlayRun(run) : StartGame(rom); }
+        catch (Exception e) { return Err(e.Message); }
+    }
+    // the game that's running right now (so the page can reconnect), or none
+    public static string CurrentGame()
+    {
+        lock (gameLock) return game != null && !game.HasExited ? GameInfo() : "{\"ok\":false}";
+    }
+
+    // the cores come from libretro's official build server, installed on first use:
+    // DS = melonDS DS (GPLv3), 3DS = Azahar (GPLv2, the Citra successor)
+    static string CoreDll(string which) { return which == "3ds" ? "azahar_libretro.dll" : "melondsds_libretro.dll"; }
+    public static string CoreStatus()
+    {
+        string dir = Path.Combine(Paths.Home, "cores");
+        return Json.Serialize(new Dictionary<string, object> { { "ds", File.Exists(Path.Combine(dir, CoreDll("ds"))) },
+            { "ctr", File.Exists(Path.Combine(dir, CoreDll("3ds"))) }, { "running", GameRunning() } });
+    }
+    public static string InstallCore(string which)
+    {
+        try
+        {
+            string name = CoreDll(which);
+            string CoreUrl = "https://buildbot.libretro.com/nightly/windows/x86_64/latest/" + name + ".zip";
+            string dir = Path.Combine(Paths.Home, "cores"), zip = Path.Combine(dir, name + ".zip");
+            Directory.CreateDirectory(dir);
+            ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;          // TLS 1.2
+            using (WebClient wc = new WebClient()) { wc.Headers["User-Agent"] = "Weshonator3000"; wc.DownloadFile(CoreUrl, zip); }
+            using (System.IO.Compression.ZipArchive a = System.IO.Compression.ZipFile.OpenRead(zip))
+                foreach (System.IO.Compression.ZipArchiveEntry e in a.Entries)
+                    if (e.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+                        System.IO.Compression.ZipFileExtensions.ExtractToFile(e, Path.Combine(dir, e.Name), true);
+            File.Delete(zip);
+            Log.Write("installed the " + (which == "3ds" ? "3DS" : "DS") + " core");
+            return CoreStatus();
+        }
+        catch (Exception e) { Log.Write("core install failed: " + e); return Err("Couldn't download the emulator: " + e.Message); }
+    }
+
+    public static string PlayRun(string id)
+    {
+        RunInfo r = Runs().FirstOrDefault(x => x.Id == id);
+        if (r == null) return Err("run not found");
+        string notReady = RandoNotReady(r);
+        if (notReady != null) return Err(notReady);
+        try
+        {
+            string saveDir = null;
+            if (EmuWindow.Is3ds(r.Rom))
+            {   // 3DS: the emulated SD card / NAND – souldew's own folder for its runs (same save, either app), ours for ours
+                if (r.Own) saveDir = Path.Combine(Paths.Home, "3ds", r.Id);
+                else
+                {
+                    string key;
+                    using (SHA1 h = SHA1.Create())
+                        key = BitConverter.ToString(h.ComputeHash(Encoding.UTF8.GetBytes("run-" + r.Id + "-" + r.Slot))).Replace("-", "").ToLowerInvariant().Substring(0, 16);
+                    saveDir = Path.Combine(Paths.SoulLink, "ctr", "saves", key);
+                }
+                try
+                {   // a copy of the in-game save before every start (like the save editor's backups)
+                    string save = SaveReader.FindSave(r.Dir, r.Id, r.Slot, r.Rom);
+                    if (save != null)
+                    {
+                        string bd = BackupDir(r.Id);
+                        Directory.CreateDirectory(bd);
+                        File.Copy(save, Path.Combine(bd, DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss") + "_before-play_main"), true);
+                        foreach (string old in Backups(r.Id).Skip(30)) File.Delete(Path.Combine(bd, old));
+                    }
+                }
+                catch (Exception e) { Log.Write("save backup before play failed: " + e.Message); }
+                RunSaveOptions(r);
+            }
+            return StartGame(r.Rom, saveDir, r.Id, r.Own && r.Rom.StartsWith(LibDir, StringComparison.OrdinalIgnoreCase) ? r.Name : null);
+        }
+        catch (Exception e) { return Err(e.Message); }
+    }
+
+    public static string PlayFile()
+    {
+        string picked = PickFile("Open a game – Weshonator 3000", "DS / 3DS games (*.nds, *.cxi, *.3ds, *.cci)|*.nds;*.cxi;*.3ds;*.cci");
+        if (picked == null) return Json.Serialize(new Dictionary<string, object> { { "cancelled", true } });
+        try { return StartGame(picked); } catch (Exception e) { return Err(e.Message); }
+    }
+
     public static string RunDex(string id)
     {
         RunInfo r = Runs().FirstOrDefault(x => x.Id == id);
         if (r == null) return Json.Serialize(new Dictionary<string, object> { { "error", "run not found" } });
-        try { return DexReader.ForRom(r.Rom, r.Game); }
+        try { return DexReader.ForRom(r.Rom, r.Game, RandoMods(r)); }
         catch (Exception e)
         {
             Log.Write("dex for " + r.Rom + " failed: " + e);
@@ -1109,6 +1670,8 @@ static class Watcher
     // area under "where:<my slot>"). Uses the given run, else the run whose doc.json changed last. JSON or null.
     public static string LiveParty(string runId)
     {
+        string own = OwnLiveParty(runId);                  // Weshonator's own game is running: its team, read live
+        if (own != null) return own;
         if (!Directory.Exists(Paths.Runs)) return null;
         string installId = ReadText(Path.Combine(Paths.SoulLink, "install-id.txt"));
         foreach (string dir in Directory.GetDirectories(Paths.Runs)
@@ -1143,6 +1706,34 @@ static class Watcher
             catch { return null; }                                 // being written: the page asks again soon
         }
         return null;
+    }
+
+    // the built-in game writes <Home>/nuzlocke/<run>.live.json every few seconds while it runs (team, place)
+    static string OwnLiveParty(string runId)
+    {
+        try
+        {
+            string dir = Path.Combine(Paths.Home, "nuzlocke");
+            if (!Directory.Exists(dir)) return null;
+            string file = !string.IsNullOrEmpty(runId) ? Path.Combine(dir, runId + ".live.json")
+                : Directory.GetFiles(dir, "*.live.json").OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
+            if (file == null || !File.Exists(file) || (DateTime.UtcNow - File.GetLastWriteTimeUtc(file)).TotalSeconds > 30) return null;
+            Dictionary<string, object> live = Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(file));
+            List<object> party = new List<object>();
+            System.Collections.ArrayList team = Get(live, "team") as System.Collections.ArrayList;
+            int i = 0;
+            if (team != null)
+                foreach (Dictionary<string, object> m in team)
+                {
+                    i++;
+                    if (m.ContainsKey("egg") && Convert.ToBoolean(m["egg"])) continue;
+                    Dictionary<string, object> p = new Dictionary<string, object>(m);
+                    p["key"] = "live" + i;
+                    party.Add(p);
+                }
+            return Json.Serialize(new Dictionary<string, object> { { "run", null }, { "location", Get(live, "place") }, { "party", party }, { "at", Get(live, "at") } });
+        }
+        catch { return null; }
     }
 
     // a run with a single player (no me.json needed)
@@ -1218,6 +1809,27 @@ static class Patcher
         }
         names = ((ArrayList)d["names"]).Cast<object>().Select(x => (string)x).ToList();
         legendary = ((ArrayList)d["legendary"]).Cast<object>().Select(x => Convert.ToInt32(x)).ToList();
+    }
+
+    public static bool LooksLikeVw2(string path)
+    {
+        try
+        {
+            LoadData();
+            byte[] rom = File.ReadAllBytes(path);
+            int[] scripts = new Nds(rom).NarcMembers("a/0/5/6");
+            int ok = 0, all = 0;
+            foreach (Enc e in encounters)
+                foreach (int[] o in e.Offsets)
+                {
+                    all++;
+                    if (o[0] >= scripts.Length / 2) continue;
+                    int off = scripts[2 * o[0]] + o[1];
+                    if (off + 2 <= rom.Length && U16(rom, off) == o[2]) ok++;
+                }
+            return all > 0 && ok * 10 >= all * 8;
+        }
+        catch { return false; }
     }
 
     public static bool PatchFile(string path, Settings settings, out string message)

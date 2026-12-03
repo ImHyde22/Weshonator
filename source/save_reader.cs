@@ -26,6 +26,8 @@ static class SaveReader
         using (SHA1 h = SHA1.Create())
             key = BitConverter.ToString(h.ComputeHash(Encoding.UTF8.GetBytes("run-" + runId + "-" + slot))).Replace("-", "").ToLowerInvariant().Substring(0, 16);
         string sd = Path.Combine(Paths.SoulLink, "ctr", "saves", key, "Azahar", "sdmc", "Nintendo 3DS");
+        string own = Path.Combine(Paths.Home, "3ds", runId, "Azahar", "sdmc", "Nintendo 3DS");      // Weshonator's own 3DS runs
+        if (runDir != null && runDir.StartsWith(Paths.OwnRuns, StringComparison.OrdinalIgnoreCase)) sd = own;
         if (!Directory.Exists(sd)) return null;
         return Directory.GetFiles(sd, "main", SearchOption.AllDirectories)
                         .Where(p => p.Replace('\\', '/').Contains("/title/00040000/"))

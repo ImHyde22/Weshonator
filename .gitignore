@@ -13,3 +13,9 @@ release/
 app_data.json
 app_version.cs
 *.exe
+# third-party files the build uses but that aren't ours to publish
+trainer_sprites/
+webview2/
+tools/
+weshupr/classes/
+__pycache__/
