@@ -84,8 +84,11 @@ class RunTracker
         if (!s.Ok) return;
         Dictionary<string, object> d = new Dictionary<string, object> {
             { "place", ZoneName(s.Zone) }, { "placeId", ZonePlace(s.Zone) }, { "inBattle", s.InBattle },
+            // the whole Pokémon (moves, IVs / EVs, nature, ability, item) so the Pokédex can show its stats like souldew's live team
             { "team", s.Party.Select(m => new Dictionary<string, object> { { "species", m.Egg ? 0 : m.Species }, { "nick", m.Nick }, { "level", m.Level },
-                                                                              { "hp", m.Hp }, { "maxHp", m.MaxHp }, { "egg", m.Egg } }).ToList() } };
+                                                                              { "hp", m.Hp }, { "maxHp", m.MaxHp }, { "egg", m.Egg }, { "form", m.Form },
+                                                                              { "item", m.Item }, { "moves", m.Moves }, { "summary", new Dictionary<string, object> {
+                                                                                  { "nature", m.Nature }, { "ability", m.Ability }, { "ivs", m.Ivs }, { "evs", m.Evs } } } }).ToList() } };
         string json = Json.Serialize(d);
         if (json == lastLive && (DateTime.UtcNow - lastLiveWrite).TotalSeconds < 5) return;
         d["at"] = (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalMilliseconds;

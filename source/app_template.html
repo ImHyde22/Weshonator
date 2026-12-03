@@ -3607,13 +3607,19 @@ async function pickGame(id) {
     setDex(d);
   } catch (e) { if (id === dexRun) $("dexStatus").textContent = "Couldn't reach Weshonator in the tray."; }
 }
-async function loadRuns() {
+// the Pokédex's game list – rebuilt whenever the runs change (new runs, restarts), keeping what's picked
+function dexRunsList(runs) {
+  $("dexGame").innerHTML = `<option value="">Volt White 2 Redux (built in)</option>` +
+    runs.map(r => `<option value="${esc(r.id)}">${esc(r.game)} · ${esc(r.name)}</option>`).join("");
+  $("dexGame").value = runs.some(r => r.id === dexRun) ? dexRun : "";
+}
+async function loadRuns(first = true) {
   try {
     const runs = await (await fetch(syncUrl("/runs"), { cache: "no-store" })).json();
-    $("dexGame").innerHTML = `<option value="">Volt White 2 Redux (built in)</option>` +
-      runs.map(r => `<option value="${esc(r.id)}">${esc(r.game)} · ${esc(r.name)}</option>`).join("");
-    if (runs.length) pickGame(runs[0].id);
-  } catch (e) {}
+    dexRunsList(runs);
+    if (first && runs.length) pickGame(runs[0].id);
+    return runs;
+  } catch (e) { return []; }
 }
 $("dexGame").addEventListener("change", (e) => pickGame(e.target.value));
 
@@ -3626,7 +3632,11 @@ async function gameStart(info) {
   $("gWait").hidden = false; $("gWait").textContent = "Starting the game…";
   showView("game");
   gamePane(G.pane);
-  if (dexRun !== info.run && [...$("dexGame").options].some(o => o.value === info.run)) pickGame(info.run);   // the Pokédex follows the game
+  // the Pokédex follows the game (a run made since the list was read gets added first)
+  (async () => {
+    if (![...$("dexGame").options].some(o => o.value === info.run)) await loadRuns(false);
+    if (dexRun !== info.run && [...$("dexGame").options].some(o => o.value === info.run)) pickGame(info.run);
+  })();
   let tries = 0;
   const connect = () => {
     const ws = new WebSocket(`ws://127.0.0.1:${info.port}/?t=${info.token}`);
@@ -3693,16 +3703,11 @@ function gameDuoWidth() { return Math.round($("gCanvas").width * gameDuoScale())
 function gameFit() {
   const c = $("gCanvas"), box = $("gScreen");
   if (!box.clientHeight) return;
-  const duo = G.pane === "partner";
-  const availH = Math.max(200, window.innerHeight - box.getBoundingClientRect().top - 10);   // what is visible, no scrolling
-  // side by side: what's left next to the slim middle (290 px), the gaps (2 × 10) and the page's side padding (2 × 12)
-  const availW = duo ? Math.max(200, (document.documentElement.clientWidth - 290 - 20 - 24 - 2) / 2) : Math.max(256, window.innerWidth * 0.62);
-  let s = Math.min(availW / c.width, availH / c.height);
-  if (s >= 1 && c.width < 400) s = Math.floor(s * 2) / 2;    // DS: whole or half steps keep the pixels sharp (3DS is drawn smooth at any size)
-  else s = Math.floor(s * 100) / 100;
+  // every tab shows the game at the Partner tab's size (side by side with the slim middle), so it never jumps around
+  const s = gameDuoScale();
   c.style.width = Math.round(c.width * s) + "px"; c.style.height = Math.round(c.height * s) + "px";
   box.style.width = c.style.width;
-  box.style.height = duo ? c.style.height : ""; box.style.alignSelf = "";   // side by side: two equal boxes
+  box.style.height = c.style.height; box.style.alignSelf = "";
   const b2 = $("gScreen2");                                  // the partner's screen: exactly the same size as mine
   b2.style.width = c.style.width; b2.style.height = c.style.height; b2.style.alignSelf = "start";
   requestAnimationFrame(gameTabsPlace);
@@ -4945,6 +4950,7 @@ async function playLoad() {
       (cores.ctr || !has3ds ? "" : `<div class="se-warn" style="margin-bottom:10px">The 3DS emulator (Azahar, 12 MB) isn't installed yet.
       <button data-install="3ds" style="margin-left:8px">Install it</button></div>`);
     PLAY.runs = runs; PLAY.cores = cores;
+    dexRunsList(runs);
     plIntrosLoad();
     $("playRuns").innerHTML = install + playRender(runs, cores);
     playWatchBuilds(runs);
