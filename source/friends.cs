@@ -13,7 +13,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Web.Script.Serialization;
 
-class FriendRoom { public string Id, Secret, Name, Owner; public long Created, Seen; public bool Gone; }
+class FriendRoom { public string Id, Secret, Name, Owner; public long Created, Seen, PlanSeen; public bool Gone; }
 class FriendInfo { public string Id, Secret, Name, Avatar, Status; public long Added, LastHeard; public List<FriendRoom> Rooms = new List<FriendRoom>(); }   // Status: friend / sent / incoming
 class ProfileInfo { public string Id, Secret, Name, Avatar; public long Created; public Dictionary<string, object> Stats = new Dictionary<string, object>(); }
 class FriendsFile { public ProfileInfo Me; public List<FriendInfo> Friends = new List<FriendInfo>(); }
@@ -27,6 +27,8 @@ static class Friends
     static string FileName { get { return Path.Combine(Paths.Home, "friends.json"); } }
     // a room's partner state that arrived while I have no run in it yet: room id -> (name, attempt, info)
     static readonly Dictionary<string, Dictionary<string, object>> roomPending = new Dictionary<string, Dictionary<string, object>>();
+    // the partner's newest run plan per room (their game + randomizer settings + seed), not answered yet
+    static readonly Dictionary<string, Dictionary<string, object>> roomPlans = new Dictionary<string, Dictionary<string, object>>();
 
     static long Now() { return (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalMilliseconds; }
     static string Hex(byte[] b) { return BitConverter.ToString(b).Replace("-", "").ToLowerInvariant(); }
@@ -73,7 +75,14 @@ static class Friends
         SoulLink.PublishAll(topic, SoulLink.Seal(f.Secret, Json.Serialize(m)), true);
     }
     public static void Resend() { if (data == null) return; List<FriendInfo> l; lock (Lock) l = data.Friends.Where(f => f.Status != "incoming").ToList(); foreach (FriendInfo f in l) Send(f); }
-    public static void Tick() { }
+    // now and then: everything again (retained, tiny) – a message that got lost (relay down at that moment) still arrives
+    static DateTime lastResend = DateTime.UtcNow;
+    public static void Tick()
+    {
+        if (data == null || (DateTime.UtcNow - lastResend).TotalSeconds < 60) return;
+        lastResend = DateTime.UtcNow;
+        try { Resend(); } catch (Exception e) { Log.Write("friends resend: " + e.Message); }
+    }
 
     // something in my inbox: a friend's side (profile + shared rooms), or a request from someone new
     public static void Received(string topic, byte[] payload)
@@ -137,10 +146,83 @@ static class Friends
         }
         return false;
     }
-    public static List<object> Pending() { lock (Lock) return roomPending.Values.Where(p => SoulLink.RoomLink((string)p["room"]) == null).Select(p => (object)p).ToList(); }
+    public static List<object> Pending()
+    {
+        lock (Lock)
+        {
+            List<object> l = roomPlans.Values.Select(p => (object)PlanInfo(p)).ToList();
+            l.AddRange(roomPending.Values.Where(p => SoulLink.RoomLink((string)p["room"]) == null && !roomPlans.ContainsKey((string)p["room"])).Select(p => (object)p));
+            return l;
+        }
+    }
+    public static bool HasPlan(string roomId) { lock (Lock) return roomId != null && roomPlans.ContainsKey(roomId); }
+
+    // ---------------------------------------------------------------- run plans: the host's settings for the partner
+    // Whoever builds (or restarts) a run in a room publishes its plan there: the game, every randomizer setting, and
+    // the seed when both should play the same one. The partner is asked once and builds the same with one click.
+    static FriendRoom RoomById(string roomId) { lock (Lock) return data.Friends.Where(f => f.Status == "friend").SelectMany(f => f.Rooms).FirstOrDefault(x => x.Id == roomId && !x.Gone); }
+    static string MySlot(FriendRoom r) { return r.Owner == data.Me.Id ? "p1" : "p2"; }
+    public static void PublishPlan(string roomId, Dictionary<string, object> plan)
+    {
+        FriendRoom r = RoomById(roomId);
+        if (r == null) return;
+        plan["id"] = Rand(6); plan["at"] = Now(); plan["name"] = data.Me.Name;
+        SoulLink.PublishAll(SoulLink.RoomTopic(r.Id) + "/" + MySlot(r) + "/plan", SoulLink.Seal(r.Secret, Json.Serialize(plan)), true);
+        Log.Write("room " + r.Id + ": run plan sent (" + plan["gameName"] + ", seed " + plan["seedMode"] + ")");
+    }
+    public static void ReceivedPlan(string topic, byte[] payload)
+    {
+        if (data == null || payload == null || payload.Length == 0) return;
+        foreach (FriendRoom r in AllRooms())
+        {
+            string t = SoulLink.RoomTopic(r.Id);
+            if (!topic.StartsWith(t + "/") || topic == t + "/" + MySlot(r) + "/plan") continue;
+            string json = SoulLink.Open(r.Secret, payload);
+            if (json == null) return;
+            Dictionary<string, object> p;
+            try { p = Json.Deserialize<Dictionary<string, object>>(json); } catch { return; }
+            long at = 0, att = 0;
+            try { at = Convert.ToInt64(p["at"]); if (p.ContainsKey("attempt")) att = Convert.ToInt64(p["attempt"]); } catch { return; }
+            LinkInfo mine = SoulLink.RoomLink(r.Id);
+            lock (Lock)
+            {
+                // answered already, or my run in the room already follows that attempt (or a newer one)
+                if (at <= r.PlanSeen || (mine != null && att > 0 && mine.Seen >= att)) { roomPlans.Remove(r.Id); return; }
+                p["room"] = r.Id; p["roomName"] = r.Name;
+                roomPlans[r.Id] = p;
+            }
+            return;
+        }
+    }
+    static Dictionary<string, object> PlanInfo(Dictionary<string, object> p)
+    {
+        LinkInfo mine = SoulLink.RoomLink((string)p["room"]);
+        Dictionary<string, object> d = new Dictionary<string, object> { { "kind", "plan" } };
+        foreach (string k in new[] { "room", "roomName", "name", "game", "gameName", "runName", "seedMode", "ds", "changed", "at" }) if (p.ContainsKey(k)) d[k] = p[k];
+        if (mine != null) d["run"] = mine.Run;
+        return d;
+    }
+    public static Dictionary<string, object> Plan(string roomId) { lock (Lock) { Dictionary<string, object> p; return roomPlans.TryGetValue(roomId ?? "", out p) ? p : null; } }
+    // answered (built, or "not now"): don't ask again for this plan
+    public static void PlanDone(string roomId)
+    {
+        lock (Lock)
+        {
+            Dictionary<string, object> p;
+            FriendRoom r = data.Friends.SelectMany(f => f.Rooms).FirstOrDefault(x => x.Id == roomId);
+            if (r != null && roomPlans.TryGetValue(roomId, out p))
+            {
+                r.PlanSeen = Math.Max(r.PlanSeen, Convert.ToInt64(p["at"]));
+                if (p.ContainsKey("attempt")) r.Seen = Math.Max(r.Seen, Convert.ToInt64(p["attempt"]));
+            }
+            roomPlans.Remove(roomId); roomPending.Remove(roomId);
+        }
+        Save();
+    }
     public static long RoomPendingAttempt(string roomId) { lock (Lock) { Dictionary<string, object> p; return roomPending.TryGetValue(roomId, out p) ? Convert.ToInt64(p["attempt"]) : 0; } }
     public static void DismissRoom(string roomId)
     {
+        if (HasPlan(roomId)) { PlanDone(roomId); LinkInfo l = SoulLink.RoomLink(roomId); if (l != null) SoulLink.Dismiss(l.Run); return; }
         lock (Lock)
         {
             Dictionary<string, object> p;
@@ -220,13 +302,13 @@ static class Friends
         Save(); Send(f);
     }
     // a run joins a room: linked through it, no code (follow: it answers the partner's new run there)
-    public static void LinkRun(string run, string roomId, bool follow)
+    public static void LinkRun(string run, string roomId, bool follow, long followAttempt = 0)
     {
         FriendRoom r;
         lock (Lock) r = data.Friends.Where(f => f.Status == "friend").SelectMany(f => f.Rooms).FirstOrDefault(x => x.Id == roomId && !x.Gone);
         if (r == null) throw new InvalidDataException("That room doesn't exist (any more).");
-        long their = 0;
-        if (follow)
+        long their = followAttempt;
+        if (follow && their == 0)
         {
             LinkInfo old = SoulLink.RoomLink(roomId);
             their = old != null ? SoulLink.PendingAttempt(old.Run) : 0;
@@ -235,5 +317,6 @@ static class Friends
         lock (Lock) { roomPending.Remove(roomId); if (their > 0) r.Seen = Math.Max(r.Seen, their); }
         Save();
         SoulLink.LinkRoom(run, r.Id, r.Secret, r.Owner == data.Me.Id ? "p1" : "p2", data.Me.Name, their);
+        if (!follow && their == 0) Watcher.RoomPublishPlan(run);           // I started it: my partner is asked to build the same
     }
 }

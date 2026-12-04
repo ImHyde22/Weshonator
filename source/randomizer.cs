@@ -275,7 +275,7 @@ static partial class Watcher
             Dictionary<string, object> run = new Dictionary<string, object> {
                 { "weshonator", 1 }, { "name", name }, { "game", new Dictionary<string, object> { { "id", g["game"] } } },
                 { "created", DateTime.UtcNow.ToString("o") }, { "base", g["id"] }, { "mode", (Get(req, "mode") as string) == "soullink" ? "soullink" : "solo" },
-                { "rando", new Dictionary<string, object> { { "seed", seed.ToString() }, { "upr", Get(req, "upr") ?? new Dictionary<string, object>() },
+                { "rando", new Dictionary<string, object> { { "seed", seed.ToString() }, { "seedMode", (Get(req, "seedMode") as string) == "same" ? "same" : "unique" }, { "upr", Get(req, "upr") ?? new Dictionary<string, object>() },
                                                             { "tweaks", Get(req, "tweaks") ?? new object[0] }, { "extras", Get(req, "extras") ?? new Dictionary<string, object>() } } },
                 { "build", "building" }, { "chain", Get(req, "chain") as string },
                 { "outputs", new Dictionary<string, object> { { "p1", new Dictionary<string, object> { { "rom", LibPath(g) }, { "log", "spoiler.txt" } } } } } };
@@ -287,6 +287,74 @@ static partial class Watcher
             return Json.Serialize(new Dictionary<string, object> { { "ok", true }, { "id", id }, { "name", name }, { "intro", intro } });
         }
         catch (Exception e) { Log.Write("new randomized run failed: " + e); return Err(e.Message); }
+    }
+
+    // ---- rooms: a run's plan (game + every randomizer setting + the seed if both play the same one) for the partner
+    public static void RoomPublishPlan(string runId)
+    {
+        try
+        {
+            LinkInfo l = SoulLink.LinkFor(runId);
+            if (l == null || l.RoomId == null) return;
+            RunInfo r = Runs().FirstOrDefault(x => x.Id == runId);
+            if (r == null) return;
+            Dictionary<string, object> g = LibGet(LibFor(r));
+            Dictionary<string, object> run = r.Own ? ReadRun(r.Dir) : null;
+            Dictionary<string, object> rando = run == null ? null : Get(run, "rando") as Dictionary<string, object>;
+            string mode = rando != null && (Get(rando, "seedMode") as string) == "same" ? "same" : "unique";
+            Dictionary<string, object> p = new Dictionary<string, object> {
+                { "game", g == null ? null : g["game"] }, { "titleId", g == null ? null : Get(g, "titleId") }, { "gameName", g == null ? r.Name : g["name"] },
+                { "runName", Regex.Replace(r.Name, @"\s+#\d+$", "") }, { "ds", rando == null }, { "seedMode", mode }, { "attempt", l.Attempt } };
+            if (rando != null)
+            {
+                p["upr"] = Get(rando, "upr"); p["tweaks"] = Get(rando, "tweaks"); p["extras"] = Get(rando, "extras");
+                if (mode == "same") p["seed"] = Get(rando, "seed");
+            }
+            Friends.PublishPlan(l.RoomId, p);
+        }
+        catch (Exception e) { Log.Write("room plan: " + e.Message); }
+    }
+
+    // the partner's plan, built here: the same game from my library, their settings, their seed or a new one
+    public static string PlanBuild(string roomId, bool deleteOld)
+    {
+        try
+        {
+            Dictionary<string, object> p = Friends.Plan(roomId);
+            if (p == null) return Err("There's no new run to follow in this room (any more).");
+            string kind = Get(p, "game") as string, tid = Convert.ToString(Get(p, "titleId"));
+            Dictionary<string, object> g = LibLoad().Where(x => File.Exists(LibPath(x))).FirstOrDefault(x => kind != null && (x["game"] as string) == kind)
+                                           ?? LibLoad().Where(x => File.Exists(LibPath(x))).FirstOrDefault(x => !string.IsNullOrEmpty(tid) && Convert.ToString(Get(x, "titleId")) == tid);
+            if (g == null) return Err("You need " + (Get(p, "gameName") ?? "their game") + " in your library first – add it under ＋ New run, then build again.");
+            LinkInfo old = SoulLink.RoomLink(roomId);
+            if (old != null && Playing(old.Run)) return Err("Quit the game first.");
+            string name = ((Get(p, "runName") as string) ?? (string)g["name"]).Trim();
+            if (Runs().Any(x => x.Name == name || Regex.IsMatch(x.Name, "^" + Regex.Escape(name) + @"\s+#\d+$"))) name = name + " #" + NextAttempt(name);
+            long attempt = Get(p, "attempt") == null ? 0 : Convert.ToInt64(p["attempt"]);
+            string res;
+            if (Get(p, "ds") is bool && (bool)p["ds"]) res = NewRun(name, null, (string)g["id"]);
+            else
+            {
+                if ((bool)g["ds"]) return Err("Your copy of " + g["name"] + " is a DS game – theirs was randomized for 3DS.");
+                res = RandoNew(Json.Serialize(new Dictionary<string, object> { { "game", g["id"] }, { "mode", "soullink" }, { "name", name },
+                    { "seed", (Get(p, "seedMode") as string) == "same" ? Get(p, "seed") : null }, { "seedMode", Get(p, "seedMode") },
+                    { "upr", Get(p, "upr") }, { "tweaks", Get(p, "tweaks") }, { "extras", Get(p, "extras") } }));
+            }
+            Dictionary<string, object> d = Json.Deserialize<Dictionary<string, object>>(res);
+            if (!d.ContainsKey("ok")) return res;
+            string id = (string)d["id"];
+            Friends.LinkRun(id, roomId, true, attempt > 0 ? attempt : 1);
+            Friends.PlanDone(roomId);
+            if (deleteOld && old != null && old.Run != id)
+            {
+                Dictionary<string, object> del = Json.Deserialize<Dictionary<string, object>>(DeleteRun(old.Run));
+                d["deleted"] = del.ContainsKey("ok");
+                if (!del.ContainsKey("ok")) d["deleteError"] = del["error"];
+            }
+            Log.Write("room " + roomId + ": built " + id + " from the partner's plan (seed " + Get(p, "seedMode") + ")");
+            return Json.Serialize(d);
+        }
+        catch (Exception e) { Log.Write("plan build failed: " + e); return Err(e.Message); }
     }
 
     // a fresh run with the same game and settings, new seed ("Same settings again" after a lost run)
@@ -301,7 +369,7 @@ static partial class Watcher
             string name = Regex.Replace((string)run["name"], @"\s+#\d+$", "");
             int n = NextAttempt(name);
             return RandoNew(Json.Serialize(new Dictionary<string, object> { { "game", run["base"] }, { "name", name + " #" + n }, { "mode", run["mode"] },
-                { "upr", rando["upr"] }, { "tweaks", rando["tweaks"] }, { "extras", rando["extras"] },
+                { "upr", rando["upr"] }, { "tweaks", rando["tweaks"] }, { "extras", rando["extras"] }, { "seedMode", Get(rando, "seedMode") },
                 { "chain", (Get(run, "chain") as string) ?? runId }, { "intro", intro } }));
         }
         catch (Exception e) { return Err(e.Message); }
@@ -778,6 +846,7 @@ static partial class Watcher
                 long their = follow ? SoulLink.PendingAttempt(runId) : 0;
                 SoulLink.MoveLink(runId, (string)d["id"], their > 0 ? their : (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalMilliseconds);
                 d["linked"] = true;
+                if (their == 0) RoomPublishPlan((string)d["id"]);       // a room: the partner gets my new attempt's plan
             }
             if (delete)
             {

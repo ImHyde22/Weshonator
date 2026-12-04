@@ -587,7 +587,7 @@ static class Sync
                         long a; long.TryParse(after, out a);
                         status = 200; body = new JavaScriptSerializer().Serialize(SoulLink.Signals(run ?? "", a));
                     }
-                    else if (path == "/link/pending") { status = 200; body = new JavaScriptSerializer().Serialize(SoulLink.Pending().Concat(Friends.Pending()).ToList()); }
+                    else if (path == "/link/pending") { status = 200; body = new JavaScriptSerializer().Serialize(SoulLink.Pending().Where(x => { object rm; return !((Dictionary<string, object>)x).TryGetValue("room", out rm) || !Friends.HasPlan(rm as string); }).Concat(Friends.Pending()).ToList()); }   // a room's plan replaces the older "they started a run / attempt" questions
                     else if (path == "/link/dismiss")
                     {
                         string run, room; args.TryGetValue("run", out run); args.TryGetValue("room", out room);
@@ -608,6 +608,7 @@ static class Sync
                             else if (path == "/friends/remove") Friends.Remove(a1 ?? "");
                             else if (path == "/friends/room") extra["room"] = Friends.CreateRoom(a1 ?? "", a2);
                             else if (path == "/friends/unroom") Friends.RemoveRoom(a1 ?? "");
+                            else if (path == "/friends/planbuild") { string del; args.TryGetValue("del", out del); extra["build"] = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(Watcher.PlanBuild(a1 ?? "", del == "1")); }
                             else if (path == "/friends/linkrun") { string f; args.TryGetValue("follow", out f); Friends.LinkRun(a1 ?? "", a2 ?? "", f == "1"); }
                             Dictionary<string, object> st = Friends.Status();
                             foreach (var kv in extra) st[kv.Key] = kv.Value;

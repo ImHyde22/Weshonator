@@ -167,7 +167,11 @@ static class SoulLink
         long now = Now();
         LinkInfo l = new LinkInfo { Run = run, Room = roomId, Secret = roomSecret, Slot = slot, Name = Clean(name, slot == "p1" ? "Player 1" : "Player 2"),
                                     RoomId = roomId, Kind = "new", Attempt = follow > 0 ? follow : now, Seen = follow > 0 ? follow : now };
-        lock (Lock) { links.RemoveAll(x => x.Room == roomId || x.Run == run); pending.Remove(run); }
+        lock (Lock)
+        {   // the room's previous run lets go – and so do its open questions ("they restarted…")
+            foreach (LinkInfo x in links.Where(x => x.Room == roomId || x.Run == run)) { pending.Remove(x.Run); pendingInfo.Remove(x.Run); }
+            links.RemoveAll(x => x.Room == roomId || x.Run == run); pending.Remove(run);
+        }
         Add(l);
     }
     public static LinkInfo RoomLink(string roomId) { lock (Lock) return links.FirstOrDefault(l => l.RoomId == roomId); }
@@ -340,6 +344,7 @@ static class SoulLink
     static void Received(string topic, byte[] payload)
     {
         if (topic.StartsWith(Friends.InboxPrefix)) { Friends.Received(topic, payload); return; }
+        if (topic.EndsWith("/plan")) { Friends.ReceivedPlan(topic, payload); return; }   // a room's run plan (friends.cs)
         foreach (LinkInfo l in Links)
         {
             string t = Topic(l);

@@ -548,7 +548,8 @@
   .link-ask { position: fixed; inset: 0; z-index: 80; background: rgba(0,0,0,.55); display: grid; place-items: center; }
   .link-ask-card { width: min(460px, 92vw); background: var(--panel2); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
   .link-ask-card h3 { margin: 0 0 6px; font-size: 18px; }
-  .nr-room { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 13.5px; }
+  .nr-room { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 13.5px; flex-wrap: wrap; }
+  .la-plan { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; padding: 8px 10px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--line); font-size: 13px; }
   .fr-me { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 12px; background: var(--panel2); }
   .fr-av { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-size: 20px; background: color-mix(in srgb, var(--accent) 22%, var(--panel)); flex: none; cursor: pointer; border: 0; padding: 0; }
   .fr-me input { flex: 1; min-width: 0; font-weight: 700; background: transparent; border: 1px solid transparent; color: var(--text); padding: 3px 5px; border-radius: 6px; font: inherit; }
@@ -1153,6 +1154,9 @@
         <div class="seg" id="nrMode"><button data-mode="solo" class="sel">Solo</button><button data-mode="soullink">SoulLink</button></div>
         <p class="hint" id="nrModeHint" style="margin-top:6px"></p>
         <label class="nr-room" id="nrRoomBox" hidden>🏠 Room <select id="nrRoom"></select><span class="hint" id="nrRoomNote"></span></label>
+        <div class="nr-room" id="nrSeedModeBox" hidden>🎲 Seeds
+          <div class="seg" id="nrSeedMode"><button data-seedmode="unique" class="sel" title="Same settings, but each of you gets different encounters, items and everything">Different for each</button><button data-seedmode="same" title="Both of you play the exact same game: same encounters, same items">Same for both</button></div>
+          <span class="hint">Your partner is asked right away to build theirs with these settings.</span></div>
         <div class="nr-preset" id="nrPresetBox">
           <span class="step" style="margin:0">Preset</span>
           <select id="nrPreset"><option value="">— my last settings —</option></select>
@@ -5244,6 +5248,7 @@ function nrRequest() {
     if (o.flag) upr[o.flag] = !!v;
   }));
   return { game: NR.game, mode: NR.mode, name: $("playNewName").value, seed: $("nrSeed").value.trim(), upr, tweaks, extras,
+           seedMode: NR.mode === "soullink" && $("nrRoom").value && NR.seedMode === "same" ? "same" : "unique",
            introId: $("nrIntroBox").hidden ? "" : $("nrIntro").value };
 }
 async function nrLoadLib(select) {
@@ -5310,6 +5315,7 @@ $("playNewGo").addEventListener("click", async () => {
       if (PJ.pending && r.id) await pjJoin(r.id, PJ.pending.code, PJ.pending.name);
       else if (r.id && NR.mode === "soullink" && $("nrRoom").value) {
         await frLinkRun(r.id, $("nrRoom").value, NR.follow === $("nrRoom").value);
+        if (NR.follow !== $("nrRoom").value) playMsg("Linked in the room – your partner is asked to build theirs with these settings.");
         if (NR.delAfter) await fetch(syncUrl("/delrun") + "&run=" + encodeURIComponent(NR.delAfter), { cache: "no-store" }).catch(() => {});
       }
       NR.follow = null; NR.delAfter = null;
@@ -5597,7 +5603,14 @@ function nrRoomsRender() {
   NR.room = undefined;
   const r = rooms.find(x => x.id === $("nrRoom").value);
   $("nrRoomNote").textContent = r && r.run ? "This run takes over the room from its current run." : "";
+  $("nrSeedModeBox").hidden = $("nrRoomBox").hidden || !$("nrRoom").value || !!(NR.lib.find(g => g.id === NR.game) || {}).ds;
 }
+$("nrSeedMode").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-seedmode]");
+  if (!b) return;
+  NR.seedMode = b.dataset.seedmode;
+  document.querySelectorAll("#nrSeedMode button").forEach(x => x.classList.toggle("sel", x === b));
+});
 $("nrRoom").addEventListener("change", () => nrRoomsRender());
 function nrOpenForRoom(room, lib) {
   pjClose && pjClose();
@@ -5625,6 +5638,7 @@ async function linkAskPoll() {
 }
 setInterval(linkAskPoll, 5000); setTimeout(linkAskPoll, 1500);
 async function linkAskShow(p) {
+  if (p.kind === "plan") return linkAskPlan(p);
   if (p.kind === "new" && p.room) return linkAskNew(p);
   let runs = PLAY.runs || [];
   try { runs = await (await fetch(syncUrl("/runs"), { cache: "no-store" })).json(); } catch (e) {}
@@ -5657,6 +5671,42 @@ async function linkAskShow(p) {
     runRestart(inGame ? $("gEnd") : $("playNew"), p.run, inGame, { follow: true, del });
   });
 }
+// the partner started a run in a room: build mine with their settings (and seed, if they chose "Same for both") – one click
+function linkAskPlan(p) {
+  const m = document.createElement("div");
+  m.className = "link-ask";
+  LINKASK.open = m;
+  const same = p.seedMode === "same";
+  m.innerHTML = `<div class="link-ask-card">
+      <p class="step" style="margin:0 0 6px">🏠 ${esc(p.roomName || "Your room")}</p>
+      <h3>${esc(p.name || "Your partner")} started a run${p.runName ? ": " + esc(p.runName) : ""}</h3>
+      <div class="la-plan">
+        <span>🎮 ${esc(p.gameName || "their game")}</span>
+        <span>⚙️ ${p.ds ? "not randomized" : "their randomizer settings"}</span>
+        ${p.ds ? "" : `<span>🎲 ${same ? "the same seed – the exact same game as theirs" : "your own seed – same settings, different encounters &amp; items"}</span>`}
+      </div>
+      <p class="hint">Yours is built right away and linked in the room – no codes.</p>
+      ${p.run ? `<label class="pl-tog" style="margin:10px 0"><input type="checkbox" class="la-del" ${pt("autodel") ? "checked" : ""}><span>🗑 Remove my current run in the room<small>To the Recycle Bin. Off: it stays on the Play page, unlinked.</small></span></label>` : ""}
+      <p class="hint la-note" style="color:var(--warn,#e0a030)"></p>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button class="la-no">Not now</button><button class="la-yes btn-go" style="--gc:#3ddc97;font-weight:800">＋ Build my run</button></div>
+    </div>`;
+  document.body.appendChild(m);
+  const close = () => { m.remove(); LINKASK.open = null; };
+  m.querySelector(".la-no").addEventListener("click", () => { fetch(syncUrl("/link/dismiss", "&room=" + encodeURIComponent(p.room)), { cache: "no-store" }).catch(() => {}); close(); });
+  m.querySelector(".la-yes").addEventListener("click", async (e) => {
+    const b = e.currentTarget, del = !!(m.querySelector(".la-del") && m.querySelector(".la-del").checked);
+    b.disabled = true; b.textContent = "Building…";
+    try {
+      const r = await frCall("/planbuild", "&a=" + encodeURIComponent(p.room) + (del ? "&del=1" : ""));
+      const res = r.build || {};
+      if (res.error) { m.querySelector(".la-note").textContent = res.error; b.disabled = false; b.textContent = "＋ Build my run"; return; }
+      close();
+      if ($("view-play").hidden && $("view-game").hidden) showView("play");
+      playMsg(`Building “${res.name}” with ${p.name || "your partner"}'s settings – linked in the room.` + (res.deleteError ? " (The old run couldn't be removed: " + res.deleteError + ")" : ""));
+      playLoad();
+    } catch (err) { m.querySelector(".la-note").textContent = err.message; b.disabled = false; b.textContent = "＋ Build my run"; }
+  });
+}
 // a new run (not a restart) in a room: build one too? – opens New run with the room (and their game, if I have it)
 function linkAskNew(p) {
   const m = document.createElement("div");
@@ -5675,7 +5725,7 @@ function linkAskNew(p) {
   m.querySelector(".la-no").addEventListener("click", () => { dismiss(); close(); });
   m.querySelector(".la-yes").addEventListener("click", () => {
     NR.follow = p.room; NR.delAfter = p.run && m.querySelector(".la-del") && m.querySelector(".la-del").checked ? p.run : null;
-    close();
+    dismiss(); close();
     nrOpenForRoom(p.room, p.lib);
   });
 }
