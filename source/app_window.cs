@@ -66,6 +66,7 @@ static class AppHost
     public static bool Broken;                       // WebView2 failed once: use the browser window for the rest of this run
 
     public static void Init() { invoker = new Control(); invoker.CreateControl(); }   // on the tray's UI thread
+    public static bool WindowOpen { get { AppForm f = form; return f != null && !f.IsDisposed; } }         // friends see me online while it is
 
     public static void OnUi(Action a)
     {

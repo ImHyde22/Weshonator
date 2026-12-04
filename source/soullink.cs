@@ -17,8 +17,9 @@ class LinkInfo
 {
     public string Run, Room, Secret, Slot, Name;               // Room/Secret: hex; Slot "p1" / "p2"
     public long Attempt, Seen;
-    public string RoomId, Kind;
-    public bool Gone;                                           // a room's run that was deleted: the slot stays (empty) until both runs are gone                                 // made from a Friends room (its id); Kind of the latest attempt: "restart" / "new"                                  // the attempt both play (stamp of its restart); the newest partner restart already answered
+    public string RoomId, Kind;                                 // RoomId: made in a Friends room; Kind of the latest attempt: "restart" / "new"
+    public string Pair;                                         // a room's run: which of the room's shared runs it is (both players' runs of it share the key)
+    public bool Gone;                                           // older versions: a deleted run's empty slot (moved into the room's run list on start)
     public string Code { get { return SoulLink.MakeCode(Room, Secret); } }
 }
 
@@ -162,58 +163,56 @@ static class SoulLink
             pending.Remove(run);
         }
     }
-    // a run linked through a room (no code needed): the room's key, my fixed slot; the room's previous run lets go
-    public static void LinkRoom(string run, string roomId, string roomSecret, string slot, string name, long follow)
+    // a room keeps every run the two build in it, each linked on its own channel: the room's key, my fixed slot, and the
+    // run's pair key (both players' runs of the same room run share it). "r0": a room's run from before (the room's own channel).
+    public static string PairRoom(string roomId, string pair)
+    {
+        if (pair == null || pair == "r0") return roomId;
+        using (SHA256 h = SHA256.Create()) return ToHex(h.ComputeHash(Encoding.UTF8.GetBytes(roomId + ":" + pair))).Substring(0, 16);
+    }
+    public static void LinkRoom(string run, string roomId, string roomSecret, string slot, string name, string pair)
     {
         long now = Now();
-        LinkInfo l = new LinkInfo { Run = run, Room = roomId, Secret = roomSecret, Slot = slot, Name = Clean(name, slot == "p1" ? "Player 1" : "Player 2"),
-                                    RoomId = roomId, Kind = "new", Attempt = follow > 0 ? follow : now, Seen = follow > 0 ? follow : now };
+        LinkInfo l = new LinkInfo { Run = run, Room = PairRoom(roomId, pair), Secret = roomSecret, Slot = slot, Name = Clean(name, slot == "p1" ? "Player 1" : "Player 2"),
+                                    RoomId = roomId, Pair = pair, Kind = "new", Attempt = now, Seen = now };
         lock (Lock)
-        {   // the room's previous run lets go – and so do its open questions ("they restarted…")
-            foreach (LinkInfo x in links.Where(x => x.Room == roomId || x.Run == run)) { pending.Remove(x.Run); pendingInfo.Remove(x.Run); }
-            links.RemoveAll(x => x.Room == roomId || x.Run == run); pending.Remove(run);
+        {   // the same room run built again (after a delete) replaces its old link
+            foreach (LinkInfo x in links.Where(x => x.Run == run || (x.RoomId == roomId && x.Pair == pair))) { pending.Remove(x.Run); pendingInfo.Remove(x.Run); }
+            links.RemoveAll(x => x.Run == run || (x.RoomId == roomId && x.Pair == pair)); pending.Remove(run);
         }
         Add(l);
     }
-    public static LinkInfo RoomLink(string roomId) { lock (Lock) return links.FirstOrDefault(l => l.RoomId == roomId); }
+    public static List<LinkInfo> RoomLinks(string roomId) { lock (Lock) return links.Where(l => l.RoomId == roomId).ToList(); }
+    public static void SetPair(string run, string pair) { lock (Lock) { LinkInfo l = links.FirstOrDefault(x => x.Run == run); if (l != null) { l.Pair = pair; SaveLinks(); } } }
     public static void Leave(string run)
     {
         lock (Lock) { links.RemoveAll(l => l.Run == run); SaveLinks(); }
         try { File.Delete(PartnerFile(run)); } catch { }
     }
-    // a run was deleted: in a room its slot stays, empty, so the partner sees it's gone (and can still be followed / rebuilt);
-    // outside a room the link just ends. When the partner's run is gone too, the room's run is cleared for both.
+    // a run was deleted: its link ends (in a room my side of its channel is emptied); the room's list keeps it as deleted
+    // until the partner's run of it is gone too (friends.cs)
     public static void RunDeleted(string run)
     {
         LinkInfo l = LinkFor(run);
-        if (l == null) return;
-        if (l.RoomId == null) { Leave(run); return; }
-        lock (Lock) { l.Gone = true; pending.Remove(run); pendingInfo.Remove(run); lastSent.Remove(run); SaveLinks(); }
-        Log.Write("room " + l.RoomId + ": my run " + run + " deleted – slot empty");
-        bool theirsGone = true;
-        try
+        if (l != null)
         {
-            if (File.Exists(PartnerFile(run)))
-            {
-                Dictionary<string, object> st = Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(PartnerFile(run)));
-                theirsGone = st.ContainsKey("gone") && st["gone"] is bool && (bool)st["gone"];
-            }
+            if (l.RoomId != null) PublishAll(Topic(l) + "/" + l.Slot + "/state", new byte[0], true);
+            Leave(run);
         }
-        catch { }
-        if (theirsGone) ClearRoom(l); else Tick();
+        Friends.RunGone(run);
     }
-    // both runs of a room are deleted: remove every retained state / plan there, so the room starts empty
-    static void ClearRoom(LinkInfo l)
+    // a run's short summary (place, team, catches, deaths), whether it's linked or not
+    public static Dictionary<string, object> RunSummary(string run)
     {
-        string t = Topic(l);
-        foreach (string slot in new[] { "p1", "p2" })
-            foreach (string what in new[] { "state", "plan" }) PublishAll(t + "/" + slot + "/" + what, new byte[0], true);
-        Log.Write("room " + l.RoomId + ": both runs deleted – room cleared");
-        string roomId = l.RoomId;
-        Leave(l.Run);
-        Friends.RoomCleared(roomId);
+        try { string st = MyState(new LinkInfo { Run = run, Name = "", Slot = "", Kind = "" }); return st == null ? null : Short(Json.Deserialize<Dictionary<string, object>>(st)); }
+        catch { return null; }
     }
-    public static bool IsGone(string run) { LinkInfo l = LinkFor(run); return l != null && l.Gone; }
+    // the partner's side of a linked run, in short (null: nothing arrived yet)
+    public static Dictionary<string, object> PartnerSummary(string run)
+    {
+        try { return File.Exists(PartnerFile(run)) ? Short(Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(PartnerFile(run)))) : null; }
+        catch { return null; }
+    }
 
     static LinkInfo Add(LinkInfo l)
     {
@@ -235,16 +234,18 @@ static class SoulLink
         try { if (File.Exists(FileLinks)) links = Json.Deserialize<List<LinkInfo>>(File.ReadAllText(FileLinks)) ?? new List<LinkInfo>(); }
         catch (Exception e) { Log.Write("soullink links unreadable: " + e.Message); }
         string id = "wesh-" + Guid.NewGuid().ToString("N").Substring(0, 12);
+        Friends.Init();                                        // my profile first: the relays' last will says "offline" for me
         foreach (string[] r in Relays)
         {
             MqttClient c = new MqttClient(r[0], int.Parse(r[1]), id);
+            try { c.SetWill(Friends.WillTopic, Friends.Will()); } catch (Exception e) { Log.Write("presence will: " + e.Message); }
             c.OnMessage = Received;
             c.OnConnected = () => { lock (Lock) lastSent.Clear(); Tick(); Friends.Resend(); };
             foreach (LinkInfo l in Links) c.Subscribe(Topic(l) + "/#");
             clients.Add(c);
             c.Start();
         }
-        timer = new Timer(delegate { Tick(); Friends.Tick(); }, null, 3000, 3000);
+        timer = new Timer(delegate { Tick(); Friends.Tick(); Friends.RunsTick(); Friends.PresenceTick(); }, null, 3000, 3000);
         Friends.Start();
     }
     public static void Stop() { foreach (MqttClient c in clients) c.Stop(); }
@@ -282,7 +283,6 @@ static class SoulLink
     static string MyState(LinkInfo l)
     {
         Dictionary<string, object> s = new Dictionary<string, object> { { "name", l.Name }, { "slot", l.Slot }, { "attempt", l.Attempt }, { "kind", l.Kind ?? "restart" } };
-        if (l.Gone) { s["gone"] = true; return Json.Serialize(s); }   // my run in the room was deleted: an empty slot
         string[] meta;
         lock (Lock) runMeta.TryGetValue(l.Run, out meta);
         if (meta == null)
@@ -321,16 +321,6 @@ static class SoulLink
         return Json.Serialize(s);
     }
 
-    // a room's lobby: both sides of the run linked in it, in short (run, place, team, catches, deaths)
-    public static Dictionary<string, object> Lobby(string run)
-    {
-        LinkInfo l = LinkFor(run);
-        Dictionary<string, object> d = new Dictionary<string, object>();
-        if (l == null) return d;
-        try { string st = MyState(l); if (st != null) d["me"] = Short(Json.Deserialize<Dictionary<string, object>>(st)); } catch { }
-        try { if (File.Exists(PartnerFile(run))) d["them"] = Short(Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(PartnerFile(run)))); } catch { }
-        return d;
-    }
     public static Dictionary<string, object> Short(Dictionary<string, object> s)
     {
         Dictionary<string, object> d = new Dictionary<string, object>();
@@ -420,21 +410,19 @@ static class SoulLink
     static void Received(string topic, byte[] payload)
     {
         if (topic.StartsWith(Friends.InboxPrefix)) { Friends.Received(topic, payload); return; }
+        if (topic.StartsWith(Friends.PresencePrefix)) { Friends.ReceivedPresence(topic, payload); return; }
         if (topic.EndsWith("/plan")) { Friends.ReceivedPlan(topic, payload); return; }   // a room's run plan (friends.cs)
+        if (topic.EndsWith("/runs")) { Friends.ReceivedRuns(topic, payload); return; }   // a room's list of runs (friends.cs)
         foreach (LinkInfo l in Links)
         {
             string t = Topic(l);
             if (topic.StartsWith(t + "/") && !topic.StartsWith(t + "/" + l.Slot + "/") && topic.EndsWith("/signal")) { ReceivedSignal(l, payload); return; }
             if (!topic.StartsWith(t + "/") || topic.StartsWith(t + "/" + l.Slot + "/") || !topic.EndsWith("/state")) continue;
-            if (payload == null || payload.Length == 0)
-            {   // the room's run was cleared (both deleted): my empty slot goes too
-                if (l.Gone && l.RoomId != null) { Log.Write("room " + l.RoomId + ": run cleared by the partner"); Leave(l.Run); }
-                return;
-            }
+            if (payload == null || payload.Length == 0) return;      // their side of it was deleted (the room's run list says so)
             string json = Open(l.Secret, payload);
             if (json == null) return;
             Dictionary<string, object> st = Json.Deserialize<Dictionary<string, object>>(json);
-            if (l.Gone && st.ContainsKey("gone") && st["gone"] is bool && (bool)st["gone"]) { ClearRoom(l); return; }   // both deleted
+            if (st.ContainsKey("gone")) return;                     // an empty slot from an older version
             long at = st.ContainsKey("at") ? Convert.ToInt64(st["at"]) : 0;
             lock (Lock)
             {
@@ -452,8 +440,8 @@ static class SoulLink
             long pa = 0;
             try { if (st.ContainsKey("attempt")) pa = Convert.ToInt64(st["attempt"]); } catch { }
             lock (Lock)
-            {   // they restarted (newer than what I play and than what I already answered): ask me once
-                if (pa > l.Attempt && pa > l.Seen)
+            {   // they restarted (newer than what I play and than what I already answered): ask me once – rooms ask through plans instead
+                if (l.RoomId == null && pa > l.Attempt && pa > l.Seen)
                 {
                     pending[l.Run] = new KeyValuePair<string, long>(st.ContainsKey("name") ? st["name"] as string : "Your partner", pa);
                     pendingInfo[l.Run] = new Dictionary<string, object> { { "kind", st.ContainsKey("kind") ? st["kind"] : "restart" },
@@ -463,7 +451,6 @@ static class SoulLink
             }
             return;
         }
-        Friends.RoomState(topic, payload);                      // a friends room I have no run in yet
     }
 
     public static Dictionary<string, object> Status(string run)

@@ -290,7 +290,7 @@ static partial class Watcher
     }
 
     // ---- rooms: a run's plan (game + every randomizer setting + the seed if both play the same one) for the partner
-    public static void RoomPublishPlan(string runId)
+    public static void RoomPublishPlan(string runId, string replaces = null)
     {
         try
         {
@@ -304,7 +304,8 @@ static partial class Watcher
             string mode = rando != null && (Get(rando, "seedMode") as string) == "same" ? "same" : "unique";
             Dictionary<string, object> p = new Dictionary<string, object> {
                 { "game", g == null ? null : g["game"] }, { "titleId", g == null ? null : Get(g, "titleId") }, { "gameName", g == null ? r.Name : g["name"] },
-                { "runName", Regex.Replace(r.Name, @"\s+#\d+$", "") }, { "ds", rando == null }, { "seedMode", mode }, { "attempt", l.Attempt } };
+                { "runName", Regex.Replace(r.Name, @"\s+#\d+$", "") }, { "ds", rando == null }, { "seedMode", mode }, { "attempt", l.Attempt }, { "pair", l.Pair } };
+            if (replaces != null) p["replaces"] = replaces;
             if (rando != null)
             {
                 p["upr"] = Get(rando, "upr"); p["tweaks"] = Get(rando, "tweaks"); p["extras"] = Get(rando, "extras");
@@ -315,25 +316,24 @@ static partial class Watcher
         catch (Exception e) { Log.Write("room plan: " + e.Message); }
     }
 
-    // the partner's plan, built here: the same game from my library, their settings, their seed or a new one
-    public static string PlanBuild(string roomId, bool deleteOld, bool again = false)
+    // the partner's plan, built here: the same game from my library, their settings, their seed or a new one.
+    // pair: my half of that room run (built again after a delete, or one I skipped); else the plan waiting in the room
+    public static string PlanBuild(string roomId, bool deleteOld, string pair = null)
     {
         try
         {
-            Dictionary<string, object> p = Friends.Plan(roomId) ?? (again ? Friends.LastPlan(roomId) : null);
-            if (p == null) return Err("There's no new run to follow in this room (any more).");
+            Dictionary<string, object> p = pair != null ? Friends.PlanFor(roomId, pair) : Friends.Plan(roomId);
+            if (p == null) return Err(pair != null ? "This run's settings haven't arrived yet – try again in a moment." : "There's no new run to follow in this room (any more).");
+            pair = Friends.PlanPair(p);
             string kind = Get(p, "game") as string, tid = Convert.ToString(Get(p, "titleId"));
             Dictionary<string, object> g = LibLoad().Where(x => File.Exists(LibPath(x))).FirstOrDefault(x => kind != null && (x["game"] as string) == kind)
                                            ?? LibLoad().Where(x => File.Exists(LibPath(x))).FirstOrDefault(x => !string.IsNullOrEmpty(tid) && Convert.ToString(Get(x, "titleId")) == tid);
             if (g == null) return Err("You need " + (Get(p, "gameName") ?? "their game") + " in your library first – add it under ＋ New run, then build again.");
-            LinkInfo old = SoulLink.RoomLink(roomId);
-            if (old != null && old.Gone) { deleteOld = false; }                   // my old run is deleted already: just an empty slot
-            else if (old != null && Playing(old.Run)) return Err("Quit the game first.");
+            if (Friends.MyRoomRun(roomId, pair) != null) return Err("You have your run of this one already.");
+            string rep = Get(p, "replaces") as string, old = rep == null ? null : Friends.MyRoomRun(roomId, rep);   // a restart: my run of the attempt before
+            if (old != null && deleteOld && Playing(old)) return Err("Quit the game first.");
             string name = ((Get(p, "runName") as string) ?? (string)g["name"]).Trim();
             if (Runs().Any(x => x.Name == name || Regex.IsMatch(x.Name, "^" + Regex.Escape(name) + @"\s+#\d+$"))) name = name + " #" + NextAttempt(name);
-            long attempt = Get(p, "attempt") == null ? 0 : Convert.ToInt64(p["attempt"]);
-            if (old != null && File.Exists(SoulLink.PartnerFile(old.Run)))        // follow the attempt they play now
-                try { object pa; Dictionary<string, object> st = Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(SoulLink.PartnerFile(old.Run))); if (st.TryGetValue("attempt", out pa)) attempt = Math.Max(attempt, Convert.ToInt64(pa)); } catch { }
             string res;
             if (Get(p, "ds") is bool && (bool)p["ds"]) res = NewRun(name, null, (string)g["id"]);
             else
@@ -346,11 +346,11 @@ static partial class Watcher
             Dictionary<string, object> d = Json.Deserialize<Dictionary<string, object>>(res);
             if (!d.ContainsKey("ok")) return res;
             string id = (string)d["id"];
-            Friends.LinkRun(id, roomId, true, attempt > 0 ? attempt : 1);
-            Friends.PlanDone(roomId);
-            if (deleteOld && old != null && old.Run != id)
+            Friends.LinkRun(id, roomId, true, pair, p);
+            if (Friends.PlanPair(Friends.Plan(roomId)) == pair) Friends.PlanDone(roomId);
+            if (deleteOld && old != null && old != id)
             {
-                Dictionary<string, object> del = Json.Deserialize<Dictionary<string, object>>(DeleteRun(old.Run));
+                Dictionary<string, object> del = Json.Deserialize<Dictionary<string, object>>(DeleteRun(old));
                 d["deleted"] = del.ContainsKey("ok");
                 if (!del.ContainsKey("ok")) d["deleteError"] = del["error"];
             }
@@ -844,7 +844,13 @@ static partial class Watcher
             else return Err("This run's game isn't in your library – add it on the Play page first.");
             Dictionary<string, object> d = Json.Deserialize<Dictionary<string, object>>(res);
             if (!d.ContainsKey("ok")) return res;
-            if (SoulLink.LinkFor(runId) != null)
+            LinkInfo rl = SoulLink.LinkFor(runId);
+            if (rl != null && rl.RoomId != null)
+            {   // a room: the new attempt is a new run of the room; my partner is asked to build theirs (and may drop their old one)
+                Friends.LinkRun((string)d["id"], rl.RoomId, false, null, null, rl.Pair);
+                d["linked"] = true;
+            }
+            else if (rl != null)
             {   // a SoulLink goes on with the new attempt; the partner is asked to start one too (unless I'm following theirs)
                 long their = follow ? SoulLink.PendingAttempt(runId) : 0;
                 SoulLink.MoveLink(runId, (string)d["id"], their > 0 ? their : (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalMilliseconds);

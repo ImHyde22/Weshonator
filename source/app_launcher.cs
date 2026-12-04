@@ -663,7 +663,8 @@ static class Sync
                             else if (path == "/friends/remove") Friends.Remove(a1 ?? "");
                             else if (path == "/friends/room") extra["room"] = Friends.CreateRoom(a1 ?? "", a2);
                             else if (path == "/friends/unroom") Friends.RemoveRoom(a1 ?? "");
-                            else if (path == "/friends/planbuild") { string del; args.TryGetValue("del", out del); string again; args.TryGetValue("again", out again); extra["build"] = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(Watcher.PlanBuild(a1 ?? "", del == "1", again == "1")); }
+                            else if (path == "/friends/renameroom") Friends.RenameRoom(a1 ?? "", a2);
+                            else if (path == "/friends/planbuild") { string del; args.TryGetValue("del", out del); string pair; args.TryGetValue("p", out pair); extra["build"] = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(Watcher.PlanBuild(a1 ?? "", del == "1", string.IsNullOrEmpty(pair) ? null : pair)); }
                             else if (path == "/friends/linkrun") { string f; args.TryGetValue("follow", out f); Friends.LinkRun(a1 ?? "", a2 ?? "", f == "1"); }
                             Dictionary<string, object> st = Friends.Status();
                             foreach (var kv in extra) st[kv.Key] = kv.Value;
@@ -823,7 +824,7 @@ class TrayApp : ApplicationContext
         startupItem.Click += delegate { SetStartWithWindows(!startupItem.Checked); startupItem.Checked = StartsWithWindows(); };
         menu.Items.Add(startupItem);
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Exit", null, delegate { icon.Visible = false; try { SoulLink.Stop(); } catch { } ExitThread(); });
+        menu.Items.Add("Exit", null, delegate { icon.Visible = false; try { Friends.PresenceOff(); SoulLink.Stop(); } catch { } ExitThread(); });
         icon.ContextMenuStrip = menu;
 
         Log.Write("tray started v" + AppInfo.Version + "; auto-patch " + (settings.AutoPatch ? "on" : "off") + ", runs folder " + Paths.Runs);
@@ -1269,6 +1270,8 @@ static partial class Watcher
             Dictionary<string, object> d = new Dictionary<string, object> { { "id", r.Id }, { "name", r.Name }, { "game", r.Game }, { "own", r.Own } };
             RandoInfo(r, d);
             RunExtras(r, d);
+            string room = Friends.RoomOfRun(r.Id);
+            if (room != null) d["room"] = room;                // a room's run: shown in that room, not on the Play page
             return d;
         }).ToList());
     }
@@ -1703,6 +1706,7 @@ static partial class Watcher
         }
     }
     // the game that's running right now (so the page can reconnect), or none
+    public static bool GameOpen() { lock (gameLock) return game != null && !game.HasExited; }
     public static string CurrentGame()
     {
         lock (gameLock) return game != null && !game.HasExited ? GameInfo() : "{\"ok\":false}";
