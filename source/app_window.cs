@@ -113,6 +113,7 @@ class AppForm : Form
     protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); PaintBar(); }
     readonly string url;
     FormWindowState beforeFull; FormBorderStyle borderBeforeFull; bool full;
+    bool borderless; Rectangle beforeBorderless; bool maxBeforeBorderless;
 
     public static bool RuntimeThere()
     {
@@ -132,7 +133,8 @@ class AppForm : Form
         BackColor = Color.FromArgb(16, 16, 18);
         StartPosition = FormStartPosition.Manual;
         Rectangle wa = Screen.PrimaryScreen.WorkingArea;
-        Size sz = new Size(Math.Min(1320, wa.Width - 40), Math.Min(900, wa.Height - 40));
+        float k = Program.DpiScale();
+        Size sz = new Size(Math.Min((int)(1320 * k), wa.Width - 40), Math.Min((int)(900 * k), wa.Height - 40));
         Bounds = new Rectangle(wa.X + (wa.Width - sz.Width) / 2, wa.Y + (wa.Height - sz.Height) / 2, sz.Width, sz.Height);
         bool max = false;
         try
@@ -141,14 +143,15 @@ class AppForm : Form
             Rectangle r = new Rectangle(int.Parse(p[0]), int.Parse(p[1]), int.Parse(p[2]), int.Parse(p[3]));
             if (r.Width >= 400 && r.Height >= 300 && Screen.AllScreens.Any(s => s.WorkingArea.IntersectsWith(new Rectangle(r.X + 40, r.Y + 10, r.Width - 80, 40))))
                 Bounds = r;
-            max = p.Length > 4 && p[4] == "max";
+            max = p.Skip(4).Contains("max");
+            borderless = p.Skip(4).Contains("borderless");
         }
         catch { }
         if (max) WindowState = FormWindowState.Maximized;
         MinimumSize = new Size(640, 420);
         web = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = BackColor };
         Controls.Add(web);
-        Load += delegate { Start(); };
+        Load += delegate { if (borderless) { borderless = false; Borderless(true); } Start(); };
         Activated += delegate { if (web.CoreWebView2 != null) web.Focus(); };
     }
 
@@ -183,9 +186,14 @@ class AppForm : Form
             cw.DocumentTitleChanged += delegate { Text = string.IsNullOrEmpty(cw.DocumentTitle) || cw.DocumentTitle.StartsWith("file:") ? Program.Name : cw.DocumentTitle; };
             cw.ContainsFullScreenElementChanged += delegate { Full(cw.ContainsFullScreenElement); };
             cw.WebMessageReceived += (s, e) =>
-            {   // "titlebar:#rrggbb" when the theme changes
+            {   // "titlebar:#rrggbb" when the theme changes; "window:…" for the borderless mode and its own buttons
                 string m = null;
                 try { m = e.TryGetWebMessageAsString(); } catch { }
+                if (m == "window:borderless:1" || m == "window:borderless:0") { Borderless(m.EndsWith("1")); return; }
+                if (m == "window:borderless:toggle") { Borderless(!borderless); return; }
+                if (m == "window:min") { WindowState = FormWindowState.Minimized; return; }
+                if (m == "window:close") { Close(); return; }
+                if (m == "window:state") { Tell(); return; }
                 if (m == null || !m.StartsWith("titlebar:#") || m.Length != 16) return;
                 int rgb;
                 if (!int.TryParse(m.Substring(10), System.Globalization.NumberStyles.HexNumber, null, out rgb)) return;
@@ -209,6 +217,40 @@ class AppForm : Form
     {
         if (uri.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || uri.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
             try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(uri) { UseShellExecute = true }); } catch { }
+    }
+
+    // borderless window: no frame, over the whole screen of the monitor it's on (like a game's "borderless window");
+    // kept for next time. The page shows its own – and ✕ then (and F11 switches).
+    void Borderless(bool on)
+    {
+        if (on == borderless) { Tell(); return; }
+        borderless = on;
+        if (!full)
+        {
+            if (on)
+            {
+                maxBeforeBorderless = WindowState == FormWindowState.Maximized;
+                beforeBorderless = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+                Rectangle scr = Screen.FromControl(this).Bounds;
+                WindowState = FormWindowState.Normal;
+                FormBorderStyle = FormBorderStyle.None;
+                Bounds = scr;
+            }
+            else
+            {
+                FormBorderStyle = FormBorderStyle.Sizable;
+                if (beforeBorderless.Width >= 400) Bounds = beforeBorderless;
+                else { Rectangle wa = Screen.FromControl(this).WorkingArea; Bounds = new Rectangle(wa.X + 40, wa.Y + 40, wa.Width - 80, wa.Height - 80); }
+                if (maxBeforeBorderless) WindowState = FormWindowState.Maximized;
+                PaintBar();
+            }
+        }
+        else borderBeforeFull = on ? FormBorderStyle.None : FormBorderStyle.Sizable;
+        Tell();
+    }
+    void Tell()
+    {
+        try { if (web.CoreWebView2 != null) web.CoreWebView2.PostWebMessageAsString("window:borderless:" + (borderless ? 1 : 0)); } catch { }
     }
 
     // the page's full screen (⛶): the window goes borderless over the whole screen
@@ -237,8 +279,10 @@ class AppForm : Form
         {
             if (!full)
             {
-                Rectangle r = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
-                File.WriteAllText(PlaceFile, r.X + " " + r.Y + " " + r.Width + " " + r.Height + (WindowState == FormWindowState.Maximized ? " max" : ""));
+                Rectangle r = borderless ? beforeBorderless : WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+                bool max = borderless ? maxBeforeBorderless : WindowState == FormWindowState.Maximized;
+                if (r.Width < 400) r = Bounds;
+                File.WriteAllText(PlaceFile, r.X + " " + r.Y + " " + r.Width + " " + r.Height + (max ? " max" : "") + (borderless ? " borderless" : ""));
             }
         }
         catch { }

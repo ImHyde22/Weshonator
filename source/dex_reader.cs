@@ -826,6 +826,7 @@ static class DexReader
         }
 
         public bool Has(string path) { return files.ContainsKey(path); }
+        public IEnumerable<string> Paths { get { return files.Keys; } }
         public long[] Entry(string path) { return files[path]; }          // [absolute offset in the .cxi, size]
         public string Mods;                                                 // LayeredFS folder whose files win (randomized runs)
         public byte[] File(string path)

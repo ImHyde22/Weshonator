@@ -229,8 +229,8 @@ class WaveOut : IDisposable
     [DllImport("winmm.dll")] static extern int waveOutReset(IntPtr h);
     [DllImport("winmm.dll")] static extern int waveOutClose(IntPtr h);
 
-    // 8 small buffers (~16 ms each at 32 kHz); the game loop keeps about Target of them queued (~50 ms of sound)
-    const int Buffers = 8, Frames = 512, WHDR_DONE = 1;
+    // 12 small buffers (~16 ms each at 32 kHz); the game loop keeps about Target of them queued (~50 ms of sound; fast-forward a few more)
+    const int Buffers = 12, Frames = 512, WHDR_DONE = 1;
     public const int Target = 3;
     public int Queued { get { if (!Ok) return 0; int q = 0; for (int i = 0; i < Buffers; i++) if (queued[i] && (Marshal.ReadInt32(hdrs[i], flagsAt) & WHDR_DONE) == 0) q++; return q; } }
     readonly IntPtr handle;
@@ -263,6 +263,12 @@ class WaveOut : IDisposable
         if (!Ok) return;
         short[] tmp = new short[frames * 2];
         Marshal.Copy(src, tmp, 0, frames * 2);
+        Push(tmp, wait, stop, volume);
+    }
+    public void Push(short[] tmp, bool wait, Func<bool> stop, int volume)
+    {
+        if (!Ok) return;
+        int frames = tmp.Length / 2;
         if (volume < 100)
         {   // volume curve: perceived loudness is roughly logarithmic, so square the slider
             double f = (volume / 100.0) * (volume / 100.0);
@@ -295,6 +301,86 @@ class WaveOut : IDisposable
         waveOutReset(handle);
         for (int i = 0; i < Buffers; i++) { waveOutUnprepareHeader(handle, hdrs[i], hdrSize); Marshal.FreeHGlobal(hdrs[i]); Marshal.FreeHGlobal(data[i]); }
         waveOutClose(handle);
+    }
+}
+
+// ------------------------------------------------------------------------------------------------ fast-forward sound
+// Squeezes the sound of fast-forward into real time at the same pitch (WSOLA): overlapping smooth windows, each
+// placed where it best lines up with the one before, so there are no clicks where pieces meet. Ratio = game seconds
+// per real second (3 at 3x).
+class TimeStretch
+{
+    readonly int N, H, K;                       // window, hop (half a window), how far a window may slide to line up
+    readonly float[] win;
+    float[] inL = new float[1 << 15], inR = new float[1 << 15];
+    int len;                                    // samples in inL/inR
+    double ipos;                                // where the next window should start (in inL/inR)
+    int nat = -1;                               // where the last window would naturally have continued
+    readonly float[] accL, accR;
+    public double Ratio = 2;
+
+    public TimeStretch(int rate)
+    {
+        N = Math.Max(256, (int)(rate * 0.04) & ~1); H = N / 2; K = Math.Max(32, rate / 200);
+        win = new float[N];
+        for (int i = 0; i < N; i++) win[i] = (float)(0.5 - 0.5 * Math.Cos(2 * Math.PI * i / N));   // halves add up to 1
+        accL = new float[N]; accR = new float[N];
+    }
+
+    public void Reset() { len = 0; ipos = 0; nat = -1; Array.Clear(accL, 0, N); Array.Clear(accR, 0, N); }
+
+    public short[] Feed(short[] src)
+    {
+        int frames = src.Length / 2;
+        if (len + frames > inL.Length)
+        {
+            int keep = Math.Max(0, Math.Min((int)ipos - K, nat < 0 ? int.MaxValue : nat));   // what no window can use any more
+            Array.Copy(inL, keep, inL, 0, len - keep); Array.Copy(inR, keep, inR, 0, len - keep);
+            len -= keep; ipos -= keep; if (nat >= 0) nat -= keep;
+            if (len + frames > inL.Length)
+            {   // still too much (a burst): grow, but never past a few seconds
+                if (len + frames > 1 << 18) { Reset(); }
+                else { Array.Resize(ref inL, Math.Max(inL.Length * 2, len + frames)); Array.Resize(ref inR, inL.Length); }
+            }
+        }
+        for (int i = 0; i < frames; i++) { inL[len + i] = src[2 * i]; inR[len + i] = src[2 * i + 1]; }
+        len += frames;
+
+        List<short> o = new List<short>();
+        double r = Math.Max(1, Ratio);
+        while (true)
+        {
+            int target = (int)ipos;
+            if (target + K + N > len || (nat >= 0 && nat + H > len)) break;
+            int s = target;
+            if (nat >= 0)
+            {   // slide the window (±K) to where it matches the natural continuation best
+                double best = double.MinValue;
+                int lo = Math.Max(0, target - K), hi = target + K;
+                for (int c = lo; c <= hi; c += 2)
+                {
+                    double dot = 0, en = 1;
+                    for (int j = 0; j < H; j += 2)
+                    {
+                        float a = inL[c + j] + inR[c + j];
+                        dot += a * (inL[nat + j] + inR[nat + j]); en += a * a;
+                    }
+                    double score = dot / Math.Sqrt(en);
+                    if (score > best) { best = score; s = c; }
+                }
+            }
+            for (int j = 0; j < N; j++) { accL[j] += inL[s + j] * win[j]; accR[j] += inR[s + j] * win[j]; }
+            for (int j = 0; j < H; j++)
+            {
+                o.Add((short)Math.Max(-32768, Math.Min(32767, accL[j])));
+                o.Add((short)Math.Max(-32768, Math.Min(32767, accR[j])));
+            }
+            Array.Copy(accL, H, accL, 0, N - H); Array.Clear(accL, N - H, H);
+            Array.Copy(accR, H, accR, 0, N - H); Array.Clear(accR, N - H, H);
+            nat = s + H;
+            ipos = Math.Max(ipos + r * H, nat - K);              // never so far back that the search reaches before the window
+        }
+        return o.ToArray();
     }
 }
 
@@ -395,6 +481,7 @@ class EmuWindow : Form
 
     // GPU cores (3DS): the core asks for OpenGL (SET_HW_RENDER); we make a context + framebuffer and read frames back
     GlContext gl;
+    bool optBattleSet, optTextFast;                              // 3DS: options the run wants in the game (kept set while playing)
     bool lowExpActive;                                          // 3DS: battles give 1 EXP (as of this start)
     string saveDirGiven;                                        // 3DS: the run's save folder (souldew's for its runs)
     bool is3ds;
@@ -706,6 +793,7 @@ class EmuWindow : Form
         if (is3ds)
         {   // the run's "battles give 1 EXP" switch, into its LayeredFS folder before the game loads
             lowExpActive = RomPatcher.LowExpWanted(saveDir);
+            optBattleSet = RomPatcher.RunSwitch(saveDir, "battleset"); optTextFast = RomPatcher.RunSwitch(saveDir, "textfast");
             string msg = RomPatcher.LowExp(romPath, saveDir, lowExpActive);
             if (msg != null) Log.Write(msg);
         }
@@ -757,6 +845,7 @@ class EmuWindow : Form
             MemRegion stack = memMap.FirstOrDefault(m => m.Start == 0x0FFC0000) ?? memMap.FirstOrDefault();
             IntPtr fc; long fcSize;
             if (stack == null || !Fcram.Find(stack.Ptr, out fc, out fcSize)) { Log.Write("live data off: no 3DS RAM from the core"); return null; }
+            fcPtr = fc; fcLen = fcSize;                                // fast-forward music finds the game's music here too
             // a randomized run's files (LayeredFS) win over the game's own, for names too
             string mods = null, modRoot = Path.Combine(saveDir, "Azahar", "load", "mods");
             if (Directory.Exists(modRoot)) mods = Directory.GetDirectories(modRoot).FirstOrDefault();
@@ -976,9 +1065,27 @@ class EmuWindow : Form
                 int sp = curSpeed = Speed;
                 bool unlimited = sp == EmuSettings.Unlimited;            // as many frames as fit in a 60th of a second, no waiting
                 double tickStart = clock.Elapsed.TotalMilliseconds;
+                lastTickMs = prevTickStart > 0 ? tickStart - prevTickStart : 0; prevTickStart = tickStart;
+                FastSoundSwitch(sp, tickStart);
+                if (sp > 1)
+                {   // fast-forward sound: squeeze by how fast the game really runs (measured – a slow PC may not reach the
+                    // speed you picked), plus a nudge when the sound queue runs full or low, so it never drops or runs dry
+                    if (lastTickMs > 0 && lastTickFrames > 0)
+                    {   // averaged over the last half second or so (frames and time apart, so uneven ticks don't skew it)
+                        if (avgMs <= 0) { avgFrames = lastTickFrames; avgMs = lastTickMs; }
+                        else { avgFrames = avgFrames * 0.9 + lastTickFrames * 0.1; avgMs = avgMs * 0.9 + lastTickMs * 0.1; }
+                    }
+                    realSpeed = avgMs > 0 ? avgFrames * frameMs / avgMs : (unlimited ? 8 : sp);
+                    if (!unlimited) realSpeed = Math.Min(realSpeed, sp);
+                    int q = wave != null && wave.Ok ? wave.Queued : FastQueue;
+                    double ratio = realSpeed * (1 + Math.Max(-0.3, Math.Min(0.3, (q - FastQueue) * 0.1)));
+                    stretchRatio = (float)Math.Max(1, Math.Min(64, ratio));
+                }
+                else avgMs = 0;
+                int tickFrames = 0;
                 for (int i = 0; (unlimited ? i == 0 || clock.Elapsed.TotalMilliseconds - tickStart < 15 : i < sp) && !stopping; i++)
                 {
-                    audioFrame = i;
+                    audioFrame = i; tickFrames++;
                     runTime.Restart();
                     core.Run();
                     if (sp == 1 && frames > 300)
@@ -995,12 +1102,19 @@ class EmuWindow : Form
                         {
                             LiveState ls = live.Read();
                             if (ls.Ok) { tracker.Update(ls); tracker.WriteLive(ls); BeginInvokeSafe(panel.Invalidate); }
+                            if (ls.Ok && (optBattleSet || optTextFast) && live is LiveReader7)
+                            {
+                                string m = ((LiveReader7)live).SetOptions(optBattleSet, optTextFast);
+                                if (!string.IsNullOrEmpty(m)) Log.Write("game options set: " + m);
+                            }
                             if (frames % 120 == 0 && tracker.ReadPartner()) BeginInvokeSafe(panel.Invalidate);
                             if (embedded && ws != null) SendRun();
                         }
                         catch (Exception e) { Log.Write("live read failed: " + e.Message); live = null; }
                     }
                 }
+                lastTickFrames = tickFrames;
+                FastSoundPump(sp, clock.Elapsed.TotalMilliseconds);
                 if (frameReady || repaint)
                 {
                     Present();                                      // the last frame of this tick into the app window
@@ -1034,6 +1148,9 @@ class EmuWindow : Form
         if (gl != null) gl.Release();
     }
     volatile int audioFrame;
+    TimeStretch stretch; bool stretching; volatile float stretchRatio = 2;
+    double lastTickMs, prevTickStart; int lastTickFrames;
+    double realSpeed, avgFrames, avgMs; const int FastQueue = 5;                // fast-forward keeps a bit more sound queued (~80 ms): ticks are less even
     int hitches, lateShown, shown; double worstHitch, lastShown;
     [DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint ms);
     [DllImport("winmm.dll")] static extern uint timeEndPeriod(uint ms);
@@ -1375,12 +1492,14 @@ class EmuWindow : Form
                 if (sharing && ws != null) ShareFrame(W, H);
                 return;
             }
+            if (SkipCopy()) return;
             raw = vk != null ? vk.Read(W, H) : gl.Read(W, H, hwBottomLeft);
             if (raw == null) return;
             W = raw[0] | (raw[1] << 8); H = raw[2] | (raw[3] << 8);
         }
         else
         {
+        if (SkipCopy()) return;
         raw = new byte[4 + W * H * 4];
         raw[0] = (byte)W; raw[1] = (byte)(W >> 8); raw[2] = (byte)H; raw[3] = (byte)(H >> 8);
         if (pixelFormat == 1)
@@ -1420,14 +1539,110 @@ class EmuWindow : Form
         if (!headless) BeginInvokeSafe(Invalidate);
     }
     byte[] lastRaw;
+    // fast-forward: copying every frame back from the GPU (or converting it) costs more than running it, and only
+    // about one per screen refresh is ever shown – the rest are skipped
+    readonly Stopwatch copyClock = Stopwatch.StartNew(); double lastCopy = -100;
+    bool SkipCopy()
+    {
+        double t = copyClock.Elapsed.TotalMilliseconds;
+        if (curSpeed > 1 && !headless && t - lastCopy < 14) return true;
+        lastCopy = t; return false;
+    }
 
     void AudioOne(short l, short r) { }
     UIntPtr AudioBatch(IntPtr data, UIntPtr frames)
     {
-        int sp = curSpeed;
+        int sp = curSpeed, n = (int)(ulong)frames;
+        if (headless && audioOut != "")
+        {   // testing: WESH_AUDIOOUT=file writes the game's raw sound (16-bit stereo)
+            if (audioOut == null) audioOut = Environment.GetEnvironmentVariable("WESH_AUDIOOUT") ?? "";
+            if (audioOut != "") { byte[] b = new byte[n * 4]; Marshal.Copy(data, b, 0, b.Length); using (FileStream fs = new FileStream(audioOut, FileMode.Append)) fs.Write(b, 0, b.Length); }
+        }
+        if (wave == null || !wave.Ok) return frames;
         // never waits: the game loop's clock keeps time (a full queue drops this bit of sound instead)
-        if (wave != null && (sp == 1 || audioFrame == 0)) wave.Push(data, (int)(ulong)frames, false, () => stopping || paused, settings.Volume);
+        if (sp == 1)
+        {
+            if (stretching) { stretch.Reset(); stretching = false; }
+            if (fadeIn > 0)
+            {   // just back from fast-forward: the game's sound comes back in over a few ms, without a click
+                short[] b = new short[n * 2];
+                Marshal.Copy(data, b, 0, b.Length);
+                for (int i = 0; i < n && fadeIn > 0; i++, fadeIn--)
+                {
+                    float g = 1 - (float)fadeIn / FadeInLen;
+                    b[2 * i] = (short)(b[2 * i] * g); b[2 * i + 1] = (short)(b[2 * i + 1] * g);
+                }
+                wave.Push(b, false, () => stopping || paused, settings.Volume);
+            }
+            else wave.Push(data, n, false, () => stopping || paused, settings.Volume);
+            return frames;
+        }
+        string mode = settings.FastSound;
+        if (mode == "stretch")
+        {   // fast: all of the sound, squeezed into real time at the same pitch (no clicks between frames)
+            if (stretch == null) stretch = new TimeStretch((int)Math.Round(core.Av.SampleRate));
+            stretching = true;
+            stretch.Ratio = stretchRatio;
+            short[] buf = new short[n * 2];
+            Marshal.Copy(data, buf, 0, buf.Length);
+            short[] o = stretch.Feed(buf);
+            if (o.Length > 0) wave.Push(o, false, () => stopping || paused, settings.Volume);
+        }
+        else if (lag != null && (mode == "chunks" || (mode == "music" && !musicOn))) lag.Append(data, n);
+        // music (playing from the game's files) and mute: the game's own sound is left out
         return frames;
+    }
+
+    // ---- fast-forward sound at normal speed (chunks / music – fast_sound.cs); "stretch" is in AudioBatch
+    string audioOut;
+    LagPlayer lag; FastMusic music; bool wasFast, musicOn; double lastPump, pumpFrac; int fadeIn, musicCheck;
+    IntPtr fcPtr; long fcLen;
+    int FadeInLen { get { return Math.Max(1, (int)(core.Av.SampleRate / 40)); } }
+
+    // at the start of a tick: fast-forward starts or ends
+    void FastSoundSwitch(int sp, double now)
+    {
+        if (wave == null || !wave.Ok) return;
+        string mode = settings.FastSound;
+        int rate = (int)Math.Round(core.Av.SampleRate);
+        if (music == null && mode == "music" && is3ds && fcPtr != IntPtr.Zero) music = new FastMusic(romPath, fcPtr, fcLen, rate);
+        if (music != null && mode == "music") music.Tick();                 // finds the game's music buffer (once, bit by bit)
+        bool fast = sp > 1;
+        if (fast && !wasFast)
+        {
+            if (lag == null) lag = new LagPlayer(rate);
+            lag.Reset();
+            musicOn = mode == "music" && music != null && music.Ready && music.Begin();
+            lastPump = now; pumpFrac = 0; musicCheck = 0;
+        }
+        else if (!fast && wasFast)
+        {
+            if (music != null) music.End();
+            musicOn = false;
+            if (settings.FastSound != "stretch") fadeIn = FadeInLen;
+        }
+        wasFast = fast;
+    }
+
+    // at the end of a tick: as much sound as real time has passed (a little more or less to keep the queue steady)
+    void FastSoundPump(int sp, double now)
+    {
+        if (sp <= 1 || wave == null || !wave.Ok || lag == null) return;
+        string mode = settings.FastSound;
+        if (mode == "stretch" || mode == "mute") { lastPump = now; return; }
+        if (mode == "music" && music != null && music.Ready && ++musicCheck % 15 == 0)
+        {   // four times a second: did the game's music change (or stop)?
+            if (musicOn) music.Check(); else musicOn = music.Begin();
+        }
+        double need = Math.Max(0, Math.Min(0.25, (now - lastPump) / 1000)) * core.Av.SampleRate;
+        lastPump = now;
+        need *= 1 + Math.Max(-0.3, Math.Min(0.3, (FastQueue - wave.Queued) * 0.1));
+        pumpFrac += need;
+        int n = (int)pumpFrac; pumpFrac -= n;
+        if (n <= 0) return;
+        short[] buf = new short[n * 2];
+        if (musicOn) music.Pull(buf, n); else if (mode == "chunks" || mode == "music") lag.Pull(buf, n);
+        wave.Push(buf, false, () => stopping || paused, settings.Volume);
     }
     void Poll() { }
     public static HashSet<string> seenQueries = new HashSet<string>();
@@ -1660,6 +1875,7 @@ class EmuWindow : Form
             case "core": SetCore(Convert.ToString(m["key"]), Convert.ToString(m["value"])); SendState(); return;
             case "controls": BeginInvokeSafe(() => { ShowControls(); }); return;
             case "turbo": turbo = Convert.ToBoolean(m["on"]); SendState(); return;
+            case "fastsound": { string v = Convert.ToString(m["v"]); if (Array.IndexOf(EmuSettings.FastSounds, v) >= 0) { settings.FastSound = v; settings.Changed(); } SendState(); return; }
             case "fastspeed": settings.FastSpeed = EmuSettings.Fast(Convert.ToInt32(m["v"])); settings.Changed(); turbo = true; SendState(); return;
             case "lowexp":
             {
@@ -1697,7 +1913,7 @@ class EmuWindow : Form
         lock (settings.Lock) { settings.Core.TryGetValue("melonds_screen_layout1", out layout); settings.Core.TryGetValue("melonds_show_cursor", out cursor); }
         ws.SendText(Json.Serialize(new Dictionary<string, object> { { "t", "state" }, { "paused", paused }, { "volume", settings.Volume },
             { "layout", layout ?? "top-bottom" }, { "cursor", cursor ?? "disabled" }, { "rom", Path.GetFileNameWithoutExtension(romPath) },
-            { "turbo", turbo }, { "fastSpeed", EmuSettings.Fast(settings.FastSpeed) }, { "fastCycle", settings.FastCycle }, { "lowExp", is3ds && saveDir != null && RomPatcher.LowExpWanted(saveDir) }, { "lowExpActive", lowExpActive }, { "is3ds", is3ds }, { "clockHours", ClockValue("melonds_start_time_relative_hour_offset") },
+            { "turbo", turbo }, { "fastSpeed", EmuSettings.Fast(settings.FastSpeed) }, { "fastSound", settings.FastSound }, { "fastMusicOk", is3ds }, { "fastCycle", settings.FastCycle }, { "lowExp", is3ds && saveDir != null && RomPatcher.LowExpWanted(saveDir) }, { "lowExpActive", lowExpActive }, { "is3ds", is3ds }, { "clockHours", ClockValue("melonds_start_time_relative_hour_offset") },
             { "clockDays", ClockValue("melonds_start_time_relative_day_offset") }, { "native", Native } }));
         if (Native && frames > 0) SendSize();
     }

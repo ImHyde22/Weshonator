@@ -241,6 +241,21 @@ class LiveReader7 : IGameReader
         Write32((uint)(party + Misc) + 4, Math.Min(money, 9999999u));
         return true;
     }
+    // the game's options (Config block, u32 right after FieldMenu: 0x2B78 past the party block on Ultra Moon; checked
+    // against a save): bits 0-1 text speed (2 = fast), bit 3 battle style (1 = Set). The game plays from this copy, so
+    // it applies at once – also in a new game that hasn't been saved yet. Only written when it looks like the options.
+    const int Config = 0x2B78;
+    public string SetOptions(bool battleSet, bool textFast)
+    {
+        if (!PartyOk(party)) return null;
+        uint a = (uint)(party + Config), v = U32(a), n = v;
+        if ((v & 0xFFFFFFC0u) != 0x20000u) return null;
+        if (battleSet) n |= 8;
+        if (textFast) n = (n & ~3u) | 2;
+        if (n == v) return "";
+        Write32(a, n);
+        return (battleSet && (v & 8) == 0 ? "battle style Set " : "") + (textFast && (v & 3) != 2 ? "text speed Fast" : "");
+    }
     void Write32(uint a, uint v) { if (In(a, 4)) Marshal.WriteInt32(fcram, (int)(a - Linear), (int)v); }
     // where the bag says an item is (for checking a cheat): count, or -1
     public int ItemCount(int item)

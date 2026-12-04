@@ -33,7 +33,7 @@ from vw2_species import NAMES, LEGENDARY
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP_NAME = "Weshonator 3000"
-APP_VERSION = "1.27.1"
+APP_VERSION = "1.28.0"
 REPO = "ImHyde22/Weshonator"
 RELEASE_DIR = os.path.join(HERE, "release")
 RELEASE_ASSET = "Weshonator-3000.exe"                     # no spaces: GitHub would rename it
@@ -192,7 +192,7 @@ def build_exe():
            "/reference:System.Windows.Forms.dll", "/reference:System.Drawing.dll",
            "/reference:System.Web.Extensions.dll", os.path.join(HERE, "app_launcher.cs"),
            os.path.join(HERE, "dex_reader.cs"), os.path.join(HERE, "save_reader.cs"), os.path.join(HERE, "rom_patcher.cs"),
-           os.path.join(HERE, "save_editor.cs"), os.path.join(HERE, "save_tables.cs"), os.path.join(HERE, "emulator.cs"), os.path.join(HERE, "emulator_input.cs"), os.path.join(HERE, "live_reader.cs"), os.path.join(HERE, "live_reader7.cs"), os.path.join(HERE, "run_tracker.cs"), os.path.join(HERE, "mqtt.cs"), os.path.join(HERE, "ws_server.cs"), os.path.join(HERE, "soullink.cs"), os.path.join(HERE, "gl_context.cs"), os.path.join(HERE, "vk_context.cs"), os.path.join(HERE, "randomizer.cs"),
+           os.path.join(HERE, "save_editor.cs"), os.path.join(HERE, "save_tables.cs"), os.path.join(HERE, "emulator.cs"), os.path.join(HERE, "emulator_input.cs"), os.path.join(HERE, "live_reader.cs"), os.path.join(HERE, "live_reader7.cs"), os.path.join(HERE, "run_tracker.cs"), os.path.join(HERE, "mqtt.cs"), os.path.join(HERE, "ws_server.cs"), os.path.join(HERE, "soullink.cs"), os.path.join(HERE, "friends.cs"), os.path.join(HERE, "fast_sound.cs"), os.path.join(HERE, "gl_context.cs"), os.path.join(HERE, "vk_context.cs"), os.path.join(HERE, "randomizer.cs"),
            f"/resource:{WESHUPR_CLASS},WeshUpr.class",
            "/reference:System.Numerics.dll", "/reference:Microsoft.VisualBasic.dll", "/reference:System.IO.Compression.dll",
            "/reference:System.IO.Compression.FileSystem.dll", VERSION_CS,

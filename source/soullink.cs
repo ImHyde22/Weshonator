@@ -16,6 +16,8 @@ using System.Web.Script.Serialization;
 class LinkInfo
 {
     public string Run, Room, Secret, Slot, Name;               // Room/Secret: hex; Slot "p1" / "p2"
+    public long Attempt, Seen;
+    public string RoomId, Kind;                                 // made from a Friends room (its id); Kind of the latest attempt: "restart" / "new"                                  // the attempt both play (stamp of its restart); the newest partner restart already answered
     public string Code { get { return SoulLink.MakeCode(Room, Secret); } }
 }
 
@@ -29,6 +31,7 @@ static class SoulLink
     static readonly Dictionary<string, long> lastStamp = new Dictionary<string, long>();      // topic -> newest "at" seen
     static readonly Dictionary<string, string> lastSent = new Dictionary<string, string>();   // run -> state json last published
     static Timer timer;
+    static readonly Dictionary<string, string[]> runMeta = new Dictionary<string, string[]>();     // run -> library game, name
     static string FileLinks { get { return Path.Combine(Paths.Home, "soullink.json"); } }
     public static string Folder { get { return Path.Combine(Paths.Home, "nuzlocke"); } }
 
@@ -91,6 +94,7 @@ static class SoulLink
             return Encoding.UTF8.GetString(d.TransformFinalBlock(body, 16, body.Length - 16));
     }
 
+    public static string RoomTopic(string roomHex) { return Topic(new LinkInfo { Room = roomHex }); }
     static string Topic(LinkInfo l)
     {   // the room id never appears on the relay: only a hash of it
         using (SHA256 h = SHA256.Create()) return "weshonator/v1/" + ToHex(h.ComputeHash(Hex(l.Room))).Substring(0, 32);
@@ -113,6 +117,60 @@ static class SoulLink
         if (!ParseCode(code, out room, out secret)) throw new InvalidDataException("That isn't a Weshonator invite code.");
         return Add(new LinkInfo { Run = run, Room = room, Secret = secret, Slot = "p2", Name = Clean(name, "Player 2") });
     }
+    // a restart: the link moves on to the new attempt (same room, same partner). attempt: my own restart's stamp, or the
+    // partner's one when I follow them (then nobody gets asked again). The partner's last state stays until theirs arrives.
+    public static void MoveLink(string from, string to, long attempt)
+    {
+        LinkInfo l;
+        lock (Lock)
+        {
+            l = links.FirstOrDefault(x => x.Run == from);
+            if (l == null) return;
+            links.RemoveAll(x => x.Run == to);
+            l.Run = to; l.Attempt = attempt; l.Seen = Math.Max(l.Seen, attempt); l.Kind = "restart";
+            pending.Remove(from); pending.Remove(to);
+            lastSent.Remove(from);
+            SaveLinks();
+        }
+        try { if (File.Exists(PartnerFile(from)) && !File.Exists(PartnerFile(to))) File.Move(PartnerFile(from), PartnerFile(to)); } catch { }
+        Log.Write("soullink: " + from + " -> " + to + " (attempt " + attempt + ")");
+        Tick();
+    }
+    // the partner started a new attempt that I haven't answered: run -> (their name, their attempt)
+    static readonly Dictionary<string, KeyValuePair<string, long>> pending = new Dictionary<string, KeyValuePair<string, long>>();
+    static readonly Dictionary<string, Dictionary<string, object>> pendingInfo = new Dictionary<string, Dictionary<string, object>>();
+    public static List<object> Pending()
+    {
+        lock (Lock) return pending.Select(p =>
+        {
+            Dictionary<string, object> d = new Dictionary<string, object> { { "run", p.Key }, { "name", p.Value.Key }, { "attempt", p.Value.Value } };
+            Dictionary<string, object> x; LinkInfo l = links.FirstOrDefault(k => k.Run == p.Key);
+            if (pendingInfo.TryGetValue(p.Key, out x)) foreach (var kv in x) d[kv.Key] = kv.Value;
+            if (l != null && l.RoomId != null) d["room"] = l.RoomId;
+            return (object)d;
+        }).ToList();
+    }
+    public static long PendingAttempt(string run) { lock (Lock) { KeyValuePair<string, long> p; return pending.TryGetValue(run, out p) ? p.Value : 0; } }
+    public static void Dismiss(string run)
+    {
+        lock (Lock)
+        {
+            KeyValuePair<string, long> p;
+            LinkInfo l = links.FirstOrDefault(x => x.Run == run);
+            if (l != null && pending.TryGetValue(run, out p)) { l.Seen = Math.Max(l.Seen, p.Value); SaveLinks(); }
+            pending.Remove(run);
+        }
+    }
+    // a run linked through a room (no code needed): the room's key, my fixed slot; the room's previous run lets go
+    public static void LinkRoom(string run, string roomId, string roomSecret, string slot, string name, long follow)
+    {
+        long now = Now();
+        LinkInfo l = new LinkInfo { Run = run, Room = roomId, Secret = roomSecret, Slot = slot, Name = Clean(name, slot == "p1" ? "Player 1" : "Player 2"),
+                                    RoomId = roomId, Kind = "new", Attempt = follow > 0 ? follow : now, Seen = follow > 0 ? follow : now };
+        lock (Lock) { links.RemoveAll(x => x.Room == roomId || x.Run == run); pending.Remove(run); }
+        Add(l);
+    }
+    public static LinkInfo RoomLink(string roomId) { lock (Lock) return links.FirstOrDefault(l => l.RoomId == roomId); }
     public static void Leave(string run)
     {
         lock (Lock) { links.RemoveAll(l => l.Run == run); SaveLinks(); }
@@ -142,14 +200,18 @@ static class SoulLink
         {
             MqttClient c = new MqttClient(r[0], int.Parse(r[1]), id);
             c.OnMessage = Received;
-            c.OnConnected = () => { lock (Lock) lastSent.Clear(); Tick(); };
+            c.OnConnected = () => { lock (Lock) lastSent.Clear(); Tick(); Friends.Resend(); };
             foreach (LinkInfo l in Links) c.Subscribe(Topic(l) + "/#");
             clients.Add(c);
             c.Start();
         }
-        timer = new Timer(delegate { Tick(); }, null, 3000, 3000);
+        timer = new Timer(delegate { Tick(); Friends.Tick(); }, null, 3000, 3000);
+        Friends.Start();
     }
     public static void Stop() { foreach (MqttClient c in clients) c.Stop(); }
+    // for Friends: the same relays (publish on all; subscribe on all, also later)
+    public static int PublishAll(string topic, byte[] payload, bool retain) { return clients.Count(c => c.Publish(topic, payload, retain)); }
+    public static void SubscribeAll(string filter) { foreach (MqttClient c in clients) c.Subscribe(filter); }
     public static int RelaysUp { get { return clients.Count(c => c.Connected); } }
 
     // every few seconds: publish my side of each linked run when it changed (and at least every 5 minutes, so the
@@ -180,7 +242,12 @@ static class SoulLink
     // my side: name, game, my picks per route (from the run file), team and place (from the game window's live file)
     static string MyState(LinkInfo l)
     {
-        Dictionary<string, object> s = new Dictionary<string, object> { { "name", l.Name }, { "slot", l.Slot } };
+        Dictionary<string, object> s = new Dictionary<string, object> { { "name", l.Name }, { "slot", l.Slot }, { "attempt", l.Attempt }, { "kind", l.Kind ?? "restart" } };
+        string[] meta;
+        lock (Lock) runMeta.TryGetValue(l.Run, out meta);
+        if (meta == null)
+            try { meta = Watcher.RunMeta(l.Run) ?? new string[2]; lock (Lock) runMeta[l.Run] = meta; } catch { }
+        if (meta != null) { s["lib"] = meta[0]; s["runName"] = meta[1]; }
         if (File.Exists(RunFile(l.Run)))
         {
             Dictionary<string, object> run = Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(RunFile(l.Run)));
@@ -272,6 +339,7 @@ static class SoulLink
     // the partner's side arrives: newest wins (each relay may deliver it), written for the game window and the app
     static void Received(string topic, byte[] payload)
     {
+        if (topic.StartsWith(Friends.InboxPrefix)) { Friends.Received(topic, payload); return; }
         foreach (LinkInfo l in Links)
         {
             string t = Topic(l);
@@ -294,8 +362,21 @@ static class SoulLink
                 File.WriteAllText(f + ".tmp", json); File.Copy(f + ".tmp", f, true); File.Delete(f + ".tmp");
             }
             catch (Exception e) { Log.Write("soullink partner file: " + e.Message); }
+            long pa = 0;
+            try { if (st.ContainsKey("attempt")) pa = Convert.ToInt64(st["attempt"]); } catch { }
+            lock (Lock)
+            {   // they restarted (newer than what I play and than what I already answered): ask me once
+                if (pa > l.Attempt && pa > l.Seen)
+                {
+                    pending[l.Run] = new KeyValuePair<string, long>(st.ContainsKey("name") ? st["name"] as string : "Your partner", pa);
+                    pendingInfo[l.Run] = new Dictionary<string, object> { { "kind", st.ContainsKey("kind") ? st["kind"] : "restart" },
+                        { "lib", st.ContainsKey("lib") ? st["lib"] : null }, { "game", st.ContainsKey("game") ? st["game"] : null }, { "runName", st.ContainsKey("runName") ? st["runName"] : null } };
+                }
+                else pending.Remove(l.Run);
+            }
             return;
         }
+        Friends.RoomState(topic, payload);                      // a friends room I have no run in yet
     }
 
     public static Dictionary<string, object> Status(string run)
@@ -305,6 +386,10 @@ static class SoulLink
         if (l == null) return d;
         d["code"] = l.Code; d["name"] = l.Name; d["slot"] = l.Slot;
         try { if (File.Exists(PartnerFile(run))) d["partner"] = Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(PartnerFile(run))); } catch { }
+        object pa; long their = 0;
+        try { if (d.ContainsKey("partner") && ((Dictionary<string, object>)d["partner"]).TryGetValue("attempt", out pa)) their = Convert.ToInt64(pa); } catch { }
+        d["partnerBehind"] = l.Attempt > their;                // they haven't followed my restart yet (their old attempt shows)
+        d["partnerAhead"] = their > l.Attempt;
         return d;
     }
 

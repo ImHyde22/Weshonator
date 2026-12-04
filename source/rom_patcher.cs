@@ -171,14 +171,20 @@ static class RomPatcher
         catch (Exception e) { return "1 EXP not applied: " + e.Message; }
     }
     // the run's switch, in its 3DS save folder
-    public static bool LowExpWanted(string saveDir)
+    public static bool LowExpWanted(string saveDir) { return RunSwitch(saveDir, "lowexp"); }
+    public static void SetLowExpWanted(string saveDir, bool on) { SetRunSwitch(saveDir, "lowexp", on); }
+    // the run's switches (lowexp, battleset, textfast), one "key=1" line each, in its 3DS save folder
+    public static bool RunSwitch(string saveDir, string key)
     {
-        try { string f = Path.Combine(saveDir, "weshonator.ini"); return File.Exists(f) && File.ReadAllLines(f).Any(l => l.Trim() == "lowexp=1"); } catch { return false; }
+        try { string f = Path.Combine(saveDir, "weshonator.ini"); return File.Exists(f) && File.ReadAllLines(f).Any(l => l.Trim() == key + "=1"); } catch { return false; }
     }
-    public static void SetLowExpWanted(string saveDir, bool on)
+    public static void SetRunSwitch(string saveDir, string key, bool on)
     {
         Directory.CreateDirectory(saveDir);
-        File.WriteAllText(Path.Combine(saveDir, "weshonator.ini"), "lowexp=" + (on ? 1 : 0) + Environment.NewLine);
+        string f = Path.Combine(saveDir, "weshonator.ini");
+        List<string> lines = File.Exists(f) ? File.ReadAllLines(f).Where(l => l.Trim().Length > 0 && !l.Trim().StartsWith(key + "=")).ToList() : new List<string>();
+        lines.Add(key + "=" + (on ? 1 : 0));
+        File.WriteAllLines(f, lines);
     }
 
     // offsets of every personal entry in a GARC held in memory (+ base, for offsets inside a bigger file)

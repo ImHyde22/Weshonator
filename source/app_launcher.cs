@@ -42,9 +42,24 @@ static class Program
         try { if (Mutex != null) { Mutex.ReleaseMutex(); Mutex.Dispose(); Mutex = null; } } catch { }
     }
 
-    [STAThread]
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr value);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+    // sharp on scaled screens (laptops at 125 % / 150 %): without this Windows draws the app at 100 % and stretches it
+    static void DpiAware()
+    {
+        try { if (SetProcessDpiAwarenessContext(new IntPtr(-4))) return; } catch { }      // per monitor v2 (Windows 10 1703+)
+        try { SetProcessDPIAware(); } catch { }
+    }
+    // how much the screen is scaled (1 = 100 %, 1.5 = 150 %)
+    public static float DpiScale()
+    {
+        try { using (System.Drawing.Graphics g = System.Drawing.Graphics.FromHwnd(IntPtr.Zero)) return Math.Max(1f, g.DpiX / 96f); } catch { return 1f; }
+    }
+
+    [STAThread]                                        // must stay right above Main: WebView2 needs this thread mode
     static int Main(string[] args)
     {
+        DpiAware();
         Embedded.Install();                            // the packed WebView2 libraries
         try
         {
@@ -510,6 +525,22 @@ static class Sync
                         status = bin != null ? 200 : 404;
                     }
                     else if (path == "/rando/new" && parts[0] == "POST") { status = 200; body = Watcher.RandoNew(postBody); }
+                    else if (path == "/store/get" || (path == "/store/set" && parts[0] == "POST"))
+                    {   // the page's own small JSON files (presets, profile…) in Home\store, so they don't live only in the browser storage
+                        string k; args.TryGetValue("k", out k);
+                        status = 200;
+                        if (string.IsNullOrEmpty(k) || !System.Text.RegularExpressions.Regex.IsMatch(k, "^[a-z0-9-]{1,40}$")) body = "{\"error\":\"bad key\"}";
+                        else
+                        {
+                            string f = Path.Combine(Paths.Home, "store", k + ".json");
+                            try
+                            {
+                                if (path == "/store/get") body = File.Exists(f) ? File.ReadAllText(f, Encoding.UTF8) : "null";
+                                else { Directory.CreateDirectory(Path.GetDirectoryName(f)); File.WriteAllText(f + ".tmp", postBody ?? "null", new UTF8Encoding(false)); File.Copy(f + ".tmp", f, true); File.Delete(f + ".tmp"); body = "{\"ok\":true}"; }
+                            }
+                            catch (Exception e) { body = new JavaScriptSerializer().Serialize(new Dictionary<string, object> { { "error", e.Message } }); }
+                        }
+                    }
                     else if (path.StartsWith("/rando/"))
                     {
                         string run, seed; args.TryGetValue("run", out run); args.TryGetValue("seed", out seed);
@@ -522,8 +553,8 @@ static class Sync
                     }
                     else if (path == "/run/restart")
                     {
-                        string run, del, intro; args.TryGetValue("run", out run); args.TryGetValue("delete", out del); args.TryGetValue("intro", out intro);
-                        status = 200; body = Watcher.RunRestart(run ?? "", del == "1", intro == "1");
+                        string run, del, intro, follow; args.TryGetValue("run", out run); args.TryGetValue("delete", out del); args.TryGetValue("intro", out intro); args.TryGetValue("follow", out follow);
+                        status = 200; body = Watcher.RunRestart(run ?? "", del == "1", intro == "1", follow == "1");
                     }
                     else if (path == "/intro/save")
                     {
@@ -556,6 +587,34 @@ static class Sync
                         long a; long.TryParse(after, out a);
                         status = 200; body = new JavaScriptSerializer().Serialize(SoulLink.Signals(run ?? "", a));
                     }
+                    else if (path == "/link/pending") { status = 200; body = new JavaScriptSerializer().Serialize(SoulLink.Pending().Concat(Friends.Pending()).ToList()); }
+                    else if (path == "/link/dismiss")
+                    {
+                        string run, room; args.TryGetValue("run", out run); args.TryGetValue("room", out room);
+                        if (!string.IsNullOrEmpty(run)) SoulLink.Dismiss(run);
+                        if (!string.IsNullOrEmpty(room)) Friends.DismissRoom(room);
+                        status = 200; body = "{\"ok\":true}";
+                    }
+                    else if (path.StartsWith("/friends"))
+                    {   // profile, friends, rooms
+                        string a1, a2; args.TryGetValue("a", out a1); args.TryGetValue("b", out a2);
+                        status = 200;
+                        try
+                        {
+                            Dictionary<string, object> extra = new Dictionary<string, object>();
+                            if (path == "/friends/profile") Friends.SetProfile(a1, a2);
+                            else if (path == "/friends/add") Friends.Add(a1);
+                            else if (path == "/friends/accept") Friends.Accept(a1 ?? "");
+                            else if (path == "/friends/remove") Friends.Remove(a1 ?? "");
+                            else if (path == "/friends/room") extra["room"] = Friends.CreateRoom(a1 ?? "", a2);
+                            else if (path == "/friends/unroom") Friends.RemoveRoom(a1 ?? "");
+                            else if (path == "/friends/linkrun") { string f; args.TryGetValue("follow", out f); Friends.LinkRun(a1 ?? "", a2 ?? "", f == "1"); }
+                            Dictionary<string, object> st = Friends.Status();
+                            foreach (var kv in extra) st[kv.Key] = kv.Value;
+                            body = new JavaScriptSerializer().Serialize(st);
+                        }
+                        catch (Exception e) { body = new JavaScriptSerializer().Serialize(new Dictionary<string, object> { { "error", e.Message } }); }
+                    }
                     else if (path.StartsWith("/link/"))
                     {
                         string run, name, code;
@@ -572,6 +631,7 @@ static class Sync
                         catch (Exception e) { body = new JavaScriptSerializer().Serialize(new Dictionary<string, object> { { "error", e.Message } }); }
                     }
                     else if (path == "/game") { status = 200; body = Watcher.CurrentGame(); }
+                    else if (path == "/game/kill") { status = 200; body = Watcher.KillGame(); }
                     else if (path == "/cores") { status = 200; body = Watcher.CoreStatus(); }
                     else if (path == "/installcore")
                     {
@@ -1101,6 +1161,7 @@ static partial class Watcher
     class RunInfo { public string Id, Dir, Name, Game, Slot, Rom, Log, GameId, Base, Lib, Chain; public DateTime Active; public bool Own, Vw2; }
 
     // this player's runs of a game the Pokédex can read, most recently played first
+    public static string[] RunMeta(string id) { RunInfo r = Runs().FirstOrDefault(x => x.Id == id); return r == null ? null : new[] { LibFor(r), r.Name }; }   // library game, name
     static List<RunInfo> Runs()
     {
         List<RunInfo> list = new List<RunInfo>();
@@ -1572,6 +1633,16 @@ static partial class Watcher
         if (string.IsNullOrEmpty(rom)) return Err("No game to start again.");
         try { return Runs().Any(x => x.Id == run) ? PlayRun(run) : StartGame(rom); }
         catch (Exception e) { return Err(e.Message); }
+    }
+    // the game hangs while closing (the page offers this after 20 s): end its process
+    public static string KillGame()
+    {
+        lock (gameLock)
+        {
+            if (game == null || game.HasExited) return "{\"ok\":true}";
+            try { game.Kill(); game.WaitForExit(3000); Log.Write("game process ended by hand (it hung while closing)"); } catch (Exception e) { return Err(e.Message); }
+            return "{\"ok\":true}";
+        }
     }
     // the game that's running right now (so the page can reconnect), or none
     public static string CurrentGame()

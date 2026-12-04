@@ -735,6 +735,8 @@ static partial class Watcher
             Dictionary<string, object> rando = Get(ReadRun(r.Dir), "rando") as Dictionary<string, object>;
             Dictionary<string, object> x = rando == null ? null : Get(rando, "extras") as Dictionary<string, object>;
             bool set = Get(x, "battleSet") is bool && (bool)x["battleSet"], fast = Get(x, "textFast") is bool && (bool)x["textFast"];
+            string sd = Path.Combine(Paths.Home, "3ds", r.Id);                   // the emulator keeps them set in the game's memory
+            RomPatcher.SetRunSwitch(sd, "battleset", set); RomPatcher.SetRunSwitch(sd, "textfast", fast);
             if (!set && !fast) return;
             string save = SaveReader.FindSave(r.Dir, r.Id, r.Slot, r.Rom);
             if (save == null) return;
@@ -752,7 +754,7 @@ static partial class Watcher
     }
 
     // "End & reset run": a new attempt (same game + settings, new seed), optionally removing this one
-    public static string RunRestart(string runId, bool delete, bool intro)
+    public static string RunRestart(string runId, bool delete, bool intro, bool follow = false)
     {
         try
         {
@@ -771,6 +773,12 @@ static partial class Watcher
             else return Err("This run's game isn't in your library – add it on the Play page first.");
             Dictionary<string, object> d = Json.Deserialize<Dictionary<string, object>>(res);
             if (!d.ContainsKey("ok")) return res;
+            if (SoulLink.LinkFor(runId) != null)
+            {   // a SoulLink goes on with the new attempt; the partner is asked to start one too (unless I'm following theirs)
+                long their = follow ? SoulLink.PendingAttempt(runId) : 0;
+                SoulLink.MoveLink(runId, (string)d["id"], their > 0 ? their : (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalMilliseconds);
+                d["linked"] = true;
+            }
             if (delete)
             {
                 Dictionary<string, object> del = Json.Deserialize<Dictionary<string, object>>(DeleteRun(runId));

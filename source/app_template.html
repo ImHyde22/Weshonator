@@ -113,6 +113,13 @@
   #themePick { position: fixed; top: 12px; right: 14px; z-index: 20; display: flex; align-items: center; gap: 6px;
                background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 4px 6px 4px 10px;
                box-shadow: var(--card-shadow); backdrop-filter: var(--card-blur); font-size: 13px; }
+  #winBorderless { border: 0; background: transparent; color: var(--muted); padding: 2px 6px; font-size: 14px; cursor: pointer; }
+  #winBorderless:hover { color: var(--text); }
+  #winCtl { position: fixed; top: 0; right: 0; z-index: 60; display: flex; opacity: 0; transition: opacity .15s; padding: 0 0 8px 8px; }
+  #winCtl:hover { opacity: 1; }
+  #winCtl[hidden] { display: none; }
+  #winCtl button { border: 0; border-radius: 0; background: var(--panel2); color: var(--text); width: 40px; height: 26px; padding: 0; font-size: 13px; cursor: pointer; }
+  #winCtl button:hover { background: var(--line); } #winCtl button.x:hover { background: #c42b1c; color: #fff; }
   #themePick select { background: transparent; color: var(--text); border: 0; font: inherit; cursor: pointer; outline: none; }
   #themePick option { background: #1e2126; color: #eceef1; }
 
@@ -183,14 +190,11 @@
   }
   [data-theme="pokedex"] main { background: #141417; border: 10px solid #c4161f; border-radius: 26px; padding: 22px 24px;
     box-shadow: 0 0 0 3px #08080a, 0 24px 70px rgba(0,0,0,.6), inset 0 0 0 2px #2a2a30; }
-  [data-theme="pokedex"] .c-head .bolt, [data-theme="pokedex"] .brand .logo {
-    border-radius: 50%; font-size: 0; border: 4px solid #e9e9ee;
-    background: radial-gradient(circle at 35% 32%, #d7f0ff 0 12%, #36a0ff 30%, #0b4fb3 72%, #08306b 100%);
-    box-shadow: 0 0 0 3px #08080a, 0 0 22px rgba(54,160,255,.45); }
-  [data-theme="pokedex"] .c-head .bolt { width: 58px; height: 58px; }
+  [data-theme="pokedex"] .c-head .bolt, [data-theme="pokedex"] .brand .logo { display: none; }
   [data-theme="pokedex"] .c-head::after { content: ""; width: 12px; height: 12px; border-radius: 50%; margin: 0 40px 0 auto;
     align-self: flex-start; background: #ff3b3b; box-shadow: 20px 0 #ffd23b, 40px 0 #3bd16f, 0 0 0 2px #08080a,
     20px 0 0 2px #08080a, 40px 0 0 2px #08080a; }
+  [data-theme="pokedex"] #view-game { border-width: 6px; border-radius: 18px; padding: 10px 12px; }      /* the game keeps its room */
   [data-theme="pokedex"] .step { color: var(--accent2); }
   [data-theme="pokedex"] .card { border-color: #2f2f36; box-shadow: inset 0 0 0 1px #0b0b0d; }
   [data-theme="pokedex"] #drop { background: #0f1a12; border-color: #2c4a33; color: #b9f5c8; }
@@ -541,11 +545,61 @@
   .seg { display: inline-flex; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
   .seg button { border-radius: 0; padding: 8px 16px; background: var(--panel); }
   .seg button.sel { background: var(--accent2); color: #111; font-weight: 700; }
-  .ro-group { margin-top: 12px; } .ro-group > b { display: block; font-size: 13px; margin-bottom: 6px; color: var(--text); }
-  .ro { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
-  .ro label { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 9px; background: var(--panel); font-size: 13px; cursor: pointer; }
-  .ro label span { flex: 1; } .ro-hint { display: block; color: var(--muted); font-size: 11.5px; margin-top: 2px; line-height: 1.35; } .ro label input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; flex: none; }
-  .ro select { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 7px; padding: 4px 6px; font: inherit; font-size: 12.5px; max-width: 160px; }
+  .link-ask { position: fixed; inset: 0; z-index: 80; background: rgba(0,0,0,.55); display: grid; place-items: center; }
+  .link-ask-card { width: min(460px, 92vw); background: var(--panel2); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+  .link-ask-card h3 { margin: 0 0 6px; font-size: 18px; }
+  .nr-room { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 13.5px; }
+  .fr-me { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 12px; background: var(--panel2); }
+  .fr-av { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-size: 20px; background: color-mix(in srgb, var(--accent) 22%, var(--panel)); flex: none; cursor: pointer; border: 0; padding: 0; }
+  .fr-me input { flex: 1; min-width: 0; font-weight: 700; background: transparent; border: 1px solid transparent; color: var(--text); padding: 3px 5px; border-radius: 6px; font: inherit; }
+  .fr-me input:hover, .fr-me input:focus { border-color: var(--line); }
+  .fr-code { display: flex; gap: 6px; align-items: center; margin-top: 8px; font-size: 11.5px; }
+  .fr-code code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fr-add { display: flex; gap: 6px; margin-top: 8px; } .fr-add input { flex: 1; min-width: 0; font-size: 12px; }
+  .fr-list { margin-top: 10px; display: grid; gap: 6px; }
+  .fr-f { padding: 8px 10px; border-radius: 10px; background: var(--panel2); font-size: 13px; }
+  .fr-f .row { display: flex; align-items: center; gap: 8px; } .fr-f .row b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .fr-f button { padding: 2px 8px !important; font-size: 12px; }
+  .fr-room { display: flex; align-items: center; gap: 6px; margin-top: 6px; padding: 5px 8px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 10%, transparent); font-size: 12.5px; }
+  .fr-room span { flex: 1; min-width: 0; }
+  #roTip { position: fixed; z-index: 90; max-width: 340px; padding: 9px 12px; border-radius: 10px; background: var(--panel2); color: var(--text);
+    border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(0,0,0,.45); font-size: 12.5px; line-height: 1.45; pointer-events: none; }
+  #roTip[hidden] { display: none; }
+  .ro-i { font-style: normal; color: var(--muted); font-size: 11px; opacity: .75; margin-left: 4px; cursor: help; }
+  .nr-preset { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; padding: 10px 12px; border-radius: 12px;
+    background: color-mix(in srgb, var(--accent) 8%, var(--panel)); border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--line)); }
+  .nr-preset select { min-width: 200px; }
+  /* New run settings: one collapsible section per topic, sub-headings inside; choices (dropdowns) first, then switches */
+  .ro-bar { display: flex; align-items: center; gap: 6px; margin: 14px 0 8px; } .ro-bar button { padding: 4px 11px !important; font-size: 12.5px; }
+  .ro-sec { margin-top: 8px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line); overflow: hidden; }
+  .ro-sec > summary { list-style: none; display: flex; align-items: center; gap: 12px; padding: 11px 14px; cursor: pointer; user-select: none; }
+  .ro-sec > summary::-webkit-details-marker { display: none; }
+  .ro-sec > summary:hover { background: color-mix(in srgb, var(--text) 4%, transparent); }
+  .ro-ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-size: 18px; flex: none;
+           background: color-mix(in srgb, var(--accent) 16%, var(--panel2)); }
+  .ro-tt { flex: 1; min-width: 0; display: flex; flex-direction: column; } .ro-tt b { font-size: 14px; }
+  .ro-tt small { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ro-badge { font-size: 11.5px; font-weight: 700; padding: 2px 9px; border-radius: 999px; color: var(--accent-ink); background: var(--accent); flex: none; }
+  .ro-cnt { font-size: 11.5px; color: var(--muted); flex: none; }
+  .ro-chev { font-size: 18px; color: var(--muted); transition: transform .15s; flex: none; width: 14px; text-align: center; }
+  .ro-sec[open] > summary .ro-chev { transform: rotate(90deg); }
+  .ro-sec[open] > summary { border-bottom: 1px solid var(--line); }
+  .ro-body { padding: 4px 14px 14px; }
+  .ro-sub { margin-top: 10px; }
+  .ro-subh { margin: 6px 0 7px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .ro { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 6px; }
+  .ro + .ro { margin-top: 6px; }
+  .ro label { display: flex; align-items: center; gap: 10px; padding: 7px 10px 7px 12px; border-radius: 10px; background: var(--panel2); font-size: 13px; cursor: pointer;
+              border: 1px solid transparent; min-height: 38px; }
+  .ro label:hover { border-color: var(--line); }
+  .ro label.ch { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+  .ro .ro-name { flex: 1; min-width: 0; line-height: 1.3; }
+  .ro label.ro-sel select { flex: none; width: 46%; max-width: 230px; }
+  input.sw { appearance: none; -webkit-appearance: none; width: 34px; height: 20px; border-radius: 999px; background: var(--line); position: relative; flex: none; cursor: pointer; margin: 0; transition: background .15s; }
+  input.sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform .15s; }
+  input.sw:checked { background: var(--accent); } input.sw:checked::after { transform: translateX(14px); }
+  .ro-hint { display: block; color: var(--muted); font-size: 11.5px; margin-top: 2px; line-height: 1.35; }
+  .ro select { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; font: inherit; font-size: 12.5px; cursor: pointer; }
   .nr-go { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 16px; }
   .nr-go input { max-width: 180px; padding: 9px 11px; }
   .starter-chips { display: inline-flex; gap: 5px; flex-wrap: wrap; margin-top: 3px; }
@@ -812,7 +866,11 @@
 
   /* ===== Play page: runs with box art, colour per game ===== */
   #view-play { max-width: max(var(--main-width), 1080px); }
-  .pl-actions { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; }
+  .pl-actions { display: grid; grid-template-columns: 2fr 1.3fr 1fr; gap: 12px; }
+  .pl-act.join { --pc: #ff9ad5; }
+  .pl-act.join.open { box-shadow: 0 0 0 3px color-mix(in srgb, #ff9ad5 30%, transparent); }
+  .pj-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 8px; }
+  .pj-note { margin-top: 10px; padding: 8px 12px; border-radius: 10px; background: color-mix(in srgb, #ff9ad5 12%, transparent); }
   .pl-act { display: flex; align-items: center; gap: 14px; text-align: left; padding: 16px 18px !important; border-radius: 14px !important; font-size: 16px; font-weight: 700; }
   .pl-act i { font-style: normal; width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; font-size: 22px; flex: none;
               background: color-mix(in srgb, var(--pc, #3fa7ff) 22%, transparent); color: var(--pc, #3fa7ff); }
@@ -915,7 +973,9 @@
     <option value="pokedex">Pokédex</option>
     <option value="neon">Volt neon</option>
   </select>
+  <button id="winBorderless" title="Borderless window – the whole screen, no frame (F11)">⛶</button>
 </div>
+<div id="winCtl" hidden><button data-win="borderless:0" title="Back to a normal window (F11)">❐</button><button data-win="min" title="Minimize">–</button><button data-win="close" class="x" title="Close (Weshonator stays in the tray)">✕</button></div>
 <main id="view-home">
   <div class="brand">
     <div class="bolt logo">⚡</div>
@@ -1050,7 +1110,9 @@
   </header>
   <div class="pl-layout">
   <aside class="card pl-side" id="plSide">
-    <p class="step">Quick settings</p>
+    <p class="step">Profile &amp; friends</p>
+    <div id="frBox"><p class="hint">Loading…</p></div>
+    <p class="step" style="margin-top:18px">Quick settings</p>
     <label class="pl-tog"><input type="checkbox" data-pt="autostart"><span>▶ Start the game after a restart<small>Off: the new attempt just shows up here with its three starters – restart again and again until you like them.</small></span></label>
     <label class="pl-tog"><input type="checkbox" data-pt="starters"><span>👀 Show the starters<small>Off: no spoilers on the run cards.</small></span></label>
     <label class="pl-tog"><input type="checkbox" data-pt="autodel"><span>🗑 Restart removes the old attempt<small>To the Recycle Bin – only the attempt you restart from, never other runs.</small></span></label>
@@ -1064,7 +1126,23 @@
     <div class="pl-actions">
       <button id="playNew" class="pl-act new"><i>＋</i><span>New run<small>Pick a game, solo or SoulLink, choose what to randomize – built in seconds.</small></span></button>
       <button id="playFile" class="pl-act file" title="Play a ROM without making a run"><i>📂</i><span>Open a ROM file<small>Just play, no run.</small></span></button>
+      <button id="playJoin" class="pl-act join" title="Join a partner's SoulLink with their invite code"><i>🔗</i><span>Join a SoulLink<small>Got an invite code? Start here.</small></span></button>
     </div>
+    <div id="playJoinBox" class="nr" hidden>
+      <p class="step">Join your partner's SoulLink</p>
+      <div class="pj-row">
+        <input type="text" id="pjName" maxlength="20" placeholder="Your name" style="max-width:180px">
+        <input type="text" id="pjCode" placeholder="Invite code: WESH-…" spellcheck="false" style="flex:1;min-width:260px">
+      </div>
+      <div class="pj-row">
+        <label class="hint">Play it with</label><select id="pjRun"></select>
+        <button id="pjGo" class="btn-go" style="--gc:#ff9ad5;font-weight:800;padding:9px 20px">Join</button>
+        <span class="hint" id="pjNote"></span>
+      </div>
+      <p class="hint" style="margin-top:8px">Use the same game and randomizer settings as your partner (ask them for the seed). Each of you plays your own copy;
+        catches per route get linked.</p>
+    </div>
+    <div id="pjPending" class="pj-note" hidden></div>
     <div id="playNewBox" class="nr" hidden>
       <p class="step">1 · Game</p>
       <div class="lib" id="nrLib"><p class="hint">Loading…</p></div>
@@ -1074,6 +1152,14 @@
         <p class="step">2 · Who's playing</p>
         <div class="seg" id="nrMode"><button data-mode="solo" class="sel">Solo</button><button data-mode="soullink">SoulLink</button></div>
         <p class="hint" id="nrModeHint" style="margin-top:6px"></p>
+        <label class="nr-room" id="nrRoomBox" hidden>🏠 Room <select id="nrRoom"></select><span class="hint" id="nrRoomNote"></span></label>
+        <div class="nr-preset" id="nrPresetBox">
+          <span class="step" style="margin:0">Preset</span>
+          <select id="nrPreset"><option value="">— my last settings —</option></select>
+          <button id="nrPresetSave" title="Save every setting below as a preset">💾 Save as preset…</button>
+          <button id="nrPresetDel" title="Remove this preset" hidden>🗑</button>
+          <span class="hint" id="nrPresetNote"></span>
+        </div>
         <div id="nrOpts"></div>
         <div class="nr-go">
           <input type="text" id="playNewName" maxlength="60" placeholder="Name (optional)" style="max-width:260px">
@@ -1168,9 +1254,12 @@
         <div class="g-pop card" id="gSpeedPop" hidden>
           <p class="step">Fast speed</p>
           <p class="hint" style="margin:0 0 6px">The speed toggle switches between normal (1×) and this. Holding fast-forward uses it too. All bindable in Controls.</p>
-          <div class="se-bar g-choices"><button data-fast="2">2×</button><button data-fast="3">3×</button><button data-fast="4">4×</button><button data-fast="6">6×</button><button data-fast="8">8×</button><button data-fast="99" title="As fast as your PC can run it">∞ Unlimited</button></div>
+          <div class="se-bar g-choices"><button data-fast="2">2×</button><button data-fast="3">3×</button><button data-fast="4">4×</button><button data-fast="6">6×</button><button data-fast="8">8×</button><button data-fast="10">10×</button><button data-fast="12">12×</button><button data-fast="16">16×</button><button data-fast="20">20×</button><button data-fast="99" title="As fast as your PC can run it">∞ Unlimited</button></div>
           <p class="step" style="margin-top:10px">“Change fast speed” goes through</p>
-          <div class="g-cycle"><label><input type="checkbox" data-fastcycle="2" checked> 2×</label><label><input type="checkbox" data-fastcycle="3" checked> 3×</label><label><input type="checkbox" data-fastcycle="4" checked> 4×</label><label><input type="checkbox" data-fastcycle="6" checked> 6×</label><label><input type="checkbox" data-fastcycle="8" checked> 8×</label><label><input type="checkbox" data-fastcycle="99" checked> ∞</label></div>
+          <div class="g-cycle"><label><input type="checkbox" data-fastcycle="2" checked> 2×</label><label><input type="checkbox" data-fastcycle="3" checked> 3×</label><label><input type="checkbox" data-fastcycle="4" checked> 4×</label><label><input type="checkbox" data-fastcycle="6" checked> 6×</label><label><input type="checkbox" data-fastcycle="8" checked> 8×</label><label><input type="checkbox" data-fastcycle="10"> 10×</label><label><input type="checkbox" data-fastcycle="12"> 12×</label><label><input type="checkbox" data-fastcycle="16"> 16×</label><label><input type="checkbox" data-fastcycle="20"> 20×</label><label><input type="checkbox" data-fastcycle="99" checked> ∞</label></div>
+          <p class="step" style="margin-top:10px">Sound while fast</p>
+          <div class="se-bar g-choices"><button data-fsound="stretch">⏩ Sped up</button><button data-fsound="chunks">🎧 Normal speed</button><button data-fsound="music">🎵 Music only</button><button data-fsound="mute">🔇 Muted</button></div>
+          <p class="hint" id="gFsoundHint" style="margin:6px 0 0"></p>
         </div>
         <div class="g-pop card g-states" id="gStates" hidden></div>
         <div class="g-pop card" id="gClock" hidden>
@@ -1603,6 +1692,16 @@ function setTheme(t) {
 }
 setTheme(document.documentElement.dataset.theme);
 $("theme").addEventListener("change", (e) => setTheme(e.target.value));
+// borderless window (the app's own window only): ⛶ next to the theme, F11 anywhere; – ❐ ✕ appear at the top right on hover
+const HOST = window.chrome && window.chrome.webview;
+function winSend(m) { try { if (HOST) HOST.postMessage("window:" + m); } catch (e) {} }
+if (HOST) {
+  HOST.addEventListener("message", (e) => { if (typeof e.data === "string" && e.data.startsWith("window:borderless:")) $("winCtl").hidden = !e.data.endsWith("1"); });
+  winSend("state");
+} else $("winBorderless").hidden = true;
+$("winBorderless").addEventListener("click", () => winSend("borderless:toggle"));
+$("winCtl").addEventListener("click", (e) => { const b = e.target.closest("[data-win]"); if (b) winSend(b.dataset.win); });
+document.addEventListener("keydown", (e) => { if (e.key === "F11" && HOST && $("view-game").hidden) { e.preventDefault(); e.stopPropagation(); winSend("borderless:toggle"); } }, true);
 
 // views: start screen ("home") and one view per game
 function showView(name) {
@@ -3690,24 +3789,31 @@ function gameRect() {
   G.rectKey = key;
   gameSend({ t: "rect", show, x, y, w, h });
 }
+// the space inside the game view (a theme's frame – border and padding – is taken off, so nothing runs off screen)
+function gameInner() {
+  const v = $("view-game"), cs = getComputedStyle(v);
+  const w = v.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const bottom = parseFloat(cs.paddingBottom) + parseFloat(cs.borderBottomWidth);
+  return { w, h: Math.max(200, window.innerHeight - $("gScreen").getBoundingClientRect().top - 10 - bottom) };
+}
 // how wide each screen is on the Partner tab (side by side, the slim middle in between)
 function gameDuoScale() {
-  const c = $("gCanvas"), box = $("gScreen");
-  const availH = Math.max(200, window.innerHeight - box.getBoundingClientRect().top - 10);
-  const availW = Math.max(200, (document.documentElement.clientWidth - 290 - 20 - 24 - 2) / 2);
-  let s = Math.min(availW / c.width, availH / c.height);
-  if (s >= 1 && c.width < 400) s = Math.floor(s * 2) / 2; else s = Math.floor(s * 100) / 100;
-  return s;
+  const c = $("gCanvas"), a = gameInner();
+  const availW = Math.max(200, (a.w - 290 - 20 - 2) / 2);
+  return Math.floor(Math.min(availW / c.width, a.h / c.height) * 100) / 100;
 }
 function gameDuoWidth() { return Math.round($("gCanvas").width * gameDuoScale()); }
 function gameFit() {
   const c = $("gCanvas"), box = $("gScreen");
   if (!box.clientHeight) return;
-  // every tab shows the game at the Partner tab's size (side by side with the slim middle), so it never jumps around
-  const s = gameDuoScale();
+  // 3DS: every tab shows the game at the Partner tab's size, so it never jumps around.
+  // DS: the Partner tab shows both games side by side; the other tabs give the game the room it had before (filling the height)
+  const ds = c.width < 400, duo = !ds || G.pane === "partner";
+  let s = gameDuoScale();
+  if (!duo) { const a = gameInner(); s = Math.floor(Math.min(Math.max(256, a.w * 0.62) / c.width, a.h / c.height) * 100) / 100; }
   c.style.width = Math.round(c.width * s) + "px"; c.style.height = Math.round(c.height * s) + "px";
   box.style.width = c.style.width;
-  box.style.height = c.style.height; box.style.alignSelf = "";
+  box.style.height = duo ? c.style.height : ""; box.style.alignSelf = "";
   const b2 = $("gScreen2");                                  // the partner's screen: exactly the same size as mine
   b2.style.width = c.style.width; b2.style.height = c.style.height; b2.style.alignSelf = "start";
   requestAnimationFrame(gameTabsPlace);
@@ -3868,6 +3974,7 @@ $("gBar").addEventListener("click", (e) => {
   if (b.dataset.pop) { gamePop(b.dataset.pop); return; }
   if (b.id === "gSpeed") { G.turbo = !G.turbo; gameSend({ t: "turbo", on: G.turbo }); return; }
   if (b.dataset.fast) { gameSend({ t: "fastspeed", v: +b.dataset.fast }); gamePop(null); return; }
+  if (b.dataset.fsound) { gameSend({ t: "fastsound", v: b.dataset.fsound }); return; }
   if (b.dataset.gcore) gameSend({ t: "core", key: b.dataset.gcore, value: b.dataset.v });
   if (b.id === "gControls") { gameSend({ t: "controls" }); gamePop(null); }
   if (b.dataset.cheat) { gameSend({ t: "cheat", what: b.dataset.cheat }); gamePop(null); }
@@ -3934,6 +4041,16 @@ function gameNote(m) {
     $("gLowExpBox").hidden = !m.is3ds; $("gLowExp").checked = !!m.lowExp;
     $("gLowExpNow").textContent = m.lowExp !== m.lowExpActive ? "Turn the game ⏻ Off and ▶ On to apply." : m.lowExpActive ? "On right now." : "";
     if (m.fastCycle) document.querySelectorAll("[data-fastcycle]").forEach(c => { c.checked = m.fastCycle.includes(+c.dataset.fastcycle); });
+    if (m.fastSound) {
+      document.querySelectorAll("[data-fsound]").forEach(b => b.classList.toggle("sel", b.dataset.fsound === m.fastSound));
+      $("gFsoundHint").textContent = ({
+        stretch: "All of the game's sound, squeezed into real time – faster, same pitch.",
+        chunks: "The game's sound at normal speed. Every few seconds it skips ahead to catch up with the game.",
+        music: m.fastMusicOk ? "Just the music, at normal speed, carrying on from where it was – it follows the game into battles and new areas. Sound effects are left out."
+                             : "3DS games only – in this game it works like “Normal speed”.",
+        mute: "No sound while fast. Normal speed sounds as always."
+      })[m.fastSound] || "";
+    }
     gameClockShow();
     G.paused = m.paused;
     $("gPause").textContent = m.paused ? "▶" : "⏸";
@@ -4575,37 +4692,93 @@ const RANDO_BASE = {     // fixed under the hood (sensible defaults, like soulde
   banBadRandomShopItems: true, banRegularShopItems: true, banBadRandomPickupItems: true,
   randomizeInGameTradesItems: true, guaranteedMoveCount: 2,
   updateBaseStatsToGeneration: 9, updateMovesToGeneration: 9 };
+const LVL = [[-50, "−50 %"], [-30, "−30 %"], [-20, "−20 %"], [-10, "−10 %"], [0, "Normal"], [10, "+10 %"], [20, "+20 %"], [30, "+30 %"], [50, "+50 %"], [75, "+75 %"], [100, "+100 %"]];
+const PCT = [[0, "Off"], [25, "25 %"], [50, "50 %"], [75, "75 %"], [100, "100 %"]];
+const GENS = [[0, "Off"], [6, "Gen 6"], [7, "Gen 7"], [8, "Gen 8"], [9, "Gen 9 (newest)"]];
+const COMPAT = [["UNCHANGED", "Unchanged"], ["RANDOM_PREFER_TYPE", "Random (same type likelier)"], ["COMPLETELY_RANDOM", "Completely random"], ["FULL", "Every Pokémon learns all"]];
+// every setting Universal Pokemon Randomizer ZX has (adv: under "More" in its group). Settings a game doesn't have are skipped by UPR.
 const RANDO_OPTS = [
-  { group: "Pokémon you get", items: [
-    { key: "startersMod", label: "Starters", def: "COMPLETELY_RANDOM", options: [["COMPLETELY_RANDOM", "Anything"], ["RANDOM_WITH_TWO_EVOLUTIONS", "Ones that evolve twice"], ["UNCHANGED", "Unchanged"]] },
+  { group: "Starters", items: [
+    { key: "startersMod", label: "Starters", def: "COMPLETELY_RANDOM", options: [["COMPLETELY_RANDOM", "Random"], ["RANDOM_WITH_TWO_EVOLUTIONS", "Random, evolves twice"], ["UNCHANGED", "Unchanged"]] },
+    { key: "randomizeStartersHeldItems", label: "Starters hold a random item", def: false, adv: 1 },
+    { key: "banBadRandomStarterHeldItems", label: "…no useless held items", def: false, adv: 1 },
+    { key: "allowStarterAltFormes", label: "Starters can be other forms", def: false, adv: 1 },
+  ] },
+  { group: "Wild Pokémon", items: [
     { key: "wildPokemonMod", label: "Wild encounters", def: "RANDOM", options: [["RANDOM", "Random"], ["AREA_MAPPING", "1-to-1 per area"], ["GLOBAL_MAPPING", "1-to-1 everywhere"], ["UNCHANGED", "Unchanged"]] },
-    { key: "wildPokemonRestrictionMod", label: "Wild Pokémon of similar strength", def: false, on: "SIMILAR_STRENGTH", off: "NONE" },
+    { key: "wildPokemonRestrictionMod", label: "Which Pokémon", def: "NONE", options: [["NONE", "Any"], ["SIMILAR_STRENGTH", "Similar strength"], ["CATCH_EM_ALL", "Catch 'em all (each once)"], ["TYPE_THEME_AREAS", "One type per area"]] },
     { key: "blockWildLegendaries", label: "No legendaries in the wild", def: false },
-    { key: "staticPokemonMod", label: "Legendaries, statics & gifts", def: "RANDOM_MATCHING", options: [["RANDOM_MATCHING", "Legendary stays legendary"], ["COMPLETELY_RANDOM", "Anything"], ["SIMILAR_STRENGTH", "Similar strength"], ["UNCHANGED", "Unchanged"]] },
-    { key: "inGameTradesMod", label: "In-game trades", def: "RANDOMIZE_GIVEN", options: [["RANDOMIZE_GIVEN", "Random (what you get)"], ["RANDOMIZE_GIVEN_AND_REQUESTED", "Random (both sides)"], ["UNCHANGED", "Unchanged"]] },
-    { key: "totemPokemonMod", label: "Totem Pokémon (Sun / Moon)", def: "UNCHANGED", options: [["UNCHANGED", "Unchanged"], ["RANDOM", "Random"], ["SIMILAR_STRENGTH", "Similar strength"]], also: ["allyPokemonMod"] },
     { key: "randomizeWildPokemonHeldItems", label: "Random held items on wild Pokémon", def: true },
+    { key: "wildLevelModifier", label: "Wild levels", def: 0, options: LVL, flag: "wildLevelsModified", adv: 1 },
+    { key: "useTimeBasedEncounters", label: "Day / night encounters differ", def: false, adv: 1 },
+    { key: "banBadRandomWildPokemonHeldItems", label: "…no useless held items", def: true, adv: 1 },
+    { key: "balanceShakingGrass", label: "Balance shaking grass (Gen 5)", def: false, adv: 1 },
+    { key: "allowWildAltFormes", label: "Wild Pokémon can be other forms", def: true, adv: 1 },
+  ] },
+  { group: "Legendaries, statics, gifts & trades", items: [
+    { key: "staticPokemonMod", label: "Legendaries, statics & gifts", def: "RANDOM_MATCHING", options: [["RANDOM_MATCHING", "Legendary stays legendary"], ["COMPLETELY_RANDOM", "Random"], ["SIMILAR_STRENGTH", "Similar strength"], ["UNCHANGED", "Unchanged"]] },
+    { key: "inGameTradesMod", label: "In-game trades", def: "RANDOMIZE_GIVEN", options: [["RANDOMIZE_GIVEN", "Random (what you get)"], ["RANDOMIZE_GIVEN_AND_REQUESTED", "Random (both sides)"], ["UNCHANGED", "Unchanged"]] },
+    { key: "staticLevelModifier", label: "Static Pokémon levels", def: 0, options: LVL, flag: "staticLevelModified", adv: 1 },
+    { key: "limitMainGameLegendaries", label: "Only main-game legendaries", def: false, adv: 1 },
+    { key: "limit600", label: "No Pokémon with 600+ base stats", def: false, adv: 1 },
+    { key: "allowStaticAltFormes", label: "Can be other forms", def: false, adv: 1 },
+    { key: "swapStaticMegaEvos", label: "Swap Mega-evolvables", def: false, adv: 1 },
+    { key: "correctStaticMusic", label: "Matching battle music", def: false, adv: 1 },
+    { key: "randomizeInGameTradesNicknames", label: "Trades: random nicknames", def: false, adv: 1 },
+    { key: "randomizeInGameTradesOTs", label: "Trades: random trainer names", def: false, adv: 1 },
+    { key: "randomizeInGameTradesIVs", label: "Trades: random IVs", def: false, adv: 1 },
+    { key: "randomizeInGameTradesItems", label: "Trades: random held items", def: true, adv: 1 },
+  ] },
+  { group: "Totems & allies (Sun / Moon)", items: [
+    { key: "totemPokemonMod", label: "Totem Pokémon", def: "UNCHANGED", options: [["UNCHANGED", "Unchanged"], ["RANDOM", "Random"], ["SIMILAR_STRENGTH", "Similar strength"]] },
+    { key: "allyPokemonMod", label: "Their allies", def: "UNCHANGED", options: [["UNCHANGED", "Unchanged"], ["RANDOM", "Random"], ["SIMILAR_STRENGTH", "Similar strength"]] },
+    { key: "auraMod", label: "Totem auras", def: "UNCHANGED", options: [["UNCHANGED", "Unchanged"], ["RANDOM", "Random"], ["SAME_STRENGTH", "Random, same strength"]], adv: 1 },
+    { key: "totemLevelModifier", label: "Totem levels", def: 0, options: LVL, flag: "totemLevelsModified", adv: 1 },
+    { key: "randomizeTotemHeldItems", label: "Totems hold random items", def: false, adv: 1 },
+    { key: "allowTotemAltFormes", label: "Totems can be other forms", def: false, adv: 1 },
   ] },
   { group: "Trainers", items: [
     { key: "trainersMod", label: "Trainer Pokémon", def: "RANDOM", options: [["RANDOM", "Random"], ["DISTRIBUTED", "Random, spread evenly"], ["MAINPLAYTHROUGH", "Random, even in the story"], ["TYPE_THEMED", "Type themed"], ["TYPE_THEMED_ELITE4_GYMS", "Themed: gyms & Elite Four"], ["UNCHANGED", "Unchanged"]] },
     { key: "rivalCarriesStarterThroughout", label: "Rival keeps their starter", def: true },
     { key: "trainersUsePokemonOfSimilarStrength", label: "Similar strength to the original", def: false },
     { key: "trainersBlockLegendaries", label: "No legendaries for trainers", def: false },
-    { key: "trainersLevelModifier", label: "Trainer levels", def: 0, options: [[0, "Normal"], [10, "+10 %"], [20, "+20 %"], [30, "+30 %"], [50, "+50 %"]], flag: "trainersLevelModified" },
-    { key: "additionalBossTrainerPokemon", label: "Extra Pokémon for bosses", def: 1, options: [[0, "None"], [1, "+1"], [2, "+2"], [3, "+3"], [5, "+5 (full teams)"]] },
-    { key: "trainersForceFullyEvolved", label: "Fully evolved from level 45", def: false },
+    { key: "trainersLevelModifier", label: "Trainer levels", def: 0, options: LVL, flag: "trainersLevelModified" },
+    { key: "additionalBossTrainerPokemon", label: "Extra Pokémon for bosses", def: 1, options: [[0, "None"], [1, "+1"], [2, "+2"], [3, "+3"], [4, "+4"], [5, "+5 (full teams)"]] },
+    { key: "trainersForceFullyEvolved", label: "Fully evolved from level…", def: false },
+    { key: "trainersForceFullyEvolvedLevel", label: "…this level", def: 45, options: [[30, "30"], [35, "35"], [40, "40"], [45, "45"], [50, "50"], [55, "55"], [60, "60"], [65, "65"]], adv: 1 },
     { key: "betterTrainerMovesets", label: "Smarter trainer movesets", def: false },
+    { key: "additionalImportantTrainerPokemon", label: "Extra Pokémon for rivals & important trainers", def: 0, options: [[0, "None"], [1, "+1"], [2, "+2"], [3, "+3"], [4, "+4"], [5, "+5"]], adv: 1 },
+    { key: "additionalRegularTrainerPokemon", label: "Extra Pokémon for regular trainers", def: 0, options: [[0, "None"], [1, "+1"], [2, "+2"], [3, "+3"], [4, "+4"], [5, "+5"]], adv: 1 },
+    { key: "eliteFourUniquePokemonNumber", label: "Elite Four: Pokémon nobody else uses", def: 0, options: [[0, "Off"], [1, "1 each"], [2, "2 each"]], adv: 1 },
+    { key: "trainersMatchTypingDistribution", label: "Keep each trainer's types", def: false, adv: 1 },
+    { key: "trainersBlockEarlyWonderGuard", label: "No early Wonder Guard", def: true, adv: 1 },
+    { key: "randomizeHeldItemsForBossTrainerPokemon", label: "Bosses hold random items", def: true, adv: 1 },
+    { key: "randomizeHeldItemsForImportantTrainerPokemon", label: "Important trainers hold random items", def: false, adv: 1 },
+    { key: "randomizeHeldItemsForRegularTrainerPokemon", label: "Regular trainers hold random items", def: false, adv: 1 },
+    { key: "consumableItemsOnlyForTrainerPokemon", label: "…only consumable items", def: false, adv: 1 },
+    { key: "sensibleItemsOnlyForTrainerPokemon", label: "…only sensible items", def: false, adv: 1 },
+    { key: "highestLevelOnlyGetsItemsForTrainerPokemon", label: "…only their strongest Pokémon", def: false, adv: 1 },
+    { key: "allowTrainerAlternateFormes", label: "Trainer Pokémon can be other forms", def: true, adv: 1 },
+    { key: "swapTrainerMegaEvos", label: "Swap Mega-evolvables", def: false, adv: 1 },
+    { key: "doubleBattleMode", label: "Every trainer battle is a double", def: false, adv: 1 },
+    { key: "shinyChance", label: "Trainer Pokémon can be shiny", def: false, adv: 1 },
+    { key: "randomizeTrainerNames", label: "Random trainer names", def: false, adv: 1 },
+    { key: "randomizeTrainerClassNames", label: "Random trainer class names", def: false, adv: 1 },
   ] },
   { group: "Items", items: [
     { key: "fieldItemsMod", label: "Items on the ground (incl. TMs)", def: "RANDOM", options: [["RANDOM", "Random"], ["SHUFFLE", "Shuffled around"], ["RANDOM_EVEN", "Random, even spread"], ["UNCHANGED", "Unchanged"]] },
     { key: "shopItemsMod", label: "Shop items", def: "RANDOM", options: [["RANDOM", "Random"], ["SHUFFLE", "Shuffled"], ["UNCHANGED", "Unchanged"]] },
     { key: "pickupItemsMod", label: "Pickup items", def: "RANDOM", options: [["RANDOM", "Random"], ["UNCHANGED", "Unchanged"]] },
-    { key: "tmsMod", label: "TM moves", def: "UNCHANGED", options: [["UNCHANGED", "Unchanged"], ["RANDOM", "Random"]] },
     { key: "guaranteeEvolutionItems", label: "Shops sell every evolution item", def: false,
       hint: "With random shop items: every evolution item (all the stones, Metal Coat, King's Rock, Dragon Scale, Up-Grade, Razor Claw…) is sold in some shop, at a normal price. Off: they can still turn up, but nothing is promised." },
     { key: "guaranteeXItems", label: "Shops sell X items", def: false, hint: "X Attack, X Defense, X Speed… are for sale somewhere (with random shop items)." },
     { key: "balanceShopPrices", label: "Fair shop prices", def: true,
       hint: "Every item gets a sensible price (a Rare Candy or an evolution stone isn't ₽1 or ₽0) – useful with random shop items." },
+    { key: "banBadRandomFieldItems", label: "No useless ground items", def: true, adv: 1 },
+    { key: "banBadRandomShopItems", label: "No useless shop items", def: true, adv: 1 },
+    { key: "banRegularShopItems", label: "Shops keep the basics (balls, potions)", def: true, adv: 1 },
+    { key: "banOPShopItems", label: "No overpowered shop items", def: true, adv: 1 },
+    { key: "banBadRandomPickupItems", label: "No useless pickup items", def: true, adv: 1 },
   ] },
   { group: "Levels & EXP", items: [
     { key: "selectedEXPCurve", label: "How fast Pokémon level up", def: "", flag: "standardizeEXPCurves", offValue: "MEDIUM_FAST",
@@ -4620,10 +4793,62 @@ const RANDO_OPTS = [
     { key: "abilitiesMod", label: "Abilities", def: "UNCHANGED", options: [["UNCHANGED", "Unchanged"], ["RANDOMIZE", "Random"]] },
     { key: "typesMod", label: "Types", def: "UNCHANGED", options: [["UNCHANGED", "Unchanged"], ["RANDOM_FOLLOW_EVOLUTIONS", "Random (by evolution line)"], ["COMPLETELY_RANDOM", "Completely random"]] },
     { key: "baseStatisticsMod", label: "Base stats", def: "UNCHANGED", options: [["UNCHANGED", "Unchanged"], ["SHUFFLE", "Shuffled"], ["RANDOM", "Random"]] },
-    { key: "movesetsMod", label: "Level-up moves", def: "UNCHANGED", options: [["UNCHANGED", "Unchanged"], ["RANDOM_PREFER_SAME_TYPE", "Random (same type first)"], ["COMPLETELY_RANDOM", "Completely random"]] },
-    { key: "evolutionsMod", label: "Evolutions", def: "UNCHANGED", options: [["UNCHANGED", "Unchanged"], ["RANDOM", "Random"]] },
+    { key: "evolutionsMod", label: "Evolutions", def: "UNCHANGED", options: [["UNCHANGED", "Unchanged"], ["RANDOM", "Random"], ["RANDOM_EVERY_LEVEL", "Random, every level"]] },
     { key: "makeEvolutionsEasier", label: "Easier evolutions (trade evos by level)", def: true, also: ["changeImpossibleEvolutions"] },
     { key: "removeTimeBasedEvolutions", label: "No day / night evolutions", def: true },
+    { key: "updateBaseStatsToGeneration", label: "Update base stats to", def: 0, options: GENS, flag: "updateBaseStats", adv: 1 },
+    { key: "baseStatsFollowEvolutions", label: "Base stats follow evolutions", def: true, adv: 1 },
+    { key: "baseStatsFollowMegaEvolutions", label: "…and Mega evolutions", def: false, adv: 1 },
+    { key: "assignEvoStatsRandomly", label: "Evolutions get random stat gains", def: false, adv: 1 },
+    { key: "typesFollowMegaEvolutions", label: "Types follow Mega evolutions", def: false, adv: 1 },
+    { key: "dualTypeOnly", label: "Only dual types", def: false, adv: 1 },
+    { key: "allowWonderGuard", label: "Random abilities: allow Wonder Guard", def: true, adv: 1 },
+    { key: "abilitiesFollowEvolutions", label: "Abilities follow evolutions", def: true, adv: 1 },
+    { key: "abilitiesFollowMegaEvolutions", label: "…and Mega evolutions", def: false, adv: 1 },
+    { key: "banTrappingAbilities", label: "No trapping abilities", def: true, adv: 1 },
+    { key: "banNegativeAbilities", label: "No harmful abilities", def: true, adv: 1 },
+    { key: "banBadAbilities", label: "No weak abilities", def: false, adv: 1 },
+    { key: "weighDuplicateAbilitiesTogether", label: "Count related abilities as one", def: false, adv: 1 },
+    { key: "ensureTwoAbilities", label: "Every Pokémon gets two abilities", def: false, adv: 1 },
+    { key: "evosSimilarStrength", label: "Random evolutions: similar strength", def: false, adv: 1 },
+    { key: "evosSameTyping", label: "Random evolutions: share a type", def: false, adv: 1 },
+    { key: "evosMaxThreeStages", label: "Random evolutions: at most 3 stages", def: false, adv: 1 },
+    { key: "evosForceChange", label: "Random evolutions: always change", def: false, adv: 1 },
+    { key: "evosAllowAltFormes", label: "Random evolutions: other forms", def: false, adv: 1 },
+    { key: "banIrregularAltFormes", label: "No irregular forms anywhere", def: false, adv: 1 },
+  ] },
+  { group: "Moves", items: [
+    { key: "movesetsMod", label: "Level-up moves", def: "UNCHANGED", options: [["UNCHANGED", "Unchanged"], ["RANDOM_PREFER_SAME_TYPE", "Random (same type first)"], ["COMPLETELY_RANDOM", "Completely random"], ["METRONOME_ONLY", "Metronome only"]] },
+    { key: "startWithGuaranteedMoves", label: "Start with several moves", def: false },
+    { key: "guaranteedMoveCount", label: "…how many", def: 2, options: [[2, "2"], [3, "3"], [4, "4"]], adv: 1 },
+    { key: "movesetsGoodDamagingPercent", label: "Strong attacking moves", def: 0, options: PCT, flag: "movesetsForceGoodDamaging", adv: 1 },
+    { key: "reorderDamagingMoves", label: "Stronger attacks learned later", def: false, adv: 1 },
+    { key: "blockBrokenMovesetMoves", label: "No broken moves", def: false, adv: 1 },
+    { key: "evolutionMovesForAll", label: "Every evolution learns a move", def: false, adv: 1 },
+    { key: "updateMovesToGeneration", label: "Update moves to", def: 0, options: GENS, flag: "updateMoves", adv: 1 },
+    { key: "randomizeMovePowers", label: "Random move power", def: false, adv: 1 },
+    { key: "randomizeMoveAccuracies", label: "Random move accuracy", def: false, adv: 1 },
+    { key: "randomizeMovePPs", label: "Random move PP", def: false, adv: 1 },
+    { key: "randomizeMoveTypes", label: "Random move types", def: false, adv: 1 },
+    { key: "randomizeMoveCategory", label: "Random physical / special", def: false, adv: 1 },
+    { key: "blockBrokenMoves", label: "No broken moves anywhere", def: false, adv: 1 },
+  ] },
+  { group: "TMs & move tutors", items: [
+    { key: "tmsMod", label: "TM moves", def: "UNCHANGED", options: [["UNCHANGED", "Unchanged"], ["RANDOM", "Random"]] },
+    { key: "tmsHmsCompatibilityMod", label: "Who learns TMs", def: "UNCHANGED", options: COMPAT },
+    { key: "moveTutorMovesMod", label: "Move tutor moves", def: "UNCHANGED", options: [["UNCHANGED", "Unchanged"], ["RANDOM", "Random"]] },
+    { key: "moveTutorsCompatibilityMod", label: "Who learns tutor moves", def: "UNCHANGED", options: COMPAT },
+    { key: "keepFieldMoveTMs", label: "Keep field-move TMs (Cut, Surf…)", def: true, adv: 1 },
+    { key: "fullHMCompat", label: "Every Pokémon learns HMs", def: true, adv: 1 },
+    { key: "tmLevelUpMoveSanity", label: "TMs: learnable if learned by level", def: false, adv: 1 },
+    { key: "tmsFollowEvolutions", label: "TMs follow evolutions", def: false, adv: 1 },
+    { key: "tmsGoodDamagingPercent", label: "Strong attacking TMs", def: 0, options: PCT, flag: "tmsForceGoodDamaging", adv: 1 },
+    { key: "blockBrokenTMMoves", label: "No broken TM moves", def: false, adv: 1 },
+    { key: "keepFieldMoveTutors", label: "Keep field-move tutors", def: false, adv: 1 },
+    { key: "tutorLevelUpMoveSanity", label: "Tutors: learnable if learned by level", def: false, adv: 1 },
+    { key: "tutorFollowEvolutions", label: "Tutor moves follow evolutions", def: false, adv: 1 },
+    { key: "tutorsGoodDamagingPercent", label: "Strong attacking tutor moves", def: 0, options: PCT, flag: "tutorsForceGoodDamaging", adv: 1 },
+    { key: "blockBrokenTutorMoves", label: "No broken tutor moves", def: false, adv: 1 },
   ] },
   { group: "Quality of life", items: [
     { tweak: "FASTEST_TEXT", label: "Fastest text", def: true },
@@ -4631,20 +4856,257 @@ const RANDO_OPTS = [
     { extra: "friendship", label: "Max friendship", def: false },
     { extra: "fastEggs", label: "Fast-hatching eggs", def: false },
     { extra: "battleSet", label: "Battle style: Set", def: true,
-      hint: "No “Will you switch your Pokémon?” after you knock one out – set in your save every time the game starts (Sun / Moon / Ultra Sun / Ultra Moon). Works from your first in-game save, or right away with an intro save." },
-    { extra: "textFast", label: "Text speed: Fast (in the options)", def: true, hint: "The game's own text speed option, set like Battle style." },
+      hint: "No “Will you switch your Pokémon?” after you knock one out (Sun / Moon / Ultra Sun / Ultra Moon). Kept on in the game while you play – from the very first battle." },
+    { extra: "textFast", label: "Text speed: Fast (in the options)", def: true, hint: "The game's own text speed option, kept on like Battle style." },
     { extra: "lowExp", label: "Battles give only 1 EXP", def: false,
       hint: "No overleveling: Pokémon level up with Rare Candies only (EVs still count). Can be switched later in the game's ⚙ menu." },
     { key: "minimumCatchRateLevel", label: "Easier catching", def: 0, flag: "useMinimumCatchRate", offValue: 1,
       options: [[0, "Off (normal)"], [1, "Level 1 – a bit easier"], [2, "Level 2 – easier"], [3, "Level 3 – much easier"], [4, "Level 4 – very easy"], [5, "Level 5 – every ball catches"]],
       hint: "Raises the lowest catch rate a Pokémon can have; hard ones (legendaries, Beldum…) gain the most. Level 5: every Pokémon has the best catch rate." },
+    { tweak: "SOS_BATTLES_FOR_ALL", label: "SOS calls for every Pokémon", def: false, adv: 1 },
+    { tweak: "RETAIN_ALT_FORMES", label: "Megas & Ultra forms don't revert on reset", def: false, adv: 1 },
+    { tweak: "BAN_LUCKY_EGG", label: "No Lucky Egg", def: false, adv: 1 },
+    { tweak: "NO_FREE_LUCKY_EGG", label: "No free Lucky Egg", def: false, adv: 1 },
+    { tweak: "BAN_BIG_MANIAC_ITEMS", label: "No big sell items (Big Nugget…)", def: false, adv: 1 },
+    { tweak: "UPDATE_TYPE_EFFECTIVENESS", label: "Newest type chart", def: false, adv: 1 },
+    { tweak: "BALANCE_STATIC_LEVELS", label: "Balance static levels", def: false, adv: 1 },
+    { tweak: "RANDOMIZE_CATCHING_TUTORIAL", label: "Random catching tutorial Pokémon", def: false, adv: 1 },
+    { tweak: "RANDOMIZE_PC_POTION", label: "Random item in the PC", def: false, adv: 1 },
+    { tweak: "LOWER_CASE_POKEMON_NAMES", label: "Pokémon names in lower case", def: false, adv: 1 },
+    { tweak: "DISABLE_LOW_HP_MUSIC", label: "No low-HP beeping", def: false, adv: 1 },
+    { tweak: "FASTER_HP_AND_EXP_BARS", label: "Faster HP / EXP bars", def: false, adv: 1 },
+    { tweak: "RUNNING_SHOES_INDOORS", label: "Run indoors (older games)", def: false, adv: 1 },
+    { tweak: "RUN_WITHOUT_RUNNING_SHOES", label: "Run without running shoes (older games)", def: false, adv: 1 },
+    { tweak: "BW_EXP_PATCH", label: "Gen 5 EXP formula (older games)", def: false, adv: 1 },
+    { tweak: "FIX_CRIT_RATE", label: "Fix crit rate (Gen 1)", def: false, adv: 1 },
+    { tweak: "NERF_X_ACCURACY", label: "Weaker X Accuracy (Gen 1)", def: false, adv: 1 },
+    { tweak: "ALLOW_PIKACHU_EVOLUTION", label: "Pikachu can evolve (Yellow)", def: false, adv: 1 },
+    { tweak: "FORCE_CHALLENGE_MODE", label: "Challenge mode (Black 2 / White 2)", def: false, adv: 1 },
+    { tweak: "FAST_DISTORTION_WORLD", label: "Short Distortion World (Platinum)", def: false, adv: 1 },
+    { tweak: "UPDATE_ROTOM_FORME_TYPING", label: "Newer Rotom form types (Gen 4)", def: false, adv: 1 },
   ] },
 ];
-const NR = { game: null, mode: "solo", lib: [], vals: {} };
+// what each randomizer setting does, shown when you hover over it (keys as in RANDO_OPTS: key, t_TWEAK, x_extra)
+const RANDO_TIPS = {
+  startersMod: "Which Pokémon the professor offers you. Random: any Pokémon at all. Random, evolves twice: only first stages of three-stage lines (like real starters), so each can evolve twice. Unchanged: the game's own starters.",
+  randomizeStartersHeldItems: "Each starter comes holding a random item.",
+  banBadRandomStarterHeldItems: "With random held items on starters: leave out items that do nothing useful when held (like plain sell items).",
+  allowStarterAltFormes: "Starters can also be alternate forms – Alolan forms, Rotom appliances, Deoxys formes and so on.",
+  wildPokemonMod: "Which Pokémon appear in grass, caves, water and fishing. Random: every encounter slot gets its own random Pokémon. 1-to-1 per area: within one route, each original species is swapped for one fixed new species. 1-to-1 everywhere: each species is swapped for the same new species in the whole game (e.g. every Pikipek becomes Gible). Unchanged: the original wild Pokémon.",
+  wildPokemonRestrictionMod: "Limits the random wild Pokémon. Similar strength: replacements have roughly the same base stat total as the original, so early routes stay weak. Catch 'em all: every Pokémon appears somewhere at least once before any repeats. One type per area: each route gets a type theme (all Fire, all Bug…).",
+  blockWildLegendaries: "Legendary and mythical Pokémon never show up as random wild encounters.",
+  randomizeWildPokemonHeldItems: "Wild Pokémon can hold random items (which you get when you catch them, or steal with Thief / Covet).",
+  wildLevelModifier: "Raises or lowers the level of every wild Pokémon by this percentage (e.g. +20 %: a level 10 encounter becomes level 12).",
+  useTimeBasedEncounters: "For games with morning / day / night (or seasonal) encounters: each of those sets counts as its own area and is randomized separately – you have to visit at different times to find everything. Off: the sets are treated as one.",
+  banBadRandomWildPokemonHeldItems: "With random wild held items: leave out useless ones.",
+  balanceShakingGrass: "Gen 5 only (Black / White / Black 2 / White 2): tones down the levels of shaking-grass Pokémon early on.",
+  allowWildAltFormes: "Wild Pokémon can also be alternate forms (Alolan forms, Rotom appliances, Oricorio styles…).",
+  staticPokemonMod: "Pokémon you meet or get once: legendaries, gift Pokémon, fossils and other set encounters. Legendary stays legendary: a legendary is swapped for another legendary, a normal one for a normal one. Random: anything. Similar strength: a Pokémon with about the same base stat total.",
+  inGameTradesMod: "NPC trades. Random (what you get): the Pokémon the NPC gives you is random. Random (both sides): what they ask for is random too.",
+  staticLevelModifier: "Raises or lowers the level of every static encounter / gift by this percentage.",
+  limitMainGameLegendaries: "Puts an upper base-stat limit on what the main-game legendaries you can catch (the ones in your way during the story) turn into, so they don't become something absurd – and widens what counts as “similar strength” for them.",
+  limit600: "Static replacements can't be Pokémon with a base stat total of 600 or more (pseudo-legendaries like Garchomp, Metagross, and most legendaries).",
+  allowStaticAltFormes: "Static and gift replacements can also be alternate forms.",
+  swapStaticMegaEvos: "A gift / static Pokémon that can Mega Evolve is only swapped for another Pokémon that can Mega Evolve, so you still get a working Mega Evolution. In practice: Lucario in X / Y and Latios / Latias in Omega Ruby / Alpha Sapphire – it doesn't change anything in Sun / Moon or Ultra Sun / Ultra Moon.",
+  correctStaticMusic: "Legendary encounters keep battle music that fits: a Pokémon that replaces a legendary gets the legendary battle theme, and so on.",
+  randomizeInGameTradesNicknames: "Traded Pokémon get a random nickname instead of the NPC's one.",
+  randomizeInGameTradesOTs: "Traded Pokémon get a random original trainer name.",
+  randomizeInGameTradesIVs: "Traded Pokémon get random IVs (their hidden stat potential).",
+  randomizeInGameTradesItems: "Traded Pokémon hold a random item.",
+  totemPokemonMod: "Sun / Moon / Ultra Sun / Ultra Moon: the big Totem Pokémon at the end of each trial. Random: any Pokémon. Similar strength: about the same base stat total as the original Totem.",
+  allyPokemonMod: "The helpers a Totem calls in during its battle. Random or similar strength, like Totems.",
+  auraMod: "The stat boost a Totem gets at the start of the battle (its aura). Random: random stats boosted. Random, same strength: random stats, but the same number of boosts as before.",
+  totemLevelModifier: "Raises or lowers the level of Totems and their allies by this percentage.",
+  randomizeTotemHeldItems: "Totem Pokémon hold a different, random one-use item (berries, herbs…).",
+  allowTotemAltFormes: "Totems and allies can also be alternate forms.",
+  trainersMod: "The Pokémon trainers use. Random: any. Random, spread evenly: every Pokémon gets used about equally often across all trainers. Random, even in the story: the same, but counting only trainers in the main story. Type themed: each trainer gets one random type for their whole team. Themed: gyms & Elite Four: only gym leaders, their trainers and the Elite Four get type themes (Trial Captains / Kahunas in Alola), everyone else random.",
+  rivalCarriesStarterThroughout: "Your rival keeps using the starter they picked (the random one) all game long, evolving with them.",
+  trainersUsePokemonOfSimilarStrength: "Each trainer Pokémon is replaced by one with a similar base stat total, so early trainers don't get monsters.",
+  trainersBlockLegendaries: "Trainers never use legendary or mythical Pokémon.",
+  trainersLevelModifier: "Raises or lowers every trainer Pokémon's level by this percentage – the main way to make a run harder (or easier).",
+  additionalBossTrainerPokemon: "Adds extra Pokémon to bosses – gym leaders / Kahunas, the Elite Four, the Champion, the rival's big battles – up to six.",
+  trainersForceFullyEvolved: "From the level set below, trainer Pokémon are always fully evolved (no level 50 Charmander).",
+  trainersForceFullyEvolvedLevel: "The level at which trainer Pokémon must be fully evolved (with the option above).",
+  betterTrainerMovesets: "Trainer Pokémon get stronger, more sensible movesets (good moves of their type, coverage, setup), instead of just their last four level-up moves.",
+  additionalImportantTrainerPokemon: "Extra Pokémon for important trainers who aren't bosses: rivals, team admins, and similar story battles.",
+  additionalRegularTrainerPokemon: "Extra Pokémon for every normal trainer on the routes.",
+  eliteFourUniquePokemonNumber: "The Elite Four and Champion each get this many Pokémon (their highest-level ones) that no other trainer in the game uses.",
+  trainersMatchTypingDistribution: "Keeps each trainer's type spread: a trainer who had two Water types and a Grass type gets new Pokémon with the same types.",
+  trainersBlockEarlyWonderGuard: "No trainer Pokémon with Wonder Guard early in the game (it's only hit by super-effective moves, which can wall an early team completely).",
+  randomizeHeldItemsForBossTrainerPokemon: "Bosses' Pokémon hold random (useful) items.",
+  randomizeHeldItemsForImportantTrainerPokemon: "Rivals' and important trainers' Pokémon hold random items.",
+  randomizeHeldItemsForRegularTrainerPokemon: "Normal trainers' Pokémon hold random items.",
+  consumableItemsOnlyForTrainerPokemon: "Random trainer items are only one-use items (berries, gems, herbs…).",
+  sensibleItemsOnlyForTrainerPokemon: "Random trainer items fit the Pokémon (e.g. no Choice Band on a special attacker).",
+  highestLevelOnlyGetsItemsForTrainerPokemon: "Only each trainer's highest-level Pokémon gets a random item.",
+  allowTrainerAlternateFormes: "Trainer Pokémon can also be alternate forms.",
+  swapTrainerMegaEvos: "A trainer Pokémon that holds a Mega Stone (like Diantha's Gardevoir) is only swapped for another Pokémon that can Mega Evolve, and gets the matching stone – so trainers who Mega Evolve still do. Only Pokémon that really hold a Mega Stone are affected, not every Gardevoir.",
+  doubleBattleMode: "Every trainer battle becomes a double battle (where the game supports it).",
+  shinyChance: "Trainer Pokémon have a small chance to be shiny.",
+  randomizeTrainerNames: "Trainers get random names.",
+  randomizeTrainerClassNames: "Trainer classes get random names (\"Youngster\", \"Lass\" …).",
+  fieldItemsMod: "Items lying on the ground and in Poké Ball items (TMs included). Random: random items. Shuffled around: the game's own items, in different places. Random, even spread: random, but each item about equally often.",
+  shopItemsMod: "What the Poké Mart and other shops sell. Random: random items. Shuffled: the game's own shop items, moved between shops.",
+  pickupItemsMod: "What the Pickup ability finds after battles.",
+  guaranteeEvolutionItems: "With random shop items: every evolution item (all the stones, Metal Coat, King's Rock, Dragon Scale, Up-Grade, Razor Claw…) is sold in some shop, at a normal price.",
+  guaranteeXItems: "With random shop items: X Attack, X Defense, X Speed… are for sale somewhere.",
+  balanceShopPrices: "Every item gets a sensible price (a Rare Candy or an evolution stone isn't ₽1 or ₽0) – useful with random shop items.",
+  banBadRandomFieldItems: "Random ground items leave out useless ones (plain sell items and the like).",
+  banBadRandomShopItems: "Random shop items leave out useless ones.",
+  banRegularShopItems: "Random shops still always sell the basics – Poké Balls, Potions, Repels – so you never get stuck.",
+  banOPShopItems: "Random shops never sell overpowered items (Rare Candy, Master Ball, Leftovers, PP Up…).",
+  banBadRandomPickupItems: "Pickup never finds useless items.",
+  selectedEXPCurve: "Every Pokémon gets the same EXP growth rate, so levelling speed doesn't depend on the species. Fast needs 800,000 EXP for level 100, Fluctuating 1.64 million.",
+  expCurveMod: "Which Pokémon get the growth rate above – optionally leaving legendaries on their usual slow rate.",
+  abilitiesMod: "Gives every Pokémon random abilities.",
+  typesMod: "Gives Pokémon random types. By evolution line: a whole family keeps the same new types. Completely random: each Pokémon on its own.",
+  baseStatisticsMod: "Changes base stats. Shuffled: a Pokémon keeps its numbers but they're moved between HP / Attack / Defense / Sp. Atk / Sp. Def / Speed. Random: new numbers, keeping the same total.",
+  evolutionsMod: "Random evolutions: each Pokémon evolves into a random other Pokémon (at the same level / method). Random, every level: it evolves into something new at every single level up.",
+  makeEvolutionsEasier: "Trade evolutions (Machoke, Haunter, Kadabra…) happen by level or item instead, and evolutions that need something impossible in this game get a doable method. Also lowers very high evolution levels.",
+  removeTimeBasedEvolutions: "Evolutions that need day or night work at any time. Split ones (Eevee → Espeon / Umbreon, Rockruff → Lycanroc forms) become stone evolutions instead.",
+  updateBaseStatsToGeneration: "Gives Pokémon the base stats they have in a newer generation (some got buffs later, e.g. the Gen 6 and Gen 7 stat updates).",
+  baseStatsFollowEvolutions: "With random / shuffled base stats: evolutions keep their family's stat spread, so a fast Pokémon's evolution is fast too.",
+  baseStatsFollowMegaEvolutions: "The same for Mega Evolutions: they keep the spread of their base form.",
+  assignEvoStatsRandomly: "With random base stats: what a Pokémon gains when it evolves is spread randomly over its stats.",
+  typesFollowMegaEvolutions: "With random types: Mega Evolutions get types that fit their base form's new ones.",
+  dualTypeOnly: "With random types: every Pokémon gets two types.",
+  allowWonderGuard: "With random abilities: Wonder Guard can be given out (a Pokémon with it is only hurt by super-effective moves).",
+  abilitiesFollowEvolutions: "With random abilities: an evolution line keeps the same abilities.",
+  abilitiesFollowMegaEvolutions: "With random abilities: Mega Evolutions keep their base form's ability.",
+  banTrappingAbilities: "With random abilities: no Shadow Tag, Arena Trap or Magnet Pull (they stop you from fleeing or switching).",
+  banNegativeAbilities: "With random abilities: no harmful ones like Truant, Defeatist, Slow Start or Klutz.",
+  banBadAbilities: "With random abilities: no abilities that do nothing in battle (Run Away, Honey Gather, Illuminate…).",
+  weighDuplicateAbilitiesTogether: "With random abilities: abilities that do almost the same (Blaze / Torrent / Overgrow…) count as one, so you don't see that kind too often.",
+  ensureTwoAbilities: "With random abilities: every Pokémon gets two different regular abilities.",
+  evosSimilarStrength: "With random evolutions: a Pokémon evolves into one of similar or a bit higher strength.",
+  evosSameTyping: "With random evolutions: the evolution shares at least one type with the Pokémon.",
+  evosMaxThreeStages: "With random evolutions: no line gets longer than three stages.",
+  evosForceChange: "With random evolutions: every Pokémon that evolves gets a new evolution (none keeps its original).",
+  evosAllowAltFormes: "With random evolutions: evolutions can be alternate forms.",
+  banIrregularAltFormes: "Wherever other forms are allowed (wild, trainers, evolutions…): leave out forms that normally can't exist outside battle – Mega Evolutions and other in-battle transformations.",
+  movesetsMod: "The moves Pokémon learn by level up. Random (same type first): random moves, with a preference for the Pokémon's types. Completely random: any moves. Metronome only: every Pokémon only knows Metronome.",
+  startWithGuaranteedMoves: "With random movesets: Pokémon know several moves from level 1 (how many: next setting), so freshly caught ones aren't stuck with one move.",
+  guaranteedMoveCount: "How many moves a Pokémon starts with (with the option above).",
+  movesetsGoodDamagingPercent: "With random movesets: at least this share of the attacking moves are strong (50+ power), so you don't end up with only weak attacks.",
+  reorderDamagingMoves: "With random movesets: attacking moves are sorted so weaker ones come early and stronger ones are learned at higher levels.",
+  blockBrokenMovesetMoves: "With random movesets: no moves that are useless or game-breaking in this game.",
+  evolutionMovesForAll: "Every Pokémon learns a move when it evolves. (Sun / Moon 1.0 has a glitch: if it would also learn a move at that level, it only learns the evolution move.)",
+  updateMovesToGeneration: "Moves get the power, accuracy, PP and type they have in a newer generation.",
+  randomizeMovePowers: "Every move gets a random power.",
+  randomizeMoveAccuracies: "Every move gets a random accuracy.",
+  randomizeMovePPs: "Every move gets a random number of PP.",
+  randomizeMoveTypes: "Every move gets a random type (Ember could become Water).",
+  randomizeMoveCategory: "Every attacking move becomes randomly physical or special.",
+  blockBrokenMoves: "Removes moves that are broken or pointless in this game from everything random (Sketch, Struggle…).",
+  tmsMod: "Which move each TM teaches.",
+  tmsHmsCompatibilityMod: "Which Pokémon can learn each TM. Random (same type likelier): random, but a Pokémon is more likely to learn moves of its own types. Completely random. Every Pokémon learns all: everyone can use every TM.",
+  moveTutorMovesMod: "Which moves the move tutors teach.",
+  moveTutorsCompatibilityMod: "Which Pokémon can learn each tutor move – the same choices as for TMs.",
+  keepFieldMoveTMs: "With random TMs: TMs with moves that are also used outside battle (Dig, Teleport, Cut, Fly, Surf… in older games) stay the same.",
+  fullHMCompat: "Every Pokémon can learn every HM (older games), so you're never stuck needing Surf or Cut.",
+  tmLevelUpMoveSanity: "A Pokémon can always learn a TM if it would also learn that move by level up.",
+  tmsFollowEvolutions: "With random TM compatibility: an evolution can learn at least the TMs its earlier form could.",
+  tmsGoodDamagingPercent: "With random TMs: at least this share of the attacking TMs are strong moves.",
+  blockBrokenTMMoves: "With random TMs: no useless or broken moves on TMs.",
+  keepFieldMoveTutors: "With random tutor moves: tutors with moves used outside battle (like Headbutt) stay the same.",
+  tutorLevelUpMoveSanity: "A Pokémon can always learn a tutor move if it would also learn it by level up.",
+  tutorFollowEvolutions: "With random tutor compatibility: an evolution can learn at least the tutor moves its earlier form could.",
+  tutorsGoodDamagingPercent: "With random tutor moves: at least this share of the attacking ones are strong moves.",
+  blockBrokenTutorMoves: "With random tutor moves: no useless or broken moves.",
+  t_FASTEST_TEXT: "Text scrolls at the fastest possible speed (faster than the game's own Fast setting).",
+  t_NATIONAL_DEX_AT_START: "You have the National Pokédex from the start, so evolutions into Pokémon from other regions work right away.",
+  x_friendship: "Every Pokémon you get starts with maximum friendship – friendship evolutions (Eevee → Espeon, Golbat → Crobat, Riolu…) happen at the next level up.",
+  x_fastEggs: "Eggs hatch after a few steps instead of thousands.",
+  x_battleSet: "No “Will you switch your Pokémon?” after you knock one out (Sun / Moon / Ultra Sun / Ultra Moon). Kept on in the game while you play – from the very first battle.",
+  x_textFast: "The game's own text speed option is set to Fast and kept there.",
+  x_lowExp: "No overleveling: battles give only 1 EXP, so Pokémon level up with Rare Candies only (EVs still count). Can be switched later in the game's ⚙ menu.",
+  minimumCatchRateLevel: "Raises the lowest catch rate a Pokémon can have; hard ones (legendaries, Beldum…) gain the most. Level 5: every Pokémon has the best catch rate.",
+  t_SOS_BATTLES_FOR_ALL: "Sun / Moon / Ultra Sun / Ultra Moon: every wild Pokémon can call for help (SOS battles), not only the species that could in the original game.",
+  t_RETAIN_ALT_FORMES: "Party Pokémon in a temporary form keep it when the game is reset: without this, Mega Evolutions, Primal forms, Ash-Greninja, Zygarde Complete and Ultra Necrozma go back to their base form when you restart the game.",
+  t_BAN_LUCKY_EGG: "The Lucky Egg can't show up as any random item. A Lucky Egg the game itself places somewhere stays.",
+  t_NO_FREE_LUCKY_EGG: "Black / White / Black 2 / White 2: Professor Juniper no longer gives you a free Lucky Egg (Chargestone Cave / Celestial Tower).",
+  t_BAN_BIG_MANIAC_ITEMS: "Items only for selling (Big Nugget, Pearl String, Comet Shard…) don't appear as random items – fewer useless finds, less easy money.",
+  t_UPDATE_TYPE_EFFECTIVENESS: "Older games use the newest type chart (e.g. Steel no longer resists Ghost and Dark).",
+  t_BALANCE_STATIC_LEVELS: "Gives some static Pokémon more balanced levels. Currently only the fossil Pokémon in FireRed / LeafGreen and Black / White.",
+  t_RANDOMIZE_CATCHING_TUTORIAL: "The Pokémon in the catching tutorial is random.",
+  t_RANDOMIZE_PC_POTION: "The Potion waiting in your PC at the start becomes a random useful item.",
+  t_LOWER_CASE_POKEMON_NAMES: "Older games: Pokémon names in normal case (Pikachu) instead of capitals (PIKACHU).",
+  t_DISABLE_LOW_HP_MUSIC: "No beeping music when your Pokémon's HP is low.",
+  t_FASTER_HP_AND_EXP_BARS: "HP and EXP bars fill and drain faster (older games).",
+  t_RUNNING_SHOES_INDOORS: "Older games: you can run inside buildings too.",
+  t_RUN_WITHOUT_RUNNING_SHOES: "Older games: you can run from the start, before getting the Running Shoes.",
+  t_BW_EXP_PATCH: "Older games use the Gen 5 EXP formula: beating stronger Pokémon gives more EXP, weaker ones less.",
+  t_FIX_CRIT_RATE: "Gen 1: fixes the critical hit bug (Focus Energy lowering the crit rate).",
+  t_NERF_X_ACCURACY: "Gen 1: X Accuracy no longer makes one-hit KO moves always hit.",
+  t_ALLOW_PIKACHU_EVOLUTION: "Pokémon Yellow: your starter Pikachu can evolve.",
+  t_FORCE_CHALLENGE_MODE: "Black 2 / White 2: Challenge Mode (harder trainers) is on from the start.",
+  t_FAST_DISTORTION_WORLD: "Platinum: entering the Distortion World warps you straight to the Cyrus fight.",
+  t_UPDATE_ROTOM_FORME_TYPING: "Gen 4: Rotom's appliance forms get their newer types (e.g. Wash Rotom is Electric / Water).",
+};
+// how New run shows the settings: sections in this order, each with an icon and sub-headings
+const RANDO_LAYOUT = [
+  ["Starters", "🎁", [["", ["startersMod", "randomizeStartersHeldItems", "banBadRandomStarterHeldItems", "allowStarterAltFormes"]]]],
+  ["Wild Pokémon", "🌿", [
+    ["Encounters", ["wildPokemonMod", "wildPokemonRestrictionMod", "blockWildLegendaries", "useTimeBasedEncounters", "allowWildAltFormes", "balanceShakingGrass"]],
+    ["Levels & held items", ["wildLevelModifier", "randomizeWildPokemonHeldItems", "banBadRandomWildPokemonHeldItems"]]]],
+  ["Legendaries, statics, gifts & trades", "👑", [
+    ["Legendaries, statics & gifts", ["staticPokemonMod", "staticLevelModifier", "limitMainGameLegendaries", "limit600", "allowStaticAltFormes", "swapStaticMegaEvos", "correctStaticMusic"]],
+    ["In-game trades", ["inGameTradesMod", "randomizeInGameTradesNicknames", "randomizeInGameTradesOTs", "randomizeInGameTradesIVs", "randomizeInGameTradesItems"]]]],
+  ["Totems & allies (Sun / Moon)", "🗿", [["", ["totemPokemonMod", "allyPokemonMod", "auraMod", "totemLevelModifier", "randomizeTotemHeldItems", "allowTotemAltFormes"]]]],
+  ["Trainers", "🧢", [
+    ["Their Pokémon", ["trainersMod", "rivalCarriesStarterThroughout", "trainersUsePokemonOfSimilarStrength", "trainersMatchTypingDistribution", "trainersBlockLegendaries", "trainersBlockEarlyWonderGuard", "allowTrainerAlternateFormes", "swapTrainerMegaEvos", "shinyChance"]],
+    ["Levels & team size", ["trainersLevelModifier", "trainersForceFullyEvolved", "trainersForceFullyEvolvedLevel", "additionalBossTrainerPokemon", "additionalImportantTrainerPokemon", "additionalRegularTrainerPokemon", "eliteFourUniquePokemonNumber"]],
+    ["Held items", ["randomizeHeldItemsForBossTrainerPokemon", "randomizeHeldItemsForImportantTrainerPokemon", "randomizeHeldItemsForRegularTrainerPokemon", "consumableItemsOnlyForTrainerPokemon", "sensibleItemsOnlyForTrainerPokemon", "highestLevelOnlyGetsItemsForTrainerPokemon"]],
+    ["Battles & names", ["betterTrainerMovesets", "doubleBattleMode", "randomizeTrainerNames", "randomizeTrainerClassNames"]]]],
+  ["Pokémon themselves", "🧬", [
+    ["Base stats", ["baseStatisticsMod", "updateBaseStatsToGeneration", "baseStatsFollowEvolutions", "baseStatsFollowMegaEvolutions", "assignEvoStatsRandomly"]],
+    ["Types", ["typesMod", "dualTypeOnly", "typesFollowMegaEvolutions"]],
+    ["Abilities", ["abilitiesMod", "allowWonderGuard", "abilitiesFollowEvolutions", "abilitiesFollowMegaEvolutions", "banTrappingAbilities", "banNegativeAbilities", "banBadAbilities", "weighDuplicateAbilitiesTogether", "ensureTwoAbilities"]],
+    ["Evolutions", ["evolutionsMod", "makeEvolutionsEasier", "removeTimeBasedEvolutions", "evosSimilarStrength", "evosSameTyping", "evosMaxThreeStages", "evosForceChange", "evosAllowAltFormes"]],
+    ["Forms", ["banIrregularAltFormes"]]]],
+  ["Moves", "⚔️", [
+    ["Level-up moves", ["movesetsMod", "startWithGuaranteedMoves", "guaranteedMoveCount", "movesetsGoodDamagingPercent", "reorderDamagingMoves", "evolutionMovesForAll", "blockBrokenMovesetMoves"]],
+    ["The moves themselves", ["updateMovesToGeneration", "randomizeMovePowers", "randomizeMoveAccuracies", "randomizeMovePPs", "randomizeMoveTypes", "randomizeMoveCategory", "blockBrokenMoves"]]]],
+  ["TMs & move tutors", "💿", [
+    ["TMs", ["tmsMod", "tmsHmsCompatibilityMod", "keepFieldMoveTMs", "fullHMCompat", "tmLevelUpMoveSanity", "tmsFollowEvolutions", "tmsGoodDamagingPercent", "blockBrokenTMMoves"]],
+    ["Move tutors", ["moveTutorMovesMod", "moveTutorsCompatibilityMod", "keepFieldMoveTutors", "tutorLevelUpMoveSanity", "tutorFollowEvolutions", "tutorsGoodDamagingPercent", "blockBrokenTutorMoves"]]]],
+  ["Items", "🎒", [
+    ["Where items come from", ["fieldItemsMod", "shopItemsMod", "pickupItemsMod"]],
+    ["Shops", ["guaranteeEvolutionItems", "guaranteeXItems", "balanceShopPrices", "banRegularShopItems", "banOPShopItems"]],
+    ["Leave out useless items", ["banBadRandomFieldItems", "banBadRandomShopItems", "banBadRandomPickupItems"]]]],
+  ["Levels & EXP", "⭐", [["", ["selectedEXPCurve", "expCurveMod"]]]],
+  ["Quality of life", "✨", [
+    ["Weshonator extras", ["x_battleSet", "x_textFast", "x_lowExp", "x_friendship", "x_fastEggs", "minimumCatchRateLevel"]],
+    ["Game tweaks", ["t_FASTEST_TEXT", "t_NATIONAL_DEX_AT_START", "t_SOS_BATTLES_FOR_ALL", "t_RETAIN_ALT_FORMES", "t_UPDATE_TYPE_EFFECTIVENESS", "t_BAN_LUCKY_EGG", "t_NO_FREE_LUCKY_EGG", "t_BAN_BIG_MANIAC_ITEMS", "t_BALANCE_STATIC_LEVELS", "t_RANDOMIZE_CATCHING_TUTORIAL", "t_RANDOMIZE_PC_POTION", "t_DISABLE_LOW_HP_MUSIC"]],
+    ["Older games only", ["t_FASTER_HP_AND_EXP_BARS", "t_RUNNING_SHOES_INDOORS", "t_RUN_WITHOUT_RUNNING_SHOES", "t_LOWER_CASE_POKEMON_NAMES", "t_BW_EXP_PATCH", "t_FIX_CRIT_RATE", "t_NERF_X_ACCURACY", "t_ALLOW_PIKACHU_EVOLUTION", "t_FORCE_CHALLENGE_MODE", "t_FAST_DISTORTION_WORLD", "t_UPDATE_ROTOM_FORME_TYPING"]]]],
+];
+const NR = { game: null, mode: "solo", lib: [], vals: {}, open: {} };
 function nrDefaults() { const v = {}; RANDO_OPTS.forEach(g => g.items.forEach(o => { v[o.key || (o.tweak ? "t_" + o.tweak : "x_" + o.extra)] = o.def; })); return v; }
 function nrLoadVals() {
   NR.vals = nrDefaults();
   try { Object.assign(NR.vals, JSON.parse(localStorage.getItem("weshonator-rando") || "{}")); } catch (e) {}
+  nrClean();
+}
+function nrClean() {
+  RANDO_OPTS.forEach(g => g.items.forEach(o => {
+    const k = o.key || (o.tweak ? "t_" + o.tweak : "x_" + o.extra);
+    if (k === "wildPokemonRestrictionMod" && typeof NR.vals[k] === "boolean") NR.vals[k] = NR.vals[k] ? "SIMILAR_STRENGTH" : "NONE";   // was a checkbox
+    const v = NR.vals[k];
+    if (o.options ? !o.options.some(([x]) => String(x) === String(v)) : typeof v !== "boolean") NR.vals[k] = o.def;
+    else if (o.options && typeof o.def === "number") NR.vals[k] = Number(v);
+  }));
+}
+function roKey(o) { return o.key || (o.tweak ? "t_" + o.tweak : "x_" + o.extra); }
+function roHead(gi) {
+  const [title, icon, subs] = RANDO_LAYOUT[gi], items = [];
+  RANDO_OPTS.forEach(g => g.items.forEach(o => { if (subs.some(([, ks]) => ks.includes(roKey(o)))) items.push(o); }));
+  const changed = items.filter(o => String(NR.vals[roKey(o)]) !== String(o.def)).length;
+  const main = subs.map(([, ks]) => items.find(o => o.key === ks[0] && o.options)).filter(Boolean).slice(0, 3)
+    .map(o => o.label.replace(/^…/, "") + ": " + ((o.options.find(([v]) => String(v) === String(NR.vals[roKey(o)])) || [, "?"])[1]));
+  const on = items.filter(o => !o.options && NR.vals[roKey(o)]).length;
+  const sum = main.length ? main.join(" · ") : `${on} of ${items.length} on`;
+  return `<span class="ro-ic">${icon}</span><span class="ro-tt"><b>${title}</b><small>${esc(sum)}</small></span>` +
+    (changed ? `<span class="ro-badge">${changed} changed</span>` : "") + `<span class="ro-cnt">${items.length}</span><span class="ro-chev">›</span>`;
 }
 function nrRenderOpts() {
   const g0 = NR.lib.find(g => g.id === NR.game);
@@ -4654,36 +5116,120 @@ function nrRenderOpts() {
   $("nrIntroBox").hidden = !intros.length;
   $("nrIntro").innerHTML = `<option value="">the very beginning</option>` + intros.map(i => `<option value="${esc(i.id)}" ${i.id === g0.introSel ? "selected" : ""}>${esc(i.name)} (${esc(i.saved)})</option>`).join("");
   $("nrModeHint").textContent = NR.mode === "soullink"
-    ? "SoulLink: you and your partner each build your own run on your own PC (any settings, own seed) – nobody waits for the other. Link the two runs afterwards with 🔗 SoulLink."
+    ? "SoulLink: you and your partner each build your own run on your own PC (any settings, own seed) – nobody waits for the other. In a room it's linked by itself; otherwise link it afterwards with 🔗 SoulLink."
     : "Solo run.";
+  nrRoomsRender();
+  $("nrPresetBox").hidden = !!g0.ds;
+  if (!PRESETS.loaded) presetsLoad();
   if (g0.ds) {
     $("nrOpts").innerHTML = `<p class="hint" style="margin-top:12px">${g0.vw2 ? "Volt White 2 Redux: its legendaries, starters, gifts and eggs are randomized with the options in ⚡ Volt White 2 Redux encounters (below)."
       : "DS games get the ROM extras (below) – a full randomizer for them comes later."}</p>`;
     return;
   }
   const key = o => o.key || (o.tweak ? "t_" + o.tweak : "x_" + o.extra);
-  $("nrOpts").innerHTML = RANDO_OPTS.map(g => `<div class="ro-group"><b>${g.group}</b><div class="ro">${g.items.map(o => {
-    const k = key(o), v = NR.vals[k];
-    const lab = `<span>${o.label}${o.hint ? `<small class="ro-hint">${o.hint}</small>` : ""}</span>`;
-    if (o.options) return `<label>${lab}<select data-ro="${k}">${o.options.map(([val, t]) =>
-      `<option value="${val}" ${String(val) === String(v) ? "selected" : ""}>${t}</option>`).join("")}</select></label>`;
-    return `<label><input type="checkbox" data-ro="${k}" ${v ? "checked" : ""}>${lab}</label>`;
-  }).join("")}</div></div>`).join("") +
-    `<p class="hint" style="margin-top:10px">Randomized by <b>Universal Pokemon Randomizer ZX</b> (downloaded once, with Java, the first time you build – about 50 MB).
-      <button id="nrReset" style="padding:3px 10px;margin-left:6px">Defaults</button></p>`;
+  const one = o => {
+    const k = key(o), v = NR.vals[k], tip = RANDO_TIPS[k] || o.hint || "";
+    const t = tip ? ` data-tip="${esc(tip)}"` : "", ch = String(v) !== String(o.def) ? " ch" : "";
+    const name = `<span class="ro-name">${o.label}${tip ? `<i class="ro-i">ⓘ</i>` : ""}</span>`;
+    if (o.options) return `<label class="ro-sel${ch}"${t}>${name}<select data-ro="${k}">${o.options.map(([val, txt]) =>
+      `<option value="${val}" ${String(val) === String(v) ? "selected" : ""}>${txt}</option>`).join("")}</select></label>`;
+    return `<label class="ro-sw${ch}"${t}>${name}<input type="checkbox" class="sw" data-ro="${k}" ${v ? "checked" : ""}></label>`;
+  };
+  const byKey = {}; RANDO_OPTS.forEach(g => g.items.forEach(o => { byKey[key(o)] = o; }));
+  $("nrOpts").innerHTML = `<div class="ro-bar"><span class="hint">${Object.keys(byKey).length} settings in ${RANDO_LAYOUT.length} sections – hover ⓘ for what each does.</span>
+      <span style="flex:1"></span><button data-roall="1">Open all</button><button data-roall="0">Close all</button><button id="nrReset">Defaults</button></div>` +
+    RANDO_LAYOUT.map(([title, icon, subs], gi) => {
+      const body = subs.map(([sub, keys]) => {
+        const items = keys.map(k => byKey[k]).filter(Boolean);
+        const sel = items.filter(o => o.options), sw = items.filter(o => !o.options);
+        return `<div class="ro-sub">${sub ? `<p class="ro-subh">${sub}</p>` : ""}${sel.length ? `<div class="ro">${sel.map(one).join("")}</div>` : ""}${sw.length ? `<div class="ro ro-sws">${sw.map(one).join("")}</div>` : ""}</div>`;
+      }).join("");
+      return `<details class="ro-sec" data-g="${gi}" ${NR.open[gi] ? "open" : ""}><summary>${roHead(gi)}</summary><div class="ro-body">${body}</div></details>`;
+    }).join("") +
+    `<p class="hint" style="margin-top:10px">Randomized by <b>Universal Pokemon Randomizer ZX</b> (downloaded once, with Java, the first time you build – about 50 MB).</p>`;
 }
 $("nrOpts").addEventListener("change", (e) => {
   const el = e.target.closest("[data-ro]");
   if (!el) return;
   const k = el.dataset.ro, o = RANDO_OPTS.flatMap(g => g.items).find(x => (x.key || (x.tweak ? "t_" + x.tweak : "x_" + x.extra)) === k);
   NR.vals[k] = el.type === "checkbox" ? el.checked : (o && typeof o.def === "number" ? Number(el.value) : el.value);
+  if ($("nrPreset").value) $("nrPresetNote").textContent = "Changed – 💾 to update the preset.";
+  const sec = el.closest(".ro-sec"), lab = el.closest("label");
+  if (o && lab) lab.classList.toggle("ch", String(NR.vals[k]) !== String(o.def));
+  if (sec) sec.querySelector("summary").innerHTML = roHead(+sec.dataset.g);
   try { localStorage.setItem("weshonator-rando", JSON.stringify(NR.vals)); } catch (err) {}
 });
+// hover a setting: what it does, in a tooltip next to it (stays on screen, follows the setting, not the mouse)
+const roTip = document.createElement("div"); roTip.id = "roTip"; roTip.hidden = true; document.body.appendChild(roTip);
+let roTipT = null;
+$("nrOpts").addEventListener("mouseover", (e) => {
+  const l = e.target.closest("label[data-tip]");
+  if (!l || l === roTip._for) return;
+  clearTimeout(roTipT);
+  roTipT = setTimeout(() => {
+    roTip._for = l; roTip.textContent = l.dataset.tip; roTip.hidden = false;
+    const r = l.getBoundingClientRect(), w = roTip.offsetWidth, h = roTip.offsetHeight;
+    let x = Math.min(Math.max(8, r.left), window.innerWidth - w - 8), y = r.bottom + 6;
+    if (y + h > window.innerHeight - 8) y = Math.max(8, r.top - h - 6);
+    roTip.style.left = x + "px"; roTip.style.top = y + "px";
+  }, 350);
+});
+$("nrOpts").addEventListener("mouseout", (e) => {
+  const l = e.target.closest("label[data-tip]");
+  if (l && e.relatedTarget && l.contains(e.relatedTarget)) return;
+  clearTimeout(roTipT); roTip.hidden = true; roTip._for = null;
+});
+window.addEventListener("scroll", () => { roTip.hidden = true; roTip._for = null; }, true);
+$("nrOpts").addEventListener("toggle", (e) => { const d = e.target.closest && e.target.closest("details[data-g]"); if (d) NR.open[d.dataset.g] = d.open; }, true);
 $("nrOpts").addEventListener("click", (e) => {
+  const all = e.target.closest("[data-roall]");
+  if (all) { document.querySelectorAll("#nrOpts .ro-sec").forEach(d => { d.open = all.dataset.roall === "1"; NR.open[d.dataset.g] = d.open; }); return; }
   if (e.target.id !== "nrReset") return;
   NR.vals = nrDefaults();
   try { localStorage.removeItem("weshonator-rando"); } catch (err) {}
   nrRenderOpts();
+});
+// presets: every setting under a name, kept in Weshonator's folder (Home\store\presets.json), for any game
+const PRESETS = { list: [], loaded: false };
+async function presetsLoad() {
+  try { const r = await (await fetch(syncUrl("/store/get", "&k=presets"), { cache: "no-store" })).json(); PRESETS.list = Array.isArray(r) ? r : []; } catch (e) { PRESETS.list = []; }
+  PRESETS.loaded = true; presetsRender();
+}
+async function presetsSave() {
+  const r = await (await fetch(syncUrl("/store/set", "&k=presets"), { method: "POST", cache: "no-store",
+    body: JSON.stringify(PRESETS.list).replace(/[\u0080-\uffff]/g, c => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0")) })).json();
+  if (r.error) throw new Error(r.error);
+}
+function presetsRender() {
+  const cur = $("nrPreset").value;
+  $("nrPreset").innerHTML = `<option value="">— my last settings —</option>` + PRESETS.list.map((p, i) => `<option value="${i}">${esc(p.name)}</option>`).join("");
+  if (cur && PRESETS.list[+cur]) $("nrPreset").value = cur;
+  $("nrPresetDel").hidden = !$("nrPreset").value;
+}
+$("nrPreset").addEventListener("change", () => {
+  const p = PRESETS.list[+$("nrPreset").value];
+  $("nrPresetDel").hidden = !p;
+  if (!p) { nrLoadVals(); nrRenderOpts(); $("nrPresetNote").textContent = ""; return; }
+  NR.vals = Object.assign(nrDefaults(), p.vals || {}); nrClean();
+  try { localStorage.setItem("weshonator-rando", JSON.stringify(NR.vals)); } catch (err) {}
+  nrRenderOpts();
+  $("nrPresetNote").textContent = `“${p.name}” loaded.`;
+});
+$("nrPresetSave").addEventListener("click", async () => {
+  const sel = PRESETS.list[+$("nrPreset").value];
+  const name = (prompt("Name for this preset (the same name replaces it):", sel ? sel.name : "") || "").trim().slice(0, 40);
+  if (!name) return;
+  const i = PRESETS.list.findIndex(p => p.name.toLowerCase() === name.toLowerCase()), p = { name, vals: Object.assign({}, NR.vals), saved: new Date().toISOString() };
+  if (i >= 0) PRESETS.list[i] = p; else PRESETS.list.push(p);
+  try { await presetsSave(); presetsRender(); $("nrPreset").value = String(i >= 0 ? i : PRESETS.list.length - 1); $("nrPresetDel").hidden = false; $("nrPresetNote").textContent = `Saved “${name}”.`; }
+  catch (e) { $("nrPresetNote").textContent = "Couldn't save: " + e.message; }
+});
+$("nrPresetDel").addEventListener("click", async () => {
+  const i = +$("nrPreset").value, p = PRESETS.list[i];
+  if (!p || !confirm(`Remove the preset “${p.name}”? Your current settings stay as they are.`)) return;
+  PRESETS.list.splice(i, 1);
+  try { await presetsSave(); } catch (e) { $("nrPresetNote").textContent = "Couldn't save: " + e.message; }
+  $("nrPreset").value = ""; presetsRender(); $("nrPresetNote").textContent = "";
 });
 // the request body: UPR settings + misc tweaks + Weshonator extras
 function nrRequest() {
@@ -4744,6 +5290,7 @@ $("nrMode").addEventListener("click", (e) => {
   nrRenderOpts();
 });
 $("playNew").addEventListener("click", () => {
+  if ($("playNewBox").hidden) pjClose();
   $("playNewBox").hidden = !$("playNewBox").hidden;
   $("playNew").classList.toggle("open", !$("playNewBox").hidden);
   if (!$("playNewBox").hidden) { nrLoadVals(); nrLoadLib(); }
@@ -4760,11 +5307,65 @@ $("playNewGo").addEventListener("click", async () => {
     else if (r.ok) {
       playMsg(g0.ds ? `“${r.name}” is ready${r.notes && r.notes.length ? " – " + r.notes.join("; ") : ""}.` : "");
       $("playNewBox").hidden = true; $("playNewName").value = ""; $("nrSeed").value = "";
+      if (PJ.pending && r.id) await pjJoin(r.id, PJ.pending.code, PJ.pending.name);
+      else if (r.id && NR.mode === "soullink" && $("nrRoom").value) {
+        await frLinkRun(r.id, $("nrRoom").value, NR.follow === $("nrRoom").value);
+        if (NR.delAfter) await fetch(syncUrl("/delrun") + "&run=" + encodeURIComponent(NR.delAfter), { cache: "no-store" }).catch(() => {});
+      }
+      NR.follow = null; NR.delAfter = null;
     }
   } catch (e) { playMsg("Couldn't reach Weshonator in the tray."); }
   b.disabled = false;
   playLoad();
 });
+// ---- Join a SoulLink without a run yet: pick a run or build a new one, then join with the code ----
+const PJ = { pending: null };
+function pjClose() { $("playJoinBox").hidden = true; $("playJoin").classList.remove("open"); }
+function pjPendingShow() {
+  const p = PJ.pending;
+  $("pjPending").hidden = !p;
+  if (p) $("pjPending").innerHTML = `🔗 Build your run below – it joins <code>${esc(p.code.slice(0, 14))}…</code> as ${esc(p.name || "Player 2")} as soon as it's built.
+    <button id="pjCancel" style="margin-left:8px;padding:3px 10px">Cancel</button>`;
+}
+$("playJoin").addEventListener("click", () => {
+  const open = $("playJoinBox").hidden;
+  $("playJoinBox").hidden = !open;
+  $("playJoin").classList.toggle("open", open);
+  if (!open) return;
+  $("playNewBox").hidden = true; $("playNew").classList.remove("open");
+  try { if (!$("pjName").value) $("pjName").value = localStorage.getItem("weshonator-linkname") || ""; } catch (e) {}
+  const runs = (PLAY.runs || []).filter(r => r.build !== "building");
+  $("pjRun").innerHTML = `<option value="">＋ A new run (build it next)</option>` + runs.map(r => `<option value="${esc(r.id)}">${esc(r.name)} · ${esc(r.game || "")}</option>`).join("");
+  $("pjNote").textContent = "";
+  setTimeout(() => $("pjCode").focus(), 0);
+});
+async function pjJoin(run, code, name) {
+  PJ.pending = null; pjPendingShow();
+  try {
+    const r = await (await fetch(syncUrl("/link/join", "&run=" + encodeURIComponent(run) + "&name=" + encodeURIComponent(name) + "&code=" + encodeURIComponent(code)), { cache: "no-store" })).json();
+    if (r.error) { playMsg("Couldn't join: " + r.error); return false; }
+    playMsg(`Joined the SoulLink as ${r.name || name}. Your partner sees you once you're both online.`);
+    await playLoad();
+    const box = $("link-" + run);
+    if (box) { box.hidden = false; linkRender(run, r); box.scrollIntoView({ block: "nearest" }); }
+    return true;
+  } catch (e) { playMsg("Couldn't reach Weshonator in the tray."); return false; }
+}
+$("pjGo").addEventListener("click", async () => {
+  const code = $("pjCode").value.trim(), name = $("pjName").value.trim();
+  if (!/^WESH-/i.test(code)) { $("pjNote").textContent = "Paste the invite code your partner sent you (starts with WESH-)."; return; }
+  try { localStorage.setItem("weshonator-linkname", name); } catch (e) {}
+  const run = $("pjRun").value;
+  if (run) { $("pjGo").disabled = true; if (await pjJoin(run, code, name)) pjClose(); $("pjGo").disabled = false; return; }
+  PJ.pending = { code, name };
+  pjClose(); pjPendingShow(); playMsg("");
+  $("playNewBox").hidden = false; $("playNew").classList.add("open");
+  nrLoadVals(); nrLoadLib();
+  const sl = document.querySelector('#nrMode button[data-mode="soullink"]');
+  if (sl) sl.click();
+  $("playNewBox").scrollIntoView({ block: "nearest" });
+});
+document.addEventListener("click", e => { if (e.target.id === "pjCancel") { PJ.pending = null; pjPendingShow(); } });
 // ---- Play page quick settings (side panel) ----
 const PT_DEF = { autostart: true, starters: true, autodel: false, ask: true };
 function pt(k) {
@@ -4886,7 +5487,8 @@ function playRender(runs, cores) {
 // ---- restarting a run: a fresh attempt (same game + settings); what happens is set in the Play page's Quick settings ----
 // shows progress either on the game screen (restart from the game) or on the Play page
 function restartNote(inGame, text) { if (inGame) gameOffScreen(text); else playMsg(text); }
-async function runRestart(btn, runId, inGame) {
+async function runRestart(btn, runId, inGame, opts) {
+  opts = opts || {};
   let runs = PLAY.runs;
   try { runs = await (await fetch(syncUrl("/runs"), { cache: "no-store" })).json(); } catch (e) {}
   const r = runs.find(x => x.id === runId);
@@ -4896,8 +5498,8 @@ async function runRestart(btn, runId, inGame) {
     if (inGame) { await askNear(btn, why, "OK"); return; }
     playMsg(why); return;
   }
-  const a = { del: pt("autodel"), intro: true }, go = pt("autostart");
-  if (pt("ask") && !await askNear(btn, `Start over with a new attempt of “${r.name.replace(/\s+#\d+$/, "")}” (same settings, new seed)?` +
+  const a = { del: opts.del !== undefined ? opts.del : pt("autodel"), intro: true }, go = pt("autostart");
+  if (!opts.follow && pt("ask") && !await askNear(btn, `Start over with a new attempt of “${r.name.replace(/\s+#\d+$/, "")}” (same settings, new seed)?` +
       (a.del ? " This attempt goes to the Recycle Bin." : " This attempt stays.") + (r.intro ? ` Starts at “${r.intro.name || r.intro.saved}”.` : ""), "⟲ Restart")) return;
   if (inGame) {                                                   // end the attempt: save, close, wait until it's gone
     G.quitting = true; G.off = true; shStop(); gameSend({ t: "quit" });
@@ -4910,15 +5512,16 @@ async function runRestart(btn, runId, inGame) {
     }
   }
   let n;
-  try { n = await (await fetch(syncUrl("/run/restart") + "&run=" + encodeURIComponent(runId) + "&delete=" + (a.del ? 1 : 0) + "&intro=" + (a.intro ? 1 : 0), { cache: "no-store" })).json(); }
+  try { n = await (await fetch(syncUrl("/run/restart") + "&run=" + encodeURIComponent(runId) + "&delete=" + (a.del ? 1 : 0) + "&intro=" + (a.intro ? 1 : 0) + (opts.follow ? "&follow=1" : ""), { cache: "no-store" })).json(); }
   catch (e) { n = { error: "Couldn't reach Weshonator in the tray." }; }
   if (!n.ok) return restartNote(inGame, n.error || "Couldn't restart.");
   if (!go) {                                                      // just build it: the Play page shows it (and its starters) when ready
     if (inGame) { G.quitting = true; showView("play"); }
+    else if (opts.follow && $("view-play").hidden) showView("play");
     playMsg(n.deleted === false ? "The old attempt couldn't be removed: " + (n.deleteError || "") : "");
     playLoad(); return;
   }
-  if (!inGame) playLoad();
+  if (!inGame) { if (opts.follow && $("view-play").hidden) showView("play"); playLoad(); }
   for (let i = 0; i < 240; i++) {                                 // the new attempt is being randomized (a few seconds)
     let nr = null;
     try { nr = (await (await fetch(syncUrl("/runs"), { cache: "no-store" })).json()).find(x => x.id === n.id); } catch (e) {}
@@ -4931,6 +5534,150 @@ async function runRestart(btn, runId, inGame) {
   if (!p.ok) return restartNote(inGame, p.error || "Couldn't start the new attempt.");
   playMsg((n.deleted === false ? "The old attempt couldn't be removed: " + (n.deleteError || "") : ""));
   gameStart(p);
+}
+// ---- profile, friends and rooms (Home\friends.json in the tray; everything goes through the encrypted relays) ----
+const FR = { st: null };
+const AVATARS = ["⚡", "🔥", "💧", "🌿", "🌙", "☀️", "👻", "🐉", "🧊", "🪨", "⭐", "🎮", "🦊", "🐱", "🐸", "🐧"];
+async function frCall(path, q) {
+  const r = await (await fetch(syncUrl("/friends" + path, q || ""), { cache: "no-store" })).json();
+  if (r.error) throw new Error(r.error);
+  FR.st = r; frRender(); nrRoomsRender();
+  return r;
+}
+function frLoad() { if (SYNC) frCall("").catch(() => { $("frBox").innerHTML = `<p class="hint">Couldn't reach Weshonator in the tray.</p>`; }); }
+function frRender() {
+  const s = FR.st;
+  if (!s) return;
+  const fr = s.friends || [];
+  const inc = fr.filter(f => f.status === "incoming"), ok = fr.filter(f => f.status === "friend"), sent = fr.filter(f => f.status === "sent");
+  const friend = f => `<div class="fr-f"><div class="row"><span>${esc(f.avatar)}</span><b>${esc(f.name)}</b>
+      ${f.status === "incoming" ? `<button data-fr="accept" data-id="${esc(f.id)}">Accept</button><button data-fr="remove" data-id="${esc(f.id)}" title="Decline">✕</button>`
+        : f.status === "sent" ? `<span class="hint">waiting…</span><button data-fr="remove" data-id="${esc(f.id)}" title="Cancel">✕</button>`
+        : `<button data-fr="room" data-id="${esc(f.id)}" data-name="${esc(f.name)}" title="A room links every run you two build in it – no codes">＋ Room</button><button data-fr="remove" data-id="${esc(f.id)}" data-name="${esc(f.name)}" title="Remove friend">✕</button>`}</div>
+      ${(f.rooms || []).map(r => `<div class="fr-room">🏠 <span>${esc(r.name)}${r.run ? "" : ` <small class="hint">– no run yet</small>`}</span><button data-fr="newrun" data-room="${esc(r.id)}" title="Build a run in this room">＋ Run</button><button data-fr="unroom" data-room="${esc(r.id)}" data-name="${esc(r.name)}" title="Remove the room">✕</button></div>`).join("")}</div>`;
+  $("frBox").innerHTML = `<div class="fr-me"><button class="fr-av" data-fr="avatar" title="Change your picture">${esc(s.me.avatar)}</button>
+      <input id="frName" value="${esc(s.me.name)}" maxlength="24" title="Your name – your friends see it"></div>
+    <div class="fr-code"><span class="hint">Friend code</span><code>${esc(s.me.code)}</code><button data-fr="copy" title="Copy your friend code">Copy</button></div>
+    <div class="fr-add"><input id="frAddCode" placeholder="Add a friend: WESHF-…" spellcheck="false"><button data-fr="add">Add</button></div>
+    <p class="hint" id="frNote" style="margin:6px 0 0"></p>
+    <div class="fr-list">${inc.map(friend).join("")}${ok.map(friend).join("")}${sent.map(friend).join("")}</div>
+    ${fr.length ? "" : `<p class="hint" style="margin-top:8px">Swap friend codes with your partner. Then make a 🏠 room together: every run you build in it is SoulLinked by itself.</p>`}`;
+}
+$("frBox").addEventListener("change", (e) => { if (e.target.id === "frName") frCall("/profile", "&a=" + encodeURIComponent(e.target.value)).catch(err => frNote(err.message)); });
+function frNote(t) { const n = $("frNote"); if (n) n.textContent = t; }
+$("frBox").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-fr]");
+  if (!b) return;
+  const k = b.dataset.fr;
+  try {
+    if (k === "copy") { navigator.clipboard.writeText(FR.st.me.code); b.textContent = "Copied ✓"; return; }
+    if (k === "avatar") { const i = AVATARS.indexOf(FR.st.me.avatar); await frCall("/profile", "&b=" + encodeURIComponent(AVATARS[(i + 1) % AVATARS.length])); return; }
+    if (k === "add") { await frCall("/add", "&a=" + encodeURIComponent($("frAddCode").value)); frNote("Request sent – it shows up for them even if they're offline."); return; }
+    if (k === "accept") { await frCall("/accept", "&a=" + encodeURIComponent(b.dataset.id)); return; }
+    if (k === "remove") { if (b.dataset.name && !confirm(`Remove ${b.dataset.name} from your friends? Your rooms with them close too.`)) return; await frCall("/remove", "&a=" + encodeURIComponent(b.dataset.id)); return; }
+    if (k === "room") {
+      const name = prompt(`Name of the room with ${b.dataset.name}:`, `${FR.st.me.name} & ${b.dataset.name}`);
+      if (name === null) return;
+      await frCall("/room", "&a=" + encodeURIComponent(b.dataset.id) + "&b=" + encodeURIComponent(name));
+      frNote("Room made – build a run in it with ＋ Run.");
+      return;
+    }
+    if (k === "unroom") { if (!confirm(`Remove the room “${b.dataset.name}”? Its current run stays, unlinked.`)) return; await frCall("/unroom", "&a=" + encodeURIComponent(b.dataset.room)); return; }
+    if (k === "newrun") nrOpenForRoom(b.dataset.room);
+  } catch (err) { frNote(err.message); }
+});
+// the New run form: SoulLink mode can pick a room
+function frRooms() { return (FR.st && FR.st.friends || []).filter(f => f.status === "friend").flatMap(f => (f.rooms || []).map(r => Object.assign({ friend: f.name }, r))); }
+function nrRoomsRender() {
+  if (!$("nrRoom")) return;
+  const rooms = frRooms(), cur = NR.room !== undefined ? NR.room : $("nrRoom").value;
+  $("nrRoomBox").hidden = NR.mode !== "soullink" || !rooms.length;
+  $("nrRoom").innerHTML = `<option value="">none – link it with a code</option>` + rooms.map(r => `<option value="${esc(r.id)}">${esc(r.name)} (with ${esc(r.friend)})</option>`).join("");
+  if (cur && rooms.some(r => r.id === cur)) $("nrRoom").value = cur;
+  NR.room = undefined;
+  const r = rooms.find(x => x.id === $("nrRoom").value);
+  $("nrRoomNote").textContent = r && r.run ? "This run takes over the room from its current run." : "";
+}
+$("nrRoom").addEventListener("change", () => nrRoomsRender());
+function nrOpenForRoom(room, lib) {
+  pjClose && pjClose();
+  $("playNewBox").hidden = false; $("playNew").classList.add("open");
+  NR.mode = "soullink"; NR.room = room;
+  document.querySelectorAll("#nrMode button").forEach(x => x.classList.toggle("sel", x.dataset.mode === "soullink"));
+  nrLoadVals(); nrLoadLib(lib || undefined);
+  if ($("view-play").hidden) showView("play");
+  setTimeout(() => $("playNewBox").scrollIntoView({ block: "nearest" }), 100);
+}
+async function frLinkRun(run, room, follow) {
+  try { await frCall("/linkrun", "&a=" + encodeURIComponent(run) + "&b=" + encodeURIComponent(room) + (follow ? "&follow=1" : "")); playMsg("Linked in the room – your partner sees this run."); }
+  catch (e) { playMsg("Couldn't link it in the room: " + e.message); }
+}
+setInterval(() => { if (!$("view-play").hidden && !document.activeElement.closest?.("#frBox")) frLoad(); }, 8000);
+// SoulLink: the partner started a new attempt → ask once (anywhere in the app) whether to start one too
+const LINKASK = { open: null };
+async function linkAskPoll() {
+  if (!SYNC) return;
+  try {
+    const list = await (await fetch(syncUrl("/link/pending"), { cache: "no-store" })).json();
+    const p = (list || [])[0];
+    if (p && !LINKASK.open) linkAskShow(p);
+  } catch (e) {}
+}
+setInterval(linkAskPoll, 5000); setTimeout(linkAskPoll, 1500);
+async function linkAskShow(p) {
+  if (p.kind === "new" && p.room) return linkAskNew(p);
+  let runs = PLAY.runs || [];
+  try { runs = await (await fetch(syncUrl("/runs"), { cache: "no-store" })).json(); } catch (e) {}
+  const r = runs.find(x => x.id === p.run);
+  if (!r) return;
+  const m = document.createElement("div");
+  m.className = "link-ask";
+  LINKASK.open = m;
+  m.innerHTML = `<div class="link-ask-card">
+      <p class="step" style="margin:0 0 6px">🔗 SoulLink</p>
+      <h3>${esc(p.name || "Your partner")} started a new attempt</h3>
+      <p class="hint">Your SoulLink goes on with it – no new code needed. Start a new attempt of “${esc(r.name.replace(/\s+#\d+$/, ""))}” too (same settings, new seed)?</p>
+      <label class="pl-tog" style="margin:10px 0"><input type="checkbox" class="la-del" ${pt("autodel") ? "checked" : ""}><span>🗑 Remove my previous attempt<small>To the Recycle Bin. Off: it stays on the Play page.</small></span></label>
+      <p class="hint la-note"></p>
+      <div style="display:flex;gap:8px;justify-content:flex-end"><button class="la-no">Not now</button><button class="la-yes btn-go" style="--gc:#3ddc97;font-weight:800">⟲ Start a new attempt</button></div>
+    </div>`;
+  document.body.appendChild(m);
+  const close = () => { m.remove(); LINKASK.open = null; };
+  m.querySelector(".la-no").addEventListener("click", async () => {
+    try { await fetch(syncUrl("/link/dismiss", "&run=" + encodeURIComponent(p.run)), { cache: "no-store" }); } catch (e) {}
+    close();
+  });
+  m.querySelector(".la-yes").addEventListener("click", async () => {
+    const del = m.querySelector(".la-del").checked;
+    const inGame = !$("view-game").hidden && G.info && G.info.run === p.run;
+    if (!inGame) {
+      try { const g = await (await fetch(syncUrl("/game"), { cache: "no-store" })).json(); if (g.ok && g.run === p.run) { m.querySelector(".la-note").textContent = "This run is still running – quit the game first."; return; } } catch (e) {}
+    }
+    close();
+    runRestart(inGame ? $("gEnd") : $("playNew"), p.run, inGame, { follow: true, del });
+  });
+}
+// a new run (not a restart) in a room: build one too? – opens New run with the room (and their game, if I have it)
+function linkAskNew(p) {
+  const m = document.createElement("div");
+  m.className = "link-ask";
+  LINKASK.open = m;
+  m.innerHTML = `<div class="link-ask-card">
+      <p class="step" style="margin:0 0 6px">🏠 ${esc(p.roomName || "Your room")}</p>
+      <h3>${esc(p.name || "Your partner")} started a new run${p.runName ? ": " + esc(p.runName) : ""}</h3>
+      <p class="hint">Build yours in the room and they're linked by themselves${p.game ? ` (they play ${esc(p.game)})` : ""}.${p.run ? " Your current run in the room lets go of it." : ""}</p>
+      ${p.run ? `<label class="pl-tog" style="margin:10px 0"><input type="checkbox" class="la-del"><span>🗑 Remove my current run in the room<small>To the Recycle Bin, once the new one is built.</small></span></label>` : ""}
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button class="la-no">Not now</button><button class="la-yes btn-go" style="--gc:#3ddc97;font-weight:800">＋ Build my run</button></div>
+    </div>`;
+  document.body.appendChild(m);
+  const close = () => { m.remove(); LINKASK.open = null; };
+  const dismiss = () => fetch(syncUrl("/link/dismiss", p.run ? "&run=" + encodeURIComponent(p.run) : "&room=" + encodeURIComponent(p.room)), { cache: "no-store" }).catch(() => {});
+  m.querySelector(".la-no").addEventListener("click", () => { dismiss(); close(); });
+  m.querySelector(".la-yes").addEventListener("click", () => {
+    NR.follow = p.room; NR.delAfter = p.run && m.querySelector(".la-del") && m.querySelector(".la-del").checked ? p.run : null;
+    close();
+    nrOpenForRoom(p.room, p.lib);
+  });
 }
 // while a run is building: refresh the list every second
 let playPoll = null;
@@ -4951,14 +5698,30 @@ async function playLoad() {
       <button data-install="3ds" style="margin-left:8px">Install it</button></div>`);
     PLAY.runs = runs; PLAY.cores = cores;
     dexRunsList(runs);
-    plIntrosLoad();
+    plIntrosLoad(); frLoad();
     $("playRuns").innerHTML = install + playRender(runs, cores);
     playWatchBuilds(runs);
     const cur = await (await fetch(syncUrl("/game"), { cache: "no-store" })).json();
-    if (cur.ok) $("playRuns").insertAdjacentHTML("afterbegin", `<div class="se-warn" style="margin-bottom:10px">${esc(cur.rom)} is still running.
+    if (cur.ok && G.quitting && G.info && cur.port === G.info.port) playClosing(cur);   // the game you just quit, still saving
+    else if (cur.ok) $("playRuns").insertAdjacentHTML("afterbegin", `<div class="se-warn" id="playRunning" style="margin-bottom:10px">${esc(cur.rom)} is still running.
       <button id="playResume" style="margin-left:8px">Back to the game</button></div>`);
     if (cores.running) playMsg("souldew is open – close it before playing a run here, so the two don't overwrite each other's save.");
   } catch (e) { $("playRuns").innerHTML = `<p class="hint">Couldn't reach Weshonator in the tray.</p>`; }
+}
+// after quitting: the game writes its save state and closes, which takes a few seconds – say so, and clear it once it's gone
+let closingWatch = 0;
+async function playClosing(cur) {
+  const id = ++closingWatch;
+  $("playRuns").insertAdjacentHTML("afterbegin", `<div class="se-warn" id="playClosing" style="margin-bottom:10px">Saving and closing ${esc(cur.rom)}… ⏳</div>`);
+  const t0 = Date.now();
+  while (id === closingWatch) {
+    await new Promise(r => setTimeout(r, 500));
+    let r; try { r = await (await fetch(syncUrl("/game"), { cache: "no-store" })).json(); } catch (e) { continue; }
+    const box = $("playClosing");
+    if (!r.ok || r.port !== cur.port) { if (box) box.remove(); G.quitting = false; return; }
+    if (Date.now() - t0 > 20000 && box && !box.querySelector("button"))
+      box.innerHTML = `${esc(cur.rom)} is taking long to close. <button id="playKill" style="margin-left:8px">Force close</button>`;
+  }
 }
 $("playRuns").addEventListener("click", async (e) => {
   const b = e.target.closest("button");
@@ -5007,7 +5770,8 @@ $("playRuns").addEventListener("click", async (e) => {
     playMsg(r.error || "");
     if (r.ok) gameStart(r);
   }
-  if (b.id === "playResume") { const r = await (await fetch(syncUrl("/game"), { cache: "no-store" })).json(); if (r.ok) gameStart(r); }
+  if (b.id === "playResume") { const r = await (await fetch(syncUrl("/game"), { cache: "no-store" })).json(); if (r.ok) gameStart(r); else playLoad(); }
+  if (b.id === "playKill") { b.disabled = true; b.textContent = "Closing…"; try { await fetch(syncUrl("/game/kill"), { cache: "no-store" }); } catch (e) {} }
 });
 // SoulLink per run: create / join with an invite code, then the partner's status (refreshed while open)
 async function linkShow(run) {
@@ -5034,7 +5798,7 @@ function linkRender(run, s) {
     const ago = (now - (p.at || 0)) / 60000, online = p.playing && ago < 1.5;
     const seen = online ? "playing now" + (p.place ? " · " + esc(p.place) : "") : "last seen " + (ago < 60 ? Math.max(1, Math.round(ago)) + " min" : ago < 2880 ? Math.round(ago / 60) + " h" : Math.round(ago / 1440) + " days") + " ago";
     const picks = p.picks || [], dead = picks.filter(x => x.dead).length;
-    partner = `<b>${esc(p.name || "Partner")}</b> <span class="hint">${online ? "🟢" : "⚪"} ${seen} · ${picks.length} encounters${dead ? ", " + dead + " dead" : ""}</span>
+    partner = `<b>${esc(p.name || "Partner")}</b> <span class="hint">${online ? "🟢" : "⚪"} ${seen} · ${picks.length} encounters${dead ? ", " + dead + " dead" : ""}${s.partnerBehind ? " · still on their previous attempt" : s.partnerAhead ? " · started a new attempt" : ""}</span>
       <div style="margin-top:6px">${(p.team || []).map(m => m.species ? monIcon(m.species) : "").join("")}</div>`;
   }
   box.innerHTML = `<div class="se-bar"><span class="hint">Invite code</span><code class="link-codeshow">${esc(s.code)}</code>

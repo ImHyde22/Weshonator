@@ -18,13 +18,17 @@ class EmuSettings
                                                 "Fast-forward (hold)", "Speed toggle", "Change fast speed", "Quick save", "Quick load" };
     public static readonly int[] Bits = { 8, 0, 9, 1, 10, 11, 3, 2, 4, 5, 6, 7, 16, 17, 20, 18, 19 };
     public const int Unlimited = 99;                             // as fast as the PC can run it
-    public static readonly int[] FastSpeeds = { 2, 3, 4, 6, 8, Unlimited };
+    public static readonly int[] FastSpeeds = { 2, 3, 4, 6, 8, 10, 12, 16, 20, Unlimited };
     public static int Fast(int v) { foreach (int f in FastSpeeds) if (v <= f) return f; return Unlimited; }
 
     public int Volume = 60;                                     // 0..100
     public bool Smooth = false;                                 // smooth scaling instead of sharp pixels
     public bool Sidebar = true;                                 // the run panel next to the game
-    public int FastSpeed = 3;                                   // fast-forward / speed toggle: 2, 3, 4, 6, 8x or 99 = unlimited
+    public int FastSpeed = 3;                                   // fast-forward / speed toggle: 2-20x or 99 = unlimited
+    // what fast-forward sounds like: stretch (all of it, squeezed – sped up), chunks (normal speed, skipping ahead to catch
+    // up), music (the game's music at normal speed from its own files – 3DS; DS games: like chunks), mute
+    public static readonly string[] FastSounds = { "stretch", "chunks", "music", "mute" };
+    public string FastSound = "stretch";
     public List<int> FastCycle = new List<int>(FastSpeeds);     // the speeds "Change fast speed" goes through
     public Dictionary<string, string> Core = new Dictionary<string, string>();
     public Dictionary<string, List<string>> Bind = new Dictionary<string, List<string>>();
@@ -66,6 +70,7 @@ class EmuSettings
                 string k = line.Substring(0, eq).Trim(), v = line.Substring(eq + 1).Trim();
                 if (k == "volume") s.Volume = Math.Max(0, Math.Min(100, int.Parse(v)));
                 else if (k == "smooth") s.Smooth = v == "1";
+                else if (k == "fastsound") { if (Array.IndexOf(FastSounds, v) >= 0) s.FastSound = v; }
                 else if (k == "sidebar") s.Sidebar = v == "1";
                 else if (k == "fastspeed") s.FastSpeed = Fast(int.Parse(v));
                 else if (k == "fastcycle") { List<int> c = v.Split(',').Select(x => { int n; return int.TryParse(x, out n) ? Fast(n) : 0; }).Where(n => n > 0).Distinct().OrderBy(n => n).ToList(); if (c.Count > 0) s.FastCycle = c; }
@@ -83,7 +88,7 @@ class EmuSettings
     {
         try
         {
-            List<string> l = new List<string> { "volume=" + Volume, "smooth=" + (Smooth ? 1 : 0), "sidebar=" + (Sidebar ? 1 : 0), "fastspeed=" + FastSpeed, "fastcycle=" + string.Join(",", FastCycle) };
+            List<string> l = new List<string> { "volume=" + Volume, "smooth=" + (Smooth ? 1 : 0), "sidebar=" + (Sidebar ? 1 : 0), "fastspeed=" + FastSpeed, "fastcycle=" + string.Join(",", FastCycle), "fastsound=" + FastSound };
             lock (Lock)
             {
                 foreach (KeyValuePair<string, string> kv in Core) l.Add("core." + kv.Key + "=" + kv.Value);
@@ -282,7 +287,8 @@ class ControlsDialog : Form
         FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false; StartPosition = FormStartPosition.CenterParent;
         KeyPreview = true; ShowInTaskbar = false;
         TableLayoutPanel t = new TableLayoutPanel { ColumnCount = 3, AutoSize = true, Padding = new Padding(14), Location = new Point(0, 0) };
-        t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130)); t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 190)); t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 230));
+        float k = Program.DpiScale();
+        t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130 * k)); t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 190 * k)); t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 230 * k));
         t.Controls.Add(Head("DS button")); t.Controls.Add(Head("Keyboard")); t.Controls.Add(Head("Controller"));
         foreach (string b in EmuSettings.Buttons)
         {
