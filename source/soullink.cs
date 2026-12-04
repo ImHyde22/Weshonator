@@ -17,7 +17,8 @@ class LinkInfo
 {
     public string Run, Room, Secret, Slot, Name;               // Room/Secret: hex; Slot "p1" / "p2"
     public long Attempt, Seen;
-    public string RoomId, Kind;                                 // made from a Friends room (its id); Kind of the latest attempt: "restart" / "new"                                  // the attempt both play (stamp of its restart); the newest partner restart already answered
+    public string RoomId, Kind;
+    public bool Gone;                                           // a room's run that was deleted: the slot stays (empty) until both runs are gone                                 // made from a Friends room (its id); Kind of the latest attempt: "restart" / "new"                                  // the attempt both play (stamp of its restart); the newest partner restart already answered
     public string Code { get { return SoulLink.MakeCode(Room, Secret); } }
 }
 
@@ -180,6 +181,40 @@ static class SoulLink
         lock (Lock) { links.RemoveAll(l => l.Run == run); SaveLinks(); }
         try { File.Delete(PartnerFile(run)); } catch { }
     }
+    // a run was deleted: in a room its slot stays, empty, so the partner sees it's gone (and can still be followed / rebuilt);
+    // outside a room the link just ends. When the partner's run is gone too, the room's run is cleared for both.
+    public static void RunDeleted(string run)
+    {
+        LinkInfo l = LinkFor(run);
+        if (l == null) return;
+        if (l.RoomId == null) { Leave(run); return; }
+        lock (Lock) { l.Gone = true; pending.Remove(run); pendingInfo.Remove(run); lastSent.Remove(run); SaveLinks(); }
+        Log.Write("room " + l.RoomId + ": my run " + run + " deleted – slot empty");
+        bool theirsGone = true;
+        try
+        {
+            if (File.Exists(PartnerFile(run)))
+            {
+                Dictionary<string, object> st = Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(PartnerFile(run)));
+                theirsGone = st.ContainsKey("gone") && st["gone"] is bool && (bool)st["gone"];
+            }
+        }
+        catch { }
+        if (theirsGone) ClearRoom(l); else Tick();
+    }
+    // both runs of a room are deleted: remove every retained state / plan there, so the room starts empty
+    static void ClearRoom(LinkInfo l)
+    {
+        string t = Topic(l);
+        foreach (string slot in new[] { "p1", "p2" })
+            foreach (string what in new[] { "state", "plan" }) PublishAll(t + "/" + slot + "/" + what, new byte[0], true);
+        Log.Write("room " + l.RoomId + ": both runs deleted – room cleared");
+        string roomId = l.RoomId;
+        Leave(l.Run);
+        Friends.RoomCleared(roomId);
+    }
+    public static bool IsGone(string run) { LinkInfo l = LinkFor(run); return l != null && l.Gone; }
+
     static LinkInfo Add(LinkInfo l)
     {
         lock (Lock) { links.RemoveAll(x => x.Run == l.Run); links.Add(l); SaveLinks(); }
@@ -247,6 +282,7 @@ static class SoulLink
     static string MyState(LinkInfo l)
     {
         Dictionary<string, object> s = new Dictionary<string, object> { { "name", l.Name }, { "slot", l.Slot }, { "attempt", l.Attempt }, { "kind", l.Kind ?? "restart" } };
+        if (l.Gone) { s["gone"] = true; return Json.Serialize(s); }   // my run in the room was deleted: an empty slot
         string[] meta;
         lock (Lock) runMeta.TryGetValue(l.Run, out meta);
         if (meta == null)
@@ -283,6 +319,46 @@ static class SoulLink
         }
         else s["playing"] = false;
         return Json.Serialize(s);
+    }
+
+    // a room's lobby: both sides of the run linked in it, in short (run, place, team, catches, deaths)
+    public static Dictionary<string, object> Lobby(string run)
+    {
+        LinkInfo l = LinkFor(run);
+        Dictionary<string, object> d = new Dictionary<string, object>();
+        if (l == null) return d;
+        try { string st = MyState(l); if (st != null) d["me"] = Short(Json.Deserialize<Dictionary<string, object>>(st)); } catch { }
+        try { if (File.Exists(PartnerFile(run))) d["them"] = Short(Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(PartnerFile(run)))); } catch { }
+        return d;
+    }
+    public static Dictionary<string, object> Short(Dictionary<string, object> s)
+    {
+        Dictionary<string, object> d = new Dictionary<string, object>();
+        foreach (string k in new[] { "runName", "game", "attempt", "place", "playing", "inBattle", "at", "gone" }) if (s.ContainsKey(k)) d[k] = s[k];
+        int caught = 0, dead = 0;
+        foreach (string k in new[] { "picks", "extras" })
+            if (s.ContainsKey(k) && s[k] is System.Collections.ArrayList)
+                foreach (object o in (System.Collections.ArrayList)s[k])
+                {
+                    Dictionary<string, object> x = o as Dictionary<string, object>;
+                    if (x == null) continue;
+                    bool fled = x.ContainsKey("fled") && x["fled"] is bool && (bool)x["fled"];
+                    if (!fled) caught++;
+                    if (x.ContainsKey("dead") && x["dead"] is bool && (bool)x["dead"]) dead++;
+                }
+        d["caught"] = caught; d["dead"] = dead;
+        List<object> team = new List<object>();
+        if (s.ContainsKey("team") && s["team"] is System.Collections.ArrayList)
+            foreach (object o in (System.Collections.ArrayList)s["team"])
+            {
+                Dictionary<string, object> m = o as Dictionary<string, object>;
+                if (m == null) continue;
+                Dictionary<string, object> t = new Dictionary<string, object>();
+                foreach (string k in new[] { "species", "level", "hp", "maxHp", "egg", "nick" }) if (m.ContainsKey(k)) t[k] = m[k];
+                team.Add(t);
+            }
+        d["team"] = team;
+        return d;
     }
 
     static Dictionary<string, object> PickState(Dictionary<string, object> p)
@@ -350,9 +426,15 @@ static class SoulLink
             string t = Topic(l);
             if (topic.StartsWith(t + "/") && !topic.StartsWith(t + "/" + l.Slot + "/") && topic.EndsWith("/signal")) { ReceivedSignal(l, payload); return; }
             if (!topic.StartsWith(t + "/") || topic.StartsWith(t + "/" + l.Slot + "/") || !topic.EndsWith("/state")) continue;
+            if (payload == null || payload.Length == 0)
+            {   // the room's run was cleared (both deleted): my empty slot goes too
+                if (l.Gone && l.RoomId != null) { Log.Write("room " + l.RoomId + ": run cleared by the partner"); Leave(l.Run); }
+                return;
+            }
             string json = Open(l.Secret, payload);
             if (json == null) return;
             Dictionary<string, object> st = Json.Deserialize<Dictionary<string, object>>(json);
+            if (l.Gone && st.ContainsKey("gone") && st["gone"] is bool && (bool)st["gone"]) { ClearRoom(l); return; }   // both deleted
             long at = st.ContainsKey("at") ? Convert.ToInt64(st["at"]) : 0;
             lock (Lock)
             {

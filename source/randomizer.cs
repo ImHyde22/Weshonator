@@ -316,21 +316,24 @@ static partial class Watcher
     }
 
     // the partner's plan, built here: the same game from my library, their settings, their seed or a new one
-    public static string PlanBuild(string roomId, bool deleteOld)
+    public static string PlanBuild(string roomId, bool deleteOld, bool again = false)
     {
         try
         {
-            Dictionary<string, object> p = Friends.Plan(roomId);
+            Dictionary<string, object> p = Friends.Plan(roomId) ?? (again ? Friends.LastPlan(roomId) : null);
             if (p == null) return Err("There's no new run to follow in this room (any more).");
             string kind = Get(p, "game") as string, tid = Convert.ToString(Get(p, "titleId"));
             Dictionary<string, object> g = LibLoad().Where(x => File.Exists(LibPath(x))).FirstOrDefault(x => kind != null && (x["game"] as string) == kind)
                                            ?? LibLoad().Where(x => File.Exists(LibPath(x))).FirstOrDefault(x => !string.IsNullOrEmpty(tid) && Convert.ToString(Get(x, "titleId")) == tid);
             if (g == null) return Err("You need " + (Get(p, "gameName") ?? "their game") + " in your library first – add it under ＋ New run, then build again.");
             LinkInfo old = SoulLink.RoomLink(roomId);
-            if (old != null && Playing(old.Run)) return Err("Quit the game first.");
+            if (old != null && old.Gone) { deleteOld = false; }                   // my old run is deleted already: just an empty slot
+            else if (old != null && Playing(old.Run)) return Err("Quit the game first.");
             string name = ((Get(p, "runName") as string) ?? (string)g["name"]).Trim();
             if (Runs().Any(x => x.Name == name || Regex.IsMatch(x.Name, "^" + Regex.Escape(name) + @"\s+#\d+$"))) name = name + " #" + NextAttempt(name);
             long attempt = Get(p, "attempt") == null ? 0 : Convert.ToInt64(p["attempt"]);
+            if (old != null && File.Exists(SoulLink.PartnerFile(old.Run)))        // follow the attempt they play now
+                try { object pa; Dictionary<string, object> st = Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(SoulLink.PartnerFile(old.Run))); if (st.TryGetValue("attempt", out pa)) attempt = Math.Max(attempt, Convert.ToInt64(pa)); } catch { }
             string res;
             if (Get(p, "ds") is bool && (bool)p["ds"]) res = NewRun(name, null, (string)g["id"]);
             else

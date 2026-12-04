@@ -867,7 +867,7 @@
 
   /* ===== Play page: runs with box art, colour per game ===== */
   #view-play { max-width: max(var(--main-width), 1080px); }
-  .pl-actions { display: grid; grid-template-columns: 2fr 1.3fr 1fr; gap: 12px; }
+  .pl-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
   .pl-act.join { --pc: #ff9ad5; }
   .pl-act.join.open { box-shadow: 0 0 0 3px color-mix(in srgb, #ff9ad5 30%, transparent); }
   .pj-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 8px; }
@@ -876,8 +876,10 @@
   .pl-act i { font-style: normal; width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; font-size: 22px; flex: none;
               background: color-mix(in srgb, var(--pc, #3fa7ff) 22%, transparent); color: var(--pc, #3fa7ff); }
   .pl-act small { display: block; font-weight: 400; font-size: 12.5px; color: var(--muted); margin-top: 2px; }
-  .pl-act.new { --pc: #3ddc97; border: 1px solid color-mix(in srgb, #3ddc97 55%, transparent) !important;
-                background: linear-gradient(135deg, color-mix(in srgb, #3ddc97 16%, var(--panel2)), var(--panel2)) !important; }
+  .pl-act { border: 1px solid color-mix(in srgb, var(--pc, #3fa7ff) 45%, transparent) !important; min-height: 78px;
+            background: linear-gradient(135deg, color-mix(in srgb, var(--pc, #3fa7ff) 14%, var(--panel2)), var(--panel2)) !important; }
+  .pl-act:hover { border-color: var(--pc, #3fa7ff) !important; }
+  .pl-act.new { --pc: #3ddc97; }
   .pl-act.file { --pc: #8fa3ff; }
   .pl-act.open { box-shadow: 0 0 0 3px color-mix(in srgb, #3ddc97 30%, transparent); }
   .pl-stats { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 14px; }
@@ -961,6 +963,109 @@
   .pl-irow button { padding: 0 6px !important; font-size: 11px; line-height: 18px; opacity: .6; } .pl-irow button:hover { opacity: 1; color: #ff6b6b; }
   .pl-hero .starter-chips { margin-top: 8px; } .pl-hero .starter-chips .chip { font-size: 13.5px; padding: 3px 12px; font-weight: 700; border-color: color-mix(in srgb, var(--gc) 50%, transparent); }
   .nr-intro select { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 7px; padding: 4px 6px; font: inherit; }
+
+  /* ===== Play / Rooms tabs ===== */
+  #view-rooms { max-width: max(var(--main-width), 1400px); }
+  .pl-tabs { display: flex; gap: 8px; margin: 4px 0 16px; padding: 5px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); width: fit-content; }
+  .pl-tabs button { position: relative; display: flex; flex-direction: column; align-items: flex-start; padding: 8px 22px !important; border-radius: 12px !important;
+                    font-size: 16px; font-weight: 800; border: 1px solid transparent !important; background: none !important; color: var(--muted); }
+  .pl-tabs button small { font-size: 11.5px; font-weight: 500; }
+  .pl-tabs button:hover { color: var(--text); }
+  .pl-tabs button.sel { color: var(--text); background: var(--panel2) !important; border-color: var(--line) !important; box-shadow: inset 0 -3px 0 #3ddc97; }
+  .pl-tabs button[data-view="rooms"].sel { box-shadow: inset 0 -3px 0 #ff7ac6; }
+  .pl-badge { position: absolute; top: -6px; right: -6px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; background: #ff7ac6; color: #111;
+              font-size: 12px; font-weight: 800; display: grid; place-items: center; box-shadow: 0 0 0 3px var(--bg, #0d1117); }
+  .pl-badge[hidden] { display: none; }
+  details.pl-more > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; }
+  details.pl-more > summary::-webkit-details-marker { display: none; }
+  details.pl-more > summary .step { margin: 0; }
+  details.pl-more > summary::after { content: "▾"; margin-left: auto; color: var(--muted); }
+  details.pl-more[open] > summary { margin-bottom: 10px; } details.pl-more[open] > summary::after { content: "▴"; }
+  /* ===== Rooms ===== */
+  .rm-layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: start; }
+  .rm-side { display: flex; flex-direction: column; gap: 12px; }
+  .rm-side .card { padding: 16px !important; margin: 0; }
+  .rm-card { display: flex; gap: 12px; align-items: center; }
+  .rm-pick { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px !important; border-radius: 14px !important; flex: none; width: 104px;
+             background: radial-gradient(circle at 50% 70%, color-mix(in srgb, #4dd0ff 26%, transparent), transparent 70%), var(--panel2) !important; }
+  .rm-pick span { font-size: 11.5px; color: var(--muted); }
+  .rm-pick:hover span { color: var(--text); }
+  .rm-cardinfo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .rm-cardinfo input { width: 100%; box-sizing: border-box; font-weight: 700; }
+  .rm-cardinfo .fr-code { display: flex; gap: 6px; align-items: center; } .rm-cardinfo code { font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
+  .tr-img { image-rendering: pixelated; display: block; }
+  .tr-img.big { width: 96px; height: 96px; } .tr-img.mini { width: 34px; height: 34px; margin: -6px 0; } .tr-img.flip { transform: scaleX(-1); }
+  .tr-emoji { display: grid; place-items: center; } .tr-emoji.big { width: 96px; height: 96px; font-size: 52px; } .tr-emoji.mini { width: 34px; height: 24px; font-size: 18px; }
+  .ok-dot { color: #3ddc97; } .off-dot { color: #ff6b6b; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #6b7280; margin-right: 5px; vertical-align: middle; }
+  .dot.on { background: #3ddc97; box-shadow: 0 0 6px #3ddc97; }
+  .fr-f.incoming { border: 1px solid color-mix(in srgb, #3ddc97 50%, transparent); border-radius: 10px; padding: 6px; }
+  .rm-roomtabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .rm-roomtabs button { position: relative; padding: 8px 16px !important; border-radius: 12px !important; font-weight: 700; }
+  .rm-roomtabs button.sel { border-color: #ff7ac6 !important; background: color-mix(in srgb, #ff7ac6 16%, var(--panel2)) !important; }
+  .rm-roomtabs .rm-newroom { border-style: dashed !important; color: var(--muted); }
+  .rm-lobby { border-radius: 20px; overflow: hidden; border: 1px solid color-mix(in srgb, #ff7ac6 35%, var(--line)); background: var(--panel); }
+  .rm-banner { position: relative; padding: 18px 22px 16px; color: #fff;
+               background: linear-gradient(135deg, #3a1f6e 0%, #7a2e83 55%, #c2448f 100%); }
+  .rm-banner .kick { font-size: 11px; font-weight: 800; letter-spacing: 1.4px; text-transform: uppercase; opacity: .85; }
+  .rm-banner h2 { margin: 2px 0 0; font-size: 24px; }
+  .rm-banner p { margin: 6px 0 0; opacity: .9; max-width: 640px; }
+  .rm-bannerbtns { position: absolute; top: 14px; right: 16px; }
+  .rm-bannerbtns button { font-size: 12px; padding: 4px 10px !important; background: rgba(0,0,0,.25) !important; color: #fff; border-color: rgba(255,255,255,.3) !important; }
+  .rm-stage { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding: 26px 18px 18px;
+              background: repeating-conic-gradient(color-mix(in srgb, #7a2e83 16%, var(--panel)) 0 25%, color-mix(in srgb, #3a1f6e 10%, var(--panel)) 0 50%) 0 0 / 48px 48px;
+              border-bottom: 1px solid var(--line); }
+  .rm-pad { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; min-width: 0; }
+  .rm-spot { position: relative; width: 120px; height: 112px; display: grid; place-items: end center; }
+  .rm-spot::before { content: ""; position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); width: 110px; height: 26px; border-radius: 50%;
+                     background: radial-gradient(closest-side, color-mix(in srgb, var(--pc, #888) 70%, transparent), transparent); }
+  .rm-spot > * { position: relative; margin-bottom: 8px; }
+  .rm-pad.empty .rm-spot::before { background: none; border: 2px dashed var(--line); }
+  .tr-ghost { width: 64px; height: 84px; border-radius: 32px 32px 12px 12px; display: grid; place-items: center; font-size: 28px; color: var(--muted);
+              border: 2px dashed var(--line); margin-bottom: 14px !important; }
+  .rm-pad.empty { opacity: .55; }
+  .rm-plate { display: flex; flex-direction: column; padding: 4px 14px; border-radius: 10px; background: var(--panel2); border: 1px solid color-mix(in srgb, var(--pc, #888) 45%, var(--line)); min-width: 110px; }
+  .rm-plate b { font-size: 15px; } .rm-plate small { color: var(--muted); font-size: 11.5px; }
+  .rm-bubble { font-size: 11.5px; padding: 3px 10px; border-radius: 999px; background: var(--panel2); color: var(--muted); border: 1px solid var(--line); max-width: 100%;
+               overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rm-bubble.live { color: #3ddc97; border-color: color-mix(in srgb, #3ddc97 50%, transparent); }
+  .rm-bubble.gone { color: #ff9b9b; border-color: color-mix(in srgb, #ff6b6b 45%, transparent); }
+  .rm-pad.norun .rm-spot { opacity: .55; filter: grayscale(.6); }
+  .rm-slot { margin-top: 2px; padding: 10px 12px; border-radius: 10px; border: 2px dashed var(--line); color: var(--muted); font-size: 12px; min-width: 120px; }
+  .rm-warn { color: #ffb84d !important; }
+  .rm-info { display: flex; flex-direction: column; font-size: 12.5px; max-width: 100%; }
+  .rm-info b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .rm-info span { color: var(--muted); font-size: 11.5px; }
+  .rm-team { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; min-height: 30px; }
+  .rm-mon { position: relative; width: 42px; height: 42px; display: grid; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--pc, #888) 10%, transparent); }
+  .rm-mon .micon { width: 46px; height: 46px; object-fit: contain; image-rendering: pixelated; margin: -2px; }
+  .rm-mon small { position: absolute; right: 0; bottom: -2px; font-size: 9.5px; font-weight: 700; color: var(--muted); }
+  .rm-mon.fainted { filter: grayscale(1); opacity: .5; }
+  .rm-stats { display: flex; gap: 12px; font-size: 12px; color: var(--muted); }
+  .rm-next { padding: 18px 22px; }
+  .rm-next .kick { font-size: 11px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; color: #ff7ac6; }
+  .rm-next h3 { margin: 2px 0 8px; font-size: 20px; }
+  .rm-next.plan { background: linear-gradient(120deg, color-mix(in srgb, #3ddc97 14%, var(--panel)), var(--panel) 70%); }
+  .rm-next.plan .kick { color: #3ddc97; }
+  .rm-next .pl-tog { max-width: 520px; }
+  .rm-acts { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+  .rm-big { font-size: 17px; font-weight: 800; padding: 12px 28px !important; border-radius: 12px !important; }
+  .rm-how { display: flex; gap: 8px; flex-wrap: wrap; padding: 12px 22px 16px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted); }
+  .rm-how span { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 180px; }
+  .rm-how b { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, #ff7ac6 22%, transparent); color: #ff7ac6; flex: none; }
+  .rm-steps { display: grid; gap: 10px; padding: 18px 22px; }
+  .rm-step { display: flex; gap: 12px; align-items: center; padding: 10px 14px; border-radius: 12px; background: var(--panel2); }
+  .rm-step i { font-style: normal; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; background: color-mix(in srgb, #ff7ac6 22%, transparent); color: #ff7ac6; flex: none; }
+  .rm-step.done i { background: color-mix(in srgb, #3ddc97 22%, transparent); color: #3ddc97; }
+  .rm-step small { display: block; color: var(--muted); }
+  .rm-empty .rm-acts { padding: 0 22px 20px; margin: 0; }
+  .tr-picker { max-width: 640px !important; max-height: 86vh; overflow-y: auto; }
+  .tr-region { margin-top: 8px; } .tr-region .step { margin: 0 0 4px; }
+  .tr-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tr-grid button { display: flex; flex-direction: column; align-items: center; width: 86px; padding: 4px !important; border-radius: 12px !important; font-size: 12px; }
+  .tr-grid button img { width: 72px; height: 72px; image-rendering: pixelated; }
+  .tr-grid button.sel { border-color: #4dd0ff !important; background: color-mix(in srgb, #4dd0ff 16%, var(--panel2)) !important; }
+  @media (max-width: 980px) { .rm-layout { grid-template-columns: 1fr; } }
+  @media (max-width: 760px) { .rm-stage { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 980px) { .pl-layout { grid-template-columns: 1fr; } .pl-side { position: static; max-height: none; } }
   @media (max-width: 760px) { .pl-actions { grid-template-columns: 1fr; } .pl-hero { flex-wrap: wrap; } }
 </style>
@@ -992,6 +1097,11 @@
     <button class="game" data-view="play">
       <div class="badge" style="background:linear-gradient(135deg,#b48cff,#e3d4ff)">▶</div>
       <div><b>Play</b><span>Your runs and new ones: randomize Ultra Sun / Ultra Moon and more in seconds, solo or SoulLink – then play right here</span></div>
+      <div class="arrow">›</div>
+    </button>
+    <button class="game" data-view="rooms">
+      <div class="badge" style="background:linear-gradient(135deg,#ff7ac6,#ffd0ea)">🏠</div>
+      <div><b>Rooms</b><span>SoulLink with friends: pick your trainer, make a room – one of you starts a run, the other builds the same with one click</span></div>
       <div class="arrow">›</div>
     </button>
     <button class="game" data-view="saveed">
@@ -1102,18 +1212,10 @@
 
 <main id="view-play" hidden>
   <button class="back c-back" data-view="home">‹ All games</button>
-  <header class="c-head">
-    <div class="bolt">⚡</div>
-    <div>
-      <h1>Play</h1>
-      <p class="sub">Your runs, and new ones: pick a game, solo or SoulLink, choose what to randomize – built in seconds.</p>
-    </div>
-  </header>
+  <nav class="pl-tabs"><button class="sel" data-view="play">▶ Play<small>Your runs</small></button><button data-view="rooms">🏠 Rooms<small>SoulLink with friends</small><span class="pl-badge" hidden></span></button></nav>
   <div class="pl-layout">
   <aside class="card pl-side" id="plSide">
-    <p class="step">Profile &amp; friends</p>
-    <div id="frBox"><p class="hint">Loading…</p></div>
-    <p class="step" style="margin-top:18px">Quick settings</p>
+    <p class="step">Quick settings</p>
     <label class="pl-tog"><input type="checkbox" data-pt="autostart"><span>▶ Start the game after a restart<small>Off: the new attempt just shows up here with its three starters – restart again and again until you like them.</small></span></label>
     <label class="pl-tog"><input type="checkbox" data-pt="starters"><span>👀 Show the starters<small>Off: no spoilers on the run cards.</small></span></label>
     <label class="pl-tog"><input type="checkbox" data-pt="autodel"><span>🗑 Restart removes the old attempt<small>To the Recycle Bin – only the attempt you restart from, never other runs.</small></span></label>
@@ -1125,9 +1227,9 @@
   <div class="pl-main">
   <section class="card">
     <div class="pl-actions">
-      <button id="playNew" class="pl-act new"><i>＋</i><span>New run<small>Pick a game, solo or SoulLink, choose what to randomize – built in seconds.</small></span></button>
-      <button id="playFile" class="pl-act file" title="Play a ROM without making a run"><i>📂</i><span>Open a ROM file<small>Just play, no run.</small></span></button>
-      <button id="playJoin" class="pl-act join" title="Join a partner's SoulLink with their invite code"><i>🔗</i><span>Join a SoulLink<small>Got an invite code? Start here.</small></span></button>
+      <button id="playNew" class="pl-act new"><i>＋</i><span>New run<small>Pick a game and what to randomize – solo or SoulLink.</small></span></button>
+      <button id="playJoin" class="pl-act join" title="Join a partner's SoulLink with their invite code"><i>🔗</i><span>Join a SoulLink<small>Got an invite code from your partner?</small></span></button>
+      <button id="playFile" class="pl-act file" title="Play a ROM without making a run"><i>📂</i><span>Open a ROM file<small>Just play it – no run, no tracking.</small></span></button>
     </div>
     <div id="playJoinBox" class="nr" hidden>
       <p class="step">Join your partner's SoulLink</p>
@@ -1177,17 +1279,17 @@
     <div id="playStatus" class="se-warn" hidden></div>
     <div id="playRuns" style="margin-top:10px"><p class="hint">Loading…</p></div>
   </section>
-  <section class="card">
-    <p class="step">Game extras</p>
+  <details class="card pl-more">
+    <summary><span class="step">Game extras</span><span class="hint">Volt White 2 Redux encounters · ROM extras for DS runs</span></summary>
     <div class="play-more">
       <button data-view="vw2">⚡ Volt White 2 Redux encounters ›</button>
       <button data-view="roms">ROM extras for DS runs ›</button>
     </div>
     <p class="hint" style="margin-top:8px">Volt White 2 Redux's legendaries, starters, gifts and eggs are randomized by Weshonator's own randomizer; the ROM extras
       (max friendship, fast eggs, Rare Candies) go into new DS runs. 3DS runs have these switches in their own settings above.</p>
-  </section>
-  <section class="card">
-    <p class="step">Controls</p>
+  </details>
+  <details class="card pl-more">
+    <summary><span class="step">Controls</span><span class="hint">Keyboard and controller</span></summary>
     <div class="play-keys">
       <span><kbd>↑↓←→</kbd> D-pad</span><span><kbd>X</kbd> A</span><span><kbd>Z</kbd> B</span><span><kbd>S</kbd> X</span><span><kbd>A</kbd> Y</span>
       <span><kbd>Q</kbd> L</span><span><kbd>W</kbd> R</span><span><kbd>Enter</kbd> Start</span><span><kbd>Shift</kbd> / <kbd>Backspace</kbd> Select</span>
@@ -1195,8 +1297,23 @@
       <span><kbd>F11</kbd> full screen</span><span><kbd>Ctrl</kbd>+<kbd>R</kbd> reset</span>
     </div>
     <p class="hint" style="margin-top:8px">Xbox / XInput controllers work too (Nintendo layout: the right button is A); the right trigger fast-forwards.</p>
-  </section>
+  </details>
   </div>
+  </div>
+</main>
+
+<main id="view-rooms" hidden>
+  <button class="back c-back" data-view="home">‹ All games</button>
+  <nav class="pl-tabs"><button data-view="play">▶ Play<small>Your runs</small></button><button class="sel" data-view="rooms">🏠 Rooms<small>SoulLink with friends</small><span class="pl-badge" hidden></span></button></nav>
+  <div class="rm-layout">
+    <aside class="rm-side">
+      <section class="card rm-me" id="rmMe"><p class="hint">Loading…</p></section>
+      <section class="card" id="frBox"><p class="hint">Loading…</p></section>
+    </aside>
+    <div class="rm-main">
+      <div class="rm-roomtabs" id="rmTabs"></div>
+      <div id="rmLobby"></div>
+    </div>
   </div>
 </main>
 
@@ -5542,8 +5659,19 @@ async function runRestart(btn, runId, inGame, opts) {
   gameStart(p);
 }
 // ---- profile, friends and rooms (Home\friends.json in the tray; everything goes through the encrypted relays) ----
-const FR = { st: null };
+const FR = { st: null, room: null };
 const AVATARS = ["⚡", "🔥", "💧", "🌿", "🌙", "☀️", "👻", "🐉", "🧊", "🪨", "⭐", "🎮", "🦊", "🐱", "🐸", "🐧"];
+// trainers to pick from: the main games' heroes (Pokémon Showdown's trainer pictures; offline: your emoji instead)
+const TRAINERS = [["red", "Red", "Kanto"], ["leaf-gen3", "Leaf", "Kanto"], ["ethan", "Ethan", "Johto"], ["lyra", "Lyra", "Johto"], ["kris", "Kris", "Johto"],
+  ["brendan", "Brendan", "Hoenn"], ["may", "May", "Hoenn"], ["lucas", "Lucas", "Sinnoh"], ["dawn", "Dawn", "Sinnoh"], ["hilbert", "Hilbert", "Unova"], ["hilda", "Hilda", "Unova"],
+  ["nate", "Nate", "Unova"], ["rosa", "Rosa", "Unova"], ["calem", "Calem", "Kalos"], ["serena", "Serena", "Kalos"], ["elio", "Elio", "Alola"], ["selene", "Selene", "Alola"],
+  ["victor", "Victor", "Galar"], ["gloria", "Gloria", "Galar"], ["florian-s", "Florian", "Paldea"], ["juliana-s", "Juliana", "Paldea"]];
+const ROOM_MAX = 4;                                               // room slots shown (rooms are 2 players for now)
+const trainerUrl = (id) => "https://play.pokemonshowdown.com/sprites/trainers/" + encodeURIComponent(id) + ".png";
+function trainerPic(t, avatar, cls) {
+  const fb = `<span class="tr-emoji ${cls || ""}">${esc(avatar || "🙂")}</span>`;
+  return t ? `<img class="tr-img ${cls || ""}" src="${trainerUrl(t)}" alt="" draggable="false" onerror="this.outerHTML=this.dataset.fb" data-fb="${esc(fb)}">` : fb;
+}
 async function frCall(path, q) {
   const r = await (await fetch(syncUrl("/friends" + path, q || ""), { cache: "no-store" })).json();
   if (r.error) throw new Error(r.error);
@@ -5554,44 +5682,242 @@ function frLoad() { if (SYNC) frCall("").catch(() => { $("frBox").innerHTML = `<
 function frRender() {
   const s = FR.st;
   if (!s) return;
+  const ae = document.activeElement, busy = ae && ae.tagName === "INPUT" && ae.type === "text" && ae.closest("#rmMe, #frBox");
   const fr = s.friends || [];
   const inc = fr.filter(f => f.status === "incoming"), ok = fr.filter(f => f.status === "friend"), sent = fr.filter(f => f.status === "sent");
-  const friend = f => `<div class="fr-f"><div class="row"><span>${esc(f.avatar)}</span><b>${esc(f.name)}</b>
-      ${f.status === "incoming" ? `<button data-fr="accept" data-id="${esc(f.id)}">Accept</button><button data-fr="remove" data-id="${esc(f.id)}" title="Decline">✕</button>`
-        : f.status === "sent" ? `<span class="hint">waiting…</span><button data-fr="remove" data-id="${esc(f.id)}" title="Cancel">✕</button>`
-        : `<button data-fr="room" data-id="${esc(f.id)}" data-name="${esc(f.name)}" title="A room links every run you two build in it – no codes">＋ Room</button><button data-fr="remove" data-id="${esc(f.id)}" data-name="${esc(f.name)}" title="Remove friend">✕</button>`}</div>
-      ${(f.rooms || []).map(r => `<div class="fr-room">🏠 <span>${esc(r.name)}${r.run ? "" : ` <small class="hint">– no run yet</small>`}</span><button data-fr="newrun" data-room="${esc(r.id)}" title="Build a run in this room">＋ Run</button><button data-fr="unroom" data-room="${esc(r.id)}" data-name="${esc(r.name)}" title="Remove the room">✕</button></div>`).join("")}</div>`;
-  $("frBox").innerHTML = `<div class="fr-me"><button class="fr-av" data-fr="avatar" title="Change your picture">${esc(s.me.avatar)}</button>
-      <input id="frName" value="${esc(s.me.name)}" maxlength="24" title="Your name – your friends see it"></div>
-    <div class="fr-code"><span class="hint">Friend code</span><code>${esc(s.me.code)}</code><button data-fr="copy" title="Copy your friend code">Copy</button></div>
-    <div class="fr-add"><input id="frAddCode" placeholder="Add a friend: WESHF-…" spellcheck="false"><button data-fr="add">Add</button></div>
-    <p class="hint" id="frNote" style="margin:6px 0 0"></p>
-    <div class="fr-list">${inc.map(friend).join("")}${ok.map(friend).join("")}${sent.map(friend).join("")}</div>
-    ${fr.length ? "" : `<p class="hint" style="margin-top:8px">Swap friend codes with your partner. Then make a 🏠 room together: every run you build in it is SoulLinked by itself.</p>`}`;
+  const waiting = frRooms().filter(r => r.plan).length;
+  document.querySelectorAll(".pl-tabs .pl-badge").forEach(b => { b.hidden = !waiting; b.textContent = waiting; b.title = "A friend started a run – build yours in Rooms"; });
+  if (!busy) {
+    const t = TRAINERS.find(x => x[0] === s.me.trainer);
+    $("rmMe").innerHTML = `<p class="step">Your trainer card</p>
+      <div class="rm-card">
+        <button class="rm-pick" data-fr="trainer" title="Choose your trainer">${trainerPic(s.me.trainer, s.me.avatar, "big")}<span>${t ? "Change" : "Pick your trainer"}</span></button>
+        <div class="rm-cardinfo">
+          <label class="hint">Name</label><input id="frName" value="${esc(s.me.name)}" maxlength="24" title="Your name – your friends see it">
+          <label class="hint">Friend code</label><div class="fr-code"><code>${esc(s.me.code)}</code><button data-fr="copy" title="Copy your friend code">Copy</button></div>
+        </div>
+      </div>
+      <p class="hint" style="margin:8px 0 0">${t ? `${esc(t[1])} from ${esc(t[2])}` : "Your trainer stands in every room you're in."} · Relays ${s.relays ? `<span class="ok-dot">● connected</span>` : `<span class="off-dot">● offline</span>`}</p>`;
+    const friend = f => `<div class="fr-f ${f.status}"><div class="row">${trainerPic(f.trainer, f.avatar, "mini")}<b>${esc(f.name)}</b>
+        ${f.status === "friend" ? `<span class="dot ${f.online ? "on" : ""}" title="${f.online ? "Online" : "Offline"}"></span>` : ""}
+        ${f.status === "incoming" ? `<button class="btn-go" style="--gc:#3ddc97" data-fr="accept" data-id="${esc(f.id)}">Accept</button><button data-fr="remove" data-id="${esc(f.id)}" title="Decline">✕</button>`
+          : f.status === "sent" ? `<span class="hint">waiting for them…</span><button data-fr="remove" data-id="${esc(f.id)}" title="Cancel">✕</button>`
+          : `<button data-fr="room" data-id="${esc(f.id)}" data-name="${esc(f.name)}" title="Make a room with ${esc(f.name)}">＋ Room</button><button data-fr="remove" data-id="${esc(f.id)}" data-name="${esc(f.name)}" title="Remove friend">✕</button>`}</div>
+        ${f.status === "incoming" ? `<small class="hint">wants to be friends</small>` : ""}</div>`;
+    $("frBox").innerHTML = `<p class="step">Friends</p>
+      <div class="fr-add"><input id="frAddCode" placeholder="Their friend code: WESHF-…" spellcheck="false"><button data-fr="add">Add</button></div>
+      <p class="hint" id="frNote" style="margin:6px 0 0"></p>
+      <div class="fr-list">${inc.map(friend).join("")}${ok.map(friend).join("")}${sent.map(friend).join("")}</div>
+      ${fr.length ? "" : `<p class="hint" style="margin-top:8px">Send your friend code to your partner and add theirs – they get the request even when they're offline.</p>`}`;
+  }
+  rmRender();
 }
-$("frBox").addEventListener("change", (e) => { if (e.target.id === "frName") frCall("/profile", "&a=" + encodeURIComponent(e.target.value)).catch(err => frNote(err.message)); });
+// ---- Rooms tab: one tab per room, the lobby with every trainer in it and what to do next ----
+function rmRender() {
+  const s = FR.st;
+  if (!s || !$("rmLobby")) return;
+  const rooms = frRooms();
+  if (!rooms.some(r => r.id === FR.room)) FR.room = (rooms.find(r => r.plan) || rooms[0] || {}).id || null;
+  const friends = (s.friends || []).filter(f => f.status === "friend");
+  $("rmTabs").innerHTML = rooms.map(r => `<button class="${r.id === FR.room ? "sel" : ""}" data-rm="pick" data-room="${esc(r.id)}">🏠 ${esc(r.name)}${r.plan ? `<span class="pl-badge">!</span>` : ""}</button>`).join("")
+    + (friends.length ? `<button class="rm-newroom" data-rm="newroom">＋ New room</button>` : "");
+  const r = rooms.find(x => x.id === FR.room);
+  if (!r) {
+    const step = (n, done, t, d) => `<div class="rm-step ${done ? "done" : ""}"><i>${done ? "✓" : n}</i><div><b>${t}</b><small>${d}</small></div></div>`;
+    $("rmLobby").innerHTML = `<div class="rm-lobby rm-empty"><div class="rm-banner"><span class="kick">Rooms</span><h2>Play SoulLink together</h2>
+        <p>A room links every run you and your friend build in it – no invite codes. One of you starts a run, the other gets one button to build the same.</p></div>
+      <div class="rm-steps">${step(1, !!s.me.trainer, "Pick your trainer", "On your trainer card (left).")}
+        ${step(2, friends.length > 0, "Add your partner", "Swap friend codes and add each other.")}
+        ${step(3, false, "Make a room", friends.length ? "＋ Room next to your friend, or here:" : "Once you're friends.")}</div>
+      ${friends.length ? `<div class="rm-acts"><button class="rm-big btn-go" style="--gc:#ff7ac6" data-rm="newroom">🏠 Make a room</button></div>` : ""}</div>`;
+    return;
+  }
+  const meSt = r.me || {}, themSt = r.them || {};
+  const pad = (who, st, side) => {
+    if (!who) return `<div class="rm-pad empty"><div class="rm-spot"><span class="tr-ghost">?</span></div><div class="rm-plate"><b>Free spot</b><small>Up to ${ROOM_MAX} trainers – coming later</small></div></div>`;
+    const gone = !!st.gone, has = !!st.runName && !gone;
+    const live = gone ? "🗑 Run deleted" : st.playing ? (st.inBattle ? "⚔ In a battle" : "▶ Playing") + (st.place ? " · " + esc(st.place) : "") : has ? "Ready" : "No run yet";
+    const team = (st.team || []).slice(0, 6).map(m => `<span class="rm-mon ${m.hp === 0 ? "fainted" : ""}" title="${esc(m.nick || "")} Lv. ${m.level || "?"}">${m.egg ? "🥚" : monIcon(m.species)}<small>${m.level || ""}</small></span>`).join("");
+    return `<div class="rm-pad ${side} ${has ? "" : "norun"}" style="--pc:${side === "me" ? "#4dd0ff" : "#ff7ac6"}">
+      <div class="rm-bubble ${st.playing && has ? "live" : ""} ${gone ? "gone" : ""}">${live}</div>
+      <div class="rm-spot">${trainerPic(who.trainer, who.avatar, side === "me" ? "big flip" : "big")}</div>
+      <div class="rm-plate"><b>${esc(who.name)}</b>${side === "me" ? `<small>You</small>` : `<small><span class="dot ${who.online ? "on" : ""}"></span>${who.online ? "Online" : "Offline"}</small>`}</div>
+      <div class="rm-info">${has ? `<b>${esc(st.runName)}</b><span>${esc(st.game || "")}</span>` : `<div class="rm-slot">${gone ? (side === "me" ? "Your run was deleted" : "Deleted their run") : "No run here yet"}</div>`}</div>
+      ${has ? `<div class="rm-team">${team || `<span class="hint">no team yet</span>`}</div><div class="rm-stats"><span title="Caught">◓ ${st.caught || 0}</span><span title="Lost">✝ ${st.dead || 0}</span></div>` : ""}
+    </div>`;
+  };
+  const partner = friends.find(f => (f.rooms || []).some(x => x.id === r.id)) || { name: r.friend, avatar: "🙂" };
+  const others = [partner];
+  const pads = [pad(s.me, meSt, "me")];
+  for (let i = 1; i < ROOM_MAX - others.length; i++) pads.push(pad(null));
+  others.forEach(o => pads.push(pad(o, themSt, "them")));
+  // what to do next: exactly one big button
+  const myRun = r.run ? (PLAY.runs || []).find(x => x.id === r.run) : null;
+  const theirsThere = !!themSt.runName && !themSt.gone;
+  let next;
+  if (r.plan) {
+    const p = r.plan, same = p.seedMode === "same";
+    next = `<div class="rm-next plan"><span class="kick">${esc(p.name || partner.name)} started a run</span><h3>${esc(p.runName || p.gameName || "New run")}</h3>
+      <div class="la-plan"><span>🎮 ${esc(p.gameName || "their game")}</span><span>⚙️ ${p.ds ? "not randomized" : "their randomizer settings"}</span>
+        ${p.ds ? "" : `<span>🎲 ${same ? "the same seed – the exact same game" : "your own seed – same settings, different encounters"}</span>`}</div>
+      ${r.run ? `<label class="pl-tog"><input type="checkbox" id="rmDel" ${pt("autodel") ? "checked" : ""}><span>🗑 Remove my current run in this room<small>To the Recycle Bin. Off: it stays on the Play page, unlinked.</small></span></label>` : ""}
+      <p class="hint" id="rmNote"></p>
+      <div class="rm-acts"><button class="rm-big btn-go" style="--gc:#3ddc97" data-rm="build">＋ Build my run</button><button data-rm="skip" title="Don't build this run (the room stays)">Skip this run</button></div>
+      <p class="hint">If you're playing, your game is saved and closed first.</p></div>`;
+  } else if (!r.run && theirsThere) {
+    const p = r.rebuild;
+    next = `<div class="rm-next plan"><span class="kick">${r.gone ? "Your run was deleted" : "Join their run"}</span><h3>${esc(partner.name)} still plays “${esc(themSt.runName)}”</h3>
+      ${p ? `<div class="la-plan"><span>🎮 ${esc(p.gameName || themSt.game || "their game")}</span><span>⚙️ ${p.ds ? "not randomized" : "the same randomizer settings"}</span>
+        ${p.ds ? "" : `<span>🎲 ${p.seedMode === "same" ? "the same seed – the exact same game" : "your own seed – same settings, different encounters"}</span>`}</div>
+        <p class="hint" id="rmNote">Built right away and linked back into this room – on ${esc(partner.name)}'s current attempt.</p>
+        <div class="rm-acts"><button class="rm-big btn-go" style="--gc:#3ddc97" data-rm="rebuild">＋ Build my run again</button></div>`
+      : `<p class="hint" id="rmNote">Build a run with the same game – it links up with theirs in this room.</p>
+        <div class="rm-acts"><button class="rm-big btn-go" style="--gc:#3ddc97" data-rm="newrun">＋ Build my run</button></div>`}</div>`;
+  } else if (r.run) {
+    next = `<div class="rm-next"><span class="kick">Your run in this room</span><h3>${esc(meSt.runName || (myRun && myRun.name) || "Your run")}</h3>
+      ${themSt.gone ? `<p class="hint rm-warn">${esc(partner.name)} deleted their run. Yours stays in the room – when they build again, it links up. If you delete yours too, the room is cleared.</p>` : ""}
+      <p class="hint" id="rmNote">Catches on the same route are linked with ${esc(partner.name)}'s. Restarting sends ${esc(partner.name)} the new attempt – they build theirs with one click.</p>
+      <div class="rm-acts"><button class="rm-big btn-go" style="--gc:#3ddc97" data-rm="play" data-run="${esc(r.run)}">▶ Play</button>
+        <button class="btn-restart" data-rm="restart" data-run="${esc(r.run)}">⟲ Restart together</button>
+        <button data-rm="newrun" title="Pick a different game or settings – ${esc(partner.name)} is asked to build it too">＋ Start a different run</button></div></div>`;
+  } else {
+    next = `<div class="rm-next"><span class="kick">Next</span><h3>Start a run in this room</h3>
+      <p class="hint">You pick the game and the randomizer settings – and whether you both get the same seed. ${esc(partner.name)} is asked right away to build the same.</p>
+      ${themSt.runName ? `<p class="hint">${esc(partner.name)} plays “${esc(themSt.runName)}” here – build yours with the same game to link it.</p>` : ""}
+      <div class="rm-acts"><button class="rm-big btn-go" style="--gc:#3ddc97" data-rm="newrun">＋ Start a run</button></div></div>`;
+  }
+  $("rmLobby").innerHTML = `<div class="rm-lobby">
+    <div class="rm-banner"><span class="kick">SoulLink room · ${1 + others.length} / ${ROOM_MAX} trainers</span><h2>${esc(r.name)}</h2>
+      <div class="rm-bannerbtns"><button data-rm="unroom" data-name="${esc(r.name)}" title="Remove this room">Remove room</button></div></div>
+    <div class="rm-stage">${pads.join("")}</div>
+    ${next}
+    <div class="rm-how"><span><b>1</b> One of you starts a run</span><span><b>2</b> The other builds it with one click</span><span><b>3</b> Same-route catches link by themselves</span></div>
+  </div>`;
+}
+$("rmTabs").addEventListener("click", (e) => rmClick(e));
+$("rmLobby").addEventListener("click", (e) => rmClick(e));
+function rmNote(t) { const n = $("rmNote"); if (n) { n.textContent = t; n.style.color = "var(--warn,#e0a030)"; } }
+async function rmClick(e) {
+  const b = e.target.closest("[data-rm]");
+  if (!b) return;
+  const k = b.dataset.rm, r = frRooms().find(x => x.id === FR.room);
+  try {
+    if (k === "pick") { FR.room = b.dataset.room; rmRender(); return; }
+    if (k === "newroom") return rmNewRoom();
+    if (!r) return;
+    if (k === "unroom") { if (!confirm(`Remove the room “${b.dataset.name}”? Its current run stays, unlinked.`)) return; await frCall("/unroom", "&a=" + encodeURIComponent(r.id)); return; }
+    if (k === "newrun") return nrOpenForRoom(r.id);
+    if (k === "skip") { if (!confirm("Skip this run? You won't be asked about it again (a newer run in the room still asks).")) return; await frCall("/skipplan", "&a=" + encodeURIComponent(r.id)); return; }
+    if (k === "build") { const del = !!($("rmDel") && $("rmDel").checked); await planBuild(r.plan, del, b, rmNote); return; }
+    if (k === "rebuild") { await planBuild(r.rebuild, false, b, rmNote, true); return; }
+    if (k === "play") {
+      b.disabled = true;
+      const g = await (await fetch(syncUrl("/game"), { cache: "no-store" })).json().catch(() => ({}));
+      const p = g && g.ok && g.run === b.dataset.run ? g : await (await fetch(syncUrl("/play", "&run=" + encodeURIComponent(b.dataset.run)), { cache: "no-store" })).json();
+      b.disabled = false;
+      if (p.ok) gameStart(p); else rmNote(p.error || "Couldn't start it.");
+      return;
+    }
+    if (k === "restart") {
+      const g = await (await fetch(syncUrl("/game"), { cache: "no-store" })).json().catch(() => ({}));
+      if (g && g.ok) { if (!confirm("Your game is still running – save and close it, then restart?")) return; await gameCloseFirst(rmNote); }
+      await runRestart(b, b.dataset.run, false);
+      frLoad();
+    }
+  } catch (err) { rmNote(err.message); }
+}
+async function rmNewRoom() {
+  const friends = ((FR.st && FR.st.friends) || []).filter(f => f.status === "friend");
+  if (!friends.length) return;
+  let f = friends[0];
+  if (friends.length > 1) {
+    const pick = prompt("A room with which friend?\n" + friends.map((x, i) => `${i + 1}. ${x.name}`).join("\n"), "1");
+    if (pick === null) return;
+    f = friends[parseInt(pick, 10) - 1];
+    if (!f) return;
+  }
+  const name = prompt(`Name of the room with ${f.name}:`, `${FR.st.me.name} & ${f.name}`);
+  if (name === null) return;
+  const res = await frCall("/room", "&a=" + encodeURIComponent(f.id) + "&b=" + encodeURIComponent(name));
+  if (res.room) { FR.room = res.room; rmRender(); }
+}
+// pick a trainer: a grid of the main games' heroes
+function trainerPicker() {
+  const m = document.createElement("div");
+  m.className = "link-ask";
+  const cur = FR.st && FR.st.me.trainer;
+  const regions = [...new Set(TRAINERS.map(t => t[2]))];
+  m.innerHTML = `<div class="link-ask-card tr-picker"><h3>Choose your trainer</h3><p class="hint">Your friends see them in your rooms.</p>
+    ${regions.map(g => `<div class="tr-region"><span class="step">${g}</span><div class="tr-grid">${TRAINERS.filter(t => t[2] === g).map(t =>
+      `<button class="${t[0] === cur ? "sel" : ""}" data-tr="${t[0]}"><img src="${trainerUrl(t[0])}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><span>${t[1]}</span></button>`).join("")}</div></div>`).join("")}
+    <div style="display:flex;justify-content:flex-end;margin-top:10px"><button class="tr-close">Close</button></div></div>`;
+  document.body.appendChild(m);
+  m.addEventListener("click", async (e) => {
+    if (e.target === m || e.target.closest(".tr-close")) { m.remove(); return; }
+    const b = e.target.closest("[data-tr]");
+    if (!b) return;
+    m.remove();
+    try { await frCall("/profile", "&c=" + encodeURIComponent(b.dataset.tr)); } catch (err) { frNote(err.message); }
+  });
+}
+// the partner's run plan, built here: the game is saved and closed first if it's running
+async function gameCloseFirst(say) {
+  let g = null;
+  try { g = await (await fetch(syncUrl("/game"), { cache: "no-store" })).json(); } catch (e) {}
+  if (!g || !g.ok) return;
+  say && say("Saving and closing your game…");
+  const viaPage = G.ws && G.ws.readyState === 1;
+  if (viaPage) {
+    G.quitting = true; G.off = true; shStop(); gameSend({ t: "quit" });
+    setTimeout(() => { try { G.ws && G.ws.close(); } catch (e) {} }, 300);
+    $("gPower").textContent = "▶ On";
+    if (!$("view-game").hidden) gameOffScreen("Saving and closing the game…");
+  }
+  for (let i = 0; i < (viaPage ? 40 : 4); i++) {
+    await new Promise(res => setTimeout(res, 500));
+    try { const x = await (await fetch(syncUrl("/game"), { cache: "no-store" })).json(); if (!x.ok) return; } catch (e) {}
+  }
+  try { await fetch(syncUrl("/game/kill"), { cache: "no-store" }); } catch (e) {}       // it didn't close by itself
+  await new Promise(res => setTimeout(res, 800));
+}
+async function planBuild(p, del, btn, say, again) {
+  const label = btn.textContent;
+  btn.disabled = true; btn.textContent = "Building…";
+  try {
+    await gameCloseFirst(say);
+    btn.textContent = "Building…";
+    const r = await frCall("/planbuild", "&a=" + encodeURIComponent(p.room) + (del ? "&del=1" : "") + (again ? "&again=1" : ""));
+    const res = r.build || {};
+    if (res.error) { say(res.error); btn.disabled = false; btn.textContent = label; return false; }
+    if (!$("view-game").hidden) showView("play");
+    playMsg(`Building “${res.name}” with ${p.name || "your partner"}'s settings – linked in the room.` + (res.deleteError ? " (The old run couldn't be removed: " + res.deleteError + ")" : ""));
+    playLoad();
+    return true;
+  } catch (err) { say(err.message); btn.disabled = false; btn.textContent = label; return false; }
+}
+$("rmMe").addEventListener("change", (e) => { if (e.target.id === "frName") frCall("/profile", "&a=" + encodeURIComponent(e.target.value)).catch(err => frNote(err.message)); });
+$("rmMe").addEventListener("click", (e) => frClick(e));
+$("frBox").addEventListener("click", (e) => frClick(e));
 function frNote(t) { const n = $("frNote"); if (n) n.textContent = t; }
-$("frBox").addEventListener("click", async (e) => {
+async function frClick(e) {
   const b = e.target.closest("[data-fr]");
   if (!b) return;
   const k = b.dataset.fr;
   try {
     if (k === "copy") { navigator.clipboard.writeText(FR.st.me.code); b.textContent = "Copied ✓"; return; }
-    if (k === "avatar") { const i = AVATARS.indexOf(FR.st.me.avatar); await frCall("/profile", "&b=" + encodeURIComponent(AVATARS[(i + 1) % AVATARS.length])); return; }
+    if (k === "trainer") return trainerPicker();
     if (k === "add") { await frCall("/add", "&a=" + encodeURIComponent($("frAddCode").value)); frNote("Request sent – it shows up for them even if they're offline."); return; }
     if (k === "accept") { await frCall("/accept", "&a=" + encodeURIComponent(b.dataset.id)); return; }
     if (k === "remove") { if (b.dataset.name && !confirm(`Remove ${b.dataset.name} from your friends? Your rooms with them close too.`)) return; await frCall("/remove", "&a=" + encodeURIComponent(b.dataset.id)); return; }
     if (k === "room") {
       const name = prompt(`Name of the room with ${b.dataset.name}:`, `${FR.st.me.name} & ${b.dataset.name}`);
       if (name === null) return;
-      await frCall("/room", "&a=" + encodeURIComponent(b.dataset.id) + "&b=" + encodeURIComponent(name));
-      frNote("Room made – build a run in it with ＋ Run.");
+      const res = await frCall("/room", "&a=" + encodeURIComponent(b.dataset.id) + "&b=" + encodeURIComponent(name));
+      if (res.room) { FR.room = res.room; rmRender(); }
       return;
     }
-    if (k === "unroom") { if (!confirm(`Remove the room “${b.dataset.name}”? Its current run stays, unlinked.`)) return; await frCall("/unroom", "&a=" + encodeURIComponent(b.dataset.room)); return; }
-    if (k === "newrun") nrOpenForRoom(b.dataset.room);
   } catch (err) { frNote(err.message); }
-});
+}
 // the New run form: SoulLink mode can pick a room
 function frRooms() { return (FR.st && FR.st.friends || []).filter(f => f.status === "friend").flatMap(f => (f.rooms || []).map(r => Object.assign({ friend: f.name }, r))); }
 function nrRoomsRender() {
@@ -5625,7 +5951,8 @@ async function frLinkRun(run, room, follow) {
   try { await frCall("/linkrun", "&a=" + encodeURIComponent(run) + "&b=" + encodeURIComponent(room) + (follow ? "&follow=1" : "")); playMsg("Linked in the room – your partner sees this run."); }
   catch (e) { playMsg("Couldn't link it in the room: " + e.message); }
 }
-setInterval(() => { if (!$("view-play").hidden && !document.activeElement.closest?.("#frBox")) frLoad(); }, 8000);
+setInterval(() => { if (!$("view-play").hidden || !$("view-rooms").hidden) frLoad(); }, 8000);
+document.querySelectorAll('[data-view="rooms"]').forEach(b => b.addEventListener("click", () => setTimeout(() => { frLoad(); if (!PLAY.runs.length) playLoad(); }, 0)));
 // SoulLink: the partner started a new attempt → ask once (anywhere in the app) whether to start one too
 const LINKASK = { open: null };
 async function linkAskPoll() {
@@ -5665,7 +5992,8 @@ async function linkAskShow(p) {
     const del = m.querySelector(".la-del").checked;
     const inGame = !$("view-game").hidden && G.info && G.info.run === p.run;
     if (!inGame) {
-      try { const g = await (await fetch(syncUrl("/game"), { cache: "no-store" })).json(); if (g.ok && g.run === p.run) { m.querySelector(".la-note").textContent = "This run is still running – quit the game first."; return; } } catch (e) {}
+      const b = m.querySelector(".la-yes"); b.disabled = true;
+      await gameCloseFirst((t) => { m.querySelector(".la-note").textContent = t; });
     }
     close();
     runRestart(inGame ? $("gEnd") : $("playNew"), p.run, inGame, { follow: true, del });
@@ -5685,26 +6013,21 @@ function linkAskPlan(p) {
         <span>⚙️ ${p.ds ? "not randomized" : "their randomizer settings"}</span>
         ${p.ds ? "" : `<span>🎲 ${same ? "the same seed – the exact same game as theirs" : "your own seed – same settings, different encounters &amp; items"}</span>`}
       </div>
-      <p class="hint">Yours is built right away and linked in the room – no codes.</p>
+      <p class="hint">Yours is built right away and linked in the room – no codes.<b class="la-closes" hidden> Your game is saved and closed first.</b></p>
       ${p.run ? `<label class="pl-tog" style="margin:10px 0"><input type="checkbox" class="la-del" ${pt("autodel") ? "checked" : ""}><span>🗑 Remove my current run in the room<small>To the Recycle Bin. Off: it stays on the Play page, unlinked.</small></span></label>` : ""}
       <p class="hint la-note" style="color:var(--warn,#e0a030)"></p>
-      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button class="la-no">Not now</button><button class="la-yes btn-go" style="--gc:#3ddc97;font-weight:800">＋ Build my run</button></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button class="la-no" title="It waits in 🏠 Rooms – build it there whenever you're ready">Later</button><button class="la-yes btn-go" style="--gc:#3ddc97;font-weight:800">＋ Build my run</button></div>
+      <p class="hint" style="margin:6px 0 0;text-align:right">Later: it waits for you in 🏠 Rooms.</p>
     </div>`;
   document.body.appendChild(m);
+  fetch(syncUrl("/game"), { cache: "no-store" }).then(r => r.json()).then(g => { if (g.ok) m.querySelector(".la-closes").hidden = false; }).catch(() => {});
   const close = () => { m.remove(); LINKASK.open = null; };
-  m.querySelector(".la-no").addEventListener("click", () => { fetch(syncUrl("/link/dismiss", "&room=" + encodeURIComponent(p.room)), { cache: "no-store" }).catch(() => {}); close(); });
+  m.querySelector(".la-no").addEventListener("click", () => { fetch(syncUrl("/link/dismiss", "&room=" + encodeURIComponent(p.room)), { cache: "no-store" }).then(() => frLoad()).catch(() => {}); close(); });
   m.querySelector(".la-yes").addEventListener("click", async (e) => {
     const b = e.currentTarget, del = !!(m.querySelector(".la-del") && m.querySelector(".la-del").checked);
-    b.disabled = true; b.textContent = "Building…";
-    try {
-      const r = await frCall("/planbuild", "&a=" + encodeURIComponent(p.room) + (del ? "&del=1" : ""));
-      const res = r.build || {};
-      if (res.error) { m.querySelector(".la-note").textContent = res.error; b.disabled = false; b.textContent = "＋ Build my run"; return; }
-      close();
-      if ($("view-play").hidden && $("view-game").hidden) showView("play");
-      playMsg(`Building “${res.name}” with ${p.name || "your partner"}'s settings – linked in the room.` + (res.deleteError ? " (The old run couldn't be removed: " + res.deleteError + ")" : ""));
-      playLoad();
-    } catch (err) { m.querySelector(".la-note").textContent = err.message; b.disabled = false; b.textContent = "＋ Build my run"; }
+    m.querySelector(".la-no").disabled = true;
+    const say = (t) => { m.querySelector(".la-note").textContent = t; };
+    if (await planBuild(p, del, b, say)) close(); else m.querySelector(".la-no").disabled = false;
   });
 }
 // a new run (not a restart) in a room: build one too? – opens New run with the room (and their game, if I have it)

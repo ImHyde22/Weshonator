@@ -23,6 +23,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -59,6 +60,16 @@ static class Program
     [STAThread]                                        // must stay right above Main: WebView2 needs this thread mode
     static int Main(string[] args)
     {
+        // Started from inside another app's package (e.g. a tool running in the Claude app): Windows would quietly redirect
+        // everything Weshonator writes to %LOCALAPPDATA% into that app's private copy – profile, friends, runs and saves would
+        // seem to vanish the next time Weshonator starts normally. So start again outside it (through WMI) and leave.
+        bool trayStart = args.Length == 0 || args[0] == "--background" || !args[0].StartsWith("--");
+        if (trayStart && !args.Contains("--relaunched") && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WESHONATOR_HOME"))
+            && PackageGuard.Redirected())
+        {
+            if (PackageGuard.Relaunch(args)) return 0;
+            Log.Write("warning: this copy runs inside another app's package – its files may land in that app's private folder");
+        }
         DpiAware();
         Embedded.Install();                            // the packed WebView2 libraries
         try
@@ -191,6 +202,49 @@ static class Program
 }
 
 // ------------------------------------------------------------------------------------------------
+// is this process running in an app package's context (its AppData writes are redirected)? Then restart outside it.
+static class PackageGuard
+{
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern int GetCurrentPackageFullName(ref int length, StringBuilder name);
+    static bool InPackage()
+    {
+        try { int len = 0; return GetCurrentPackageFullName(ref len, null) != 15700; }   // 15700 = APPMODEL_ERROR_NO_PACKAGE
+        catch { return false; }                                                         // older Windows: no packages
+    }
+    // the sure test: make a new file in the home folder and look whether Windows put it into some package's private copy instead
+    static bool WritesRedirected()
+    {
+        string name = ".probe-" + Guid.NewGuid().ToString("N"), probe = Path.Combine(Paths.Home, name);
+        try
+        {
+            File.WriteAllText(probe, "probe");
+            string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            string packages = Path.Combine(local, "Packages");
+            if (!Directory.Exists(packages)) return false;
+            foreach (string p in Directory.GetDirectories(packages))
+                if (File.Exists(Path.Combine(p, "LocalCache", "Local", "Weshonator3000", name))) return true;
+            return false;
+        }
+        catch { return false; }
+        finally { try { File.Delete(probe); } catch { } }
+    }
+    public static bool Redirected() { return InPackage() || WritesRedirected(); }
+    public static bool Relaunch(string[] args)
+    {
+        try
+        {
+            string cmd = "\"" + Application.ExecutablePath + "\"" + string.Concat(args.Select(a => " \"" + a.Replace("\"", "") + "\"")) + " --relaunched";
+            using (System.Management.ManagementClass pc = new System.Management.ManagementClass("Win32_Process"))
+            {
+                object[] inArgs = { cmd, Path.GetDirectoryName(Application.ExecutablePath), null, null };
+                object rc = pc.InvokeMethod("Create", inArgs);
+                return Convert.ToInt32(rc) == 0;
+            }
+        }
+        catch { return false; }                                                         // then just run here
+    }
+}
+
 static class Paths
 {
     public static string Home
@@ -602,13 +656,14 @@ static class Sync
                         try
                         {
                             Dictionary<string, object> extra = new Dictionary<string, object>();
-                            if (path == "/friends/profile") Friends.SetProfile(a1, a2);
+                            if (path == "/friends/profile") { string a3; args.TryGetValue("c", out a3); Friends.SetProfile(a1, a2, a3); }
+                            else if (path == "/friends/skipplan") Friends.SkipPlan(a1 ?? "");
                             else if (path == "/friends/add") Friends.Add(a1);
                             else if (path == "/friends/accept") Friends.Accept(a1 ?? "");
                             else if (path == "/friends/remove") Friends.Remove(a1 ?? "");
                             else if (path == "/friends/room") extra["room"] = Friends.CreateRoom(a1 ?? "", a2);
                             else if (path == "/friends/unroom") Friends.RemoveRoom(a1 ?? "");
-                            else if (path == "/friends/planbuild") { string del; args.TryGetValue("del", out del); extra["build"] = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(Watcher.PlanBuild(a1 ?? "", del == "1")); }
+                            else if (path == "/friends/planbuild") { string del; args.TryGetValue("del", out del); string again; args.TryGetValue("again", out again); extra["build"] = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(Watcher.PlanBuild(a1 ?? "", del == "1", again == "1")); }
                             else if (path == "/friends/linkrun") { string f; args.TryGetValue("follow", out f); Friends.LinkRun(a1 ?? "", a2 ?? "", f == "1"); }
                             Dictionary<string, object> st = Friends.Status();
                             foreach (var kv in extra) st[kv.Key] = kv.Value;
@@ -1162,6 +1217,7 @@ static partial class Watcher
     class RunInfo { public string Id, Dir, Name, Game, Slot, Rom, Log, GameId, Base, Lib, Chain; public DateTime Active; public bool Own, Vw2; }
 
     // this player's runs of a game the Pokédex can read, most recently played first
+    public static bool RunExists(string id) { return Runs().Any(x => x.Id == id); }
     public static string[] RunMeta(string id) { RunInfo r = Runs().FirstOrDefault(x => x.Id == id); return r == null ? null : new[] { LibFor(r), r.Name }; }   // library game, name
     static List<RunInfo> Runs()
     {
@@ -1284,6 +1340,7 @@ static partial class Watcher
                 Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(ctr, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
                     Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
             Log.Write("run " + id + " moved to the Recycle Bin");
+            try { SoulLink.RunDeleted(id); } catch (Exception e) { Log.Write("room slot after delete: " + e.Message); }   // a room keeps the slot, empty
             return Json.Serialize(new Dictionary<string, object> { { "ok", true } });
         }
         catch (Exception e) { return Err(e.Message); }
