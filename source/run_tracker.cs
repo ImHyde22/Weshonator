@@ -68,7 +68,12 @@ class RunTracker
         string folder = Path.Combine(Paths.Home, "nuzlocke");
         Directory.CreateDirectory(folder);
         file = Path.Combine(folder, key + ".json");
-        try { if (File.Exists(file)) Data = Json.Deserialize<RunData>(File.ReadAllText(file)); } catch (Exception e) { Log.Write("run file unreadable: " + e.Message); }
+        try { if (File.Exists(file)) Data = Json.Deserialize<RunData>(File.ReadAllText(file)); }
+        catch (Exception e)
+        {   // kept aside, so the first save doesn't replace the run's history with an empty one
+            Log.Write("run file unreadable (kept as .broken): " + e.Message);
+            try { File.Copy(file, file + ".broken-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"), true); } catch { }
+        }
         if (Data == null) Data = new RunData();
         Data.Game = game; Data.Rom = Path.GetFileName(romPath);
         while (Data.Players.Count < 2) Data.Players.Add("Player " + (Data.Players.Count + 1));
@@ -83,9 +88,9 @@ class RunTracker
     {
         if (!s.Ok) return;
         Dictionary<string, object> d = new Dictionary<string, object> {
-            { "place", ZoneName(s.Zone) }, { "placeId", ZonePlace(s.Zone) }, { "inBattle", s.InBattle },
+            { "place", ZoneName(s.Zone) }, { "placeId", ZonePlace(s.Zone) }, { "inBattle", s.InBattle }, { "fight", Fight },
             // the whole Pokémon (moves, IVs / EVs, nature, ability, item) so the Pokédex can show its stats like souldew's live team
-            { "team", s.Party.Select(m => new Dictionary<string, object> { { "species", m.Egg ? 0 : m.Species }, { "nick", m.Nick }, { "level", m.Level },
+            { "team", s.Party.Select(m => new Dictionary<string, object> { { "species", m.Egg ? 0 : m.Species }, { "pid", m.Pid }, { "nick", m.Nick }, { "level", m.Level },
                                                                               { "hp", m.Hp }, { "maxHp", m.MaxHp }, { "egg", m.Egg }, { "form", m.Form },
                                                                               { "item", m.Item }, { "moves", m.Moves }, { "summary", new Dictionary<string, object> {
                                                                                   { "nature", m.Nature }, { "ability", m.Ability }, { "ivs", m.Ivs }, { "evs", m.Evs } } } }).ToList() } };
@@ -211,7 +216,7 @@ class RunTracker
     public string ZoneName(int zone) { return zone >= 0 && zone < names.ZonePlace.Length ? PlaceName(names.ZonePlace[zone]) : ""; }
 
     // ---- a wild battle that ended without a catch on a route that's still open: ask whether it was the encounter ----
-    int battleFoe, battleLevel, battlePlace = -1, battleSeen; bool battleWild, watching; DateTime battleEnd;
+    int battleFoe, battleLevel, battleFoeHp, battlePlace = -1, battleSeen; bool battleWild, watching; DateTime battleEnd;
     public Dictionary<string, object> Pending;                  // { id, place, name, species, level } – the page asks
     static long Now() { return (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalMilliseconds; }
     Encounter At(int place) { return Data.Encounters.FirstOrDefault(e => e.Place == place && e.Picks.Count > 0 && e.Picks[0] != null); }
@@ -220,17 +225,71 @@ class RunTracker
         if (s.InBattle && !s.Trainer && s.FoeSpecies > 0)
         {
             if (!battleWild) { battleWild = true; battleSeen = Data.Seen.Count; battlePlace = ZonePlace(s.Zone); watching = false; }
-            battleFoe = s.FoeSpecies; battleLevel = s.FoeLevel;
+            battleFoe = s.FoeSpecies; battleLevel = s.FoeLevel; battleFoeHp = s.FoeHp;
         }
         else if (!s.InBattle && battleWild) { battleWild = false; watching = true; battleEnd = DateTime.UtcNow; }
-        if (watching && (DateTime.UtcNow - battleEnd).TotalSeconds > 8)
-        {   // a catch shows up within a few seconds (after the nickname screen); none: the encounter may have got away
+        // knocked out: it can't have been caught, ask right away; ran / it fled: a catch shows up within a few seconds
+        // (after the nickname screen), so wait a little for that
+        if (watching && (DateTime.UtcNow - battleEnd).TotalSeconds > (battleFoeHp == 0 ? 0.5 : 3.5))
+        {
             watching = false;
             if (Data.Started && battlePlace >= 0 && At(battlePlace) == null && Data.Seen.Count == battleSeen)
                 Pending = new Dictionary<string, object> { { "id", Now().ToString() }, { "place", battlePlace }, { "name", PlaceName(battlePlace) },
-                                                           { "species", battleFoe }, { "level", battleLevel } };
+                                                           { "species", battleFoe }, { "level", battleLevel }, { "fainted", battleFoeHp == 0 } };
         }
         if (Pending != null && At(Convert.ToInt32(Pending["place"])) != null) Pending = null;
+    }
+
+    // ---- the battle right now, for the battle helper (Partner tab, Pokédex): wild / trainer / totem, which trainer (found
+    // by its team in the ROM's trainer data: species + levels of everyone it sent), whether it's a story fight, every
+    // opponent and the one that's out. Which one is out isn't in the battle data we know, so: the lead at first, then
+    // whoever's HP changed last (it's the one being hit), the next one alive after it faints.
+    public Dictionary<string, object> Fight;
+    int[] foeHp = new int[24]; int foeOut = -1; bool fightOn;
+    Dictionary<string, object> FightOf(LiveState s)
+    {
+        if (!s.InBattle || s.Foes.Count == 0) { fightOn = false; return null; }
+        if (!fightOn) { fightOn = true; foeOut = -1; for (int i = 0; i < 24; i++) foeHp[i] = -1; }
+        foreach (int[] f in s.Foes)
+        {
+            if (foeHp[f[0]] >= 0 && foeHp[f[0]] != f[3]) foeOut = f[0];
+            foeHp[f[0]] = f[3];
+        }
+        int[] cur = s.Foes.FirstOrDefault(f => f[0] == foeOut);
+        if (cur == null || cur[3] == 0) { cur = s.Foes.FirstOrDefault(f => f[3] > 0) ?? s.Foes[0]; foeOut = cur[0]; }
+
+        // who: a trainer whose team has every opponent seen (species + level), the same size first; a wild one: a totem?
+        string kind = s.Trainer ? "trainer" : "wild";
+        DexReader.Trainer7 who = null; int[] totem = null;
+        if (s.Trainer && names.Trainers.Count > 0)
+        {
+            Func<DexReader.Trainer7, bool> fits = t => s.Foes.All(f => t.Team.Count(m => m[0] == f[1] && m[2] == f[2]) >= s.Foes.Count(g => g[1] == f[1] && g[2] == f[2]));
+            List<DexReader.Trainer7> hits = names.Trainers.Where(fits).ToList();
+            who = hits.FirstOrDefault(t => t.Team.Count == s.Foes.Count) ?? hits.FirstOrDefault();
+            if (who != null && !who.Story && hits.Any(t => t.Story && t.Team.Count == who.Team.Count)) who = hits.First(t => t.Story && t.Team.Count == who.Team.Count);
+        }
+        else if (!s.Trainer)
+        {
+            totem = names.Totems.FirstOrDefault(t => s.Foes.Any(f => f[1] == t[0] && f[2] == t[2]));
+            if (totem != null) kind = "totem";
+        }
+        Func<int[], List<int>> movesOf = f =>
+        {   // the moves the game gave it: a trainer's set moves, a totem's, none (= the page uses its level-up moves)
+            int[] m = who != null ? who.Team.FirstOrDefault(x => x[0] == f[1] && x[2] == f[2]) : totem != null && totem[0] == f[1] && totem[2] == f[2] ? totem : null;
+            return m == null ? new List<int>() : m.Skip(3).Where(x => x > 0).ToList();
+        };
+        Func<int[], int> formOf = f =>
+        {
+            int[] m = who != null ? who.Team.FirstOrDefault(x => x[0] == f[1] && x[2] == f[2]) : totem != null && totem[0] == f[1] && totem[2] == f[2] ? totem : null;
+            return m == null ? 0 : m[1];
+        };
+        return new Dictionary<string, object> {
+            { "kind", kind }, { "species", cur[1] }, { "level", cur[2] }, { "hp", cur[3] }, { "maxHp", cur[4] }, { "form", formOf(cur) }, { "moves", movesOf(cur) },
+            { "out", cur[0] },
+            { "foes", s.Foes.Select(f => (object)new Dictionary<string, object> { { "id", f[0] }, { "species", f[1] }, { "level", f[2] }, { "hp", f[3] },
+                                                                                  { "maxHp", f[4] }, { "form", formOf(f) }, { "moves", movesOf(f) } }).ToList() },
+            { "trainer", who == null ? null : who.ClassName + " " + who.Name },
+            { "story", kind == "totem" || (who != null && who.Story) } };
     }
 
     // one live read → events; true when something changed
@@ -248,6 +307,7 @@ class RunTracker
                 Log.Write("run: started (Poké Balls in the bag)");
             }
             Battle(s);
+            Fight = FightOf(s);
             if (!starterChecked) { starterChecked = true; if (StarterFromOld()) changed = true; }
             uint me = s.TrainerId;
             IEnumerable<LiveMon> mine = s.Party.Concat(s.Boxes).Where(m => !m.Egg && m.Species > 0 && m.OtId == me);
@@ -618,7 +678,7 @@ class RunPanel : Control
                 }
             }
         }
-        int contentEnd = y + scroll;
-        if (scroll > 0 && contentEnd < Height) { scroll = Math.Max(0, contentEnd - Height + scroll - Height); }
+        int contentEnd = y + scroll, maxScroll = Math.Max(0, contentEnd + 12 - Height);   // y + scroll: the content's full height
+        if (scroll > maxScroll) { scroll = maxScroll; Invalidate(); }
     }
 }

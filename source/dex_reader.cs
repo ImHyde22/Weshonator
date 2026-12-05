@@ -108,6 +108,50 @@ static class DexReader
     // a/0/1/2, 48 bytes per zone, name at +0x1A), species names. Text file 89 (B/W) / 109 (B2/W2) of a/0/0/2.
     public class Gen5Names { public string Code; public string[] Places, Species; public int[] ZonePlace; public byte[] ZoneTable; public int[] Routes; public string RouteInfo;
         public Dictionary<int, HashSet<int>> Wild = new Dictionary<int, HashSet<int>>();   // Gen 7: place → species in its wild tables
+        public List<Trainer7> Trainers = new List<Trainer7>();   // Gen 7: every trainer (to tell from a battle's opponents who it is)
+        public List<int[]> Totems = new List<int[]>();           // Gen 7: the totem fights (+ Nihilego, Necrozma): species, form, level, 4 moves
+    }
+    public class Trainer7 { public int Id, Class; public string Name, ClassName; public bool Story; public List<int[]> Team = new List<int[]>(); }   // team: species, form, level, 4 moves
+
+    // the story fights: rivals, captains + trials, kahunas, the villain teams, Aether, the League – by trainer class, plus the
+    // story characters who are plain "Pokémon Trainer"s. Route trainers (and trial guides) aren't
+    static readonly HashSet<string> StoryClasses = new HashSet<string> { "Island Kahuna", "Captain", "Team Skull", "Team Skull Boss",
+        "Team Skull Admin", "Aether President", "Aether Branch Chief", "Aether Foundation", "Elite Four", "Champion", "Ultra Recon Squad",
+        "Team Aqua", "Team Galactic", "Team Magma", "Team Plasma", "Team Flare", "Team Rainbow Rocket", "Kantonian Gym", "Pokémon Professor" };
+    static readonly HashSet<string> StoryNames = new HashSet<string> { "Hau", "Gladion", "Sina", "Dexio", "Hapu", "Ryuki", "Lillie", "Guzma", "Plumeria", "Lusamine", "Faba", "Kukui" };
+
+    // trainers: class + team per trainer (as UPR's gen7_offsets: data a/1/0/5 + 6 S/M, a/1/0/6 + 7 US/UM; 0x20 bytes per
+    // Pokémon: level +0x0E, species +0x10, form +0x12, moves +0x18); the aura statics (a/1/5/5 / a/1/5/9 file 1, 0x38
+    // bytes each: species +0, form +2, level +3, moves +0x0C)
+    static void Trainers7(CxiFile c, List<string[]> texts, bool usum, Gen5Names n)
+    {
+        List<byte[]> trd = Garc(c.File(usum ? "a/1/0/6" : "a/1/0/5")), trp = Garc(c.File(usum ? "a/1/0/7" : "a/1/0/6"));
+        string[] names = texts.Count > (usum ? 110 : 105) ? texts[usum ? 110 : 105] : null, classes = texts.Count > (usum ? 111 : 106) ? texts[usum ? 111 : 106] : null;
+        for (int i = 1; i < trd.Count && i < trp.Count; i++)
+        {
+            byte[] d = trd[i], p = trp[i];
+            if (d.Length < 4) continue;
+            Trainer7 t = new Trainer7 { Id = i, Class = d[0] };
+            t.Name = names != null && i < names.Length ? names[i] : "";
+            t.ClassName = classes != null && t.Class < classes.Length ? classes[t.Class] : "";
+            t.Story = StoryClasses.Contains(t.ClassName) || (t.ClassName == "Pokémon Trainer" && StoryNames.Contains(t.Name));
+            for (int k = 0; k < d[3] && (k + 1) * 0x20 <= p.Length; k++)
+            {
+                int o = k * 0x20;
+                t.Team.Add(new int[] { BitConverter.ToUInt16(p, o + 0x10), BitConverter.ToUInt16(p, o + 0x12), BitConverter.ToUInt16(p, o + 0x0E),
+                                   BitConverter.ToUInt16(p, o + 0x18), BitConverter.ToUInt16(p, o + 0x1A), BitConverter.ToUInt16(p, o + 0x1C), BitConverter.ToUInt16(p, o + 0x1E) });
+            }
+            if (t.Team.Count > 0) n.Trainers.Add(t);
+        }
+        List<byte[]> st = Garc(c.File(usum ? "a/1/5/9" : "a/1/5/5"));
+        if (st.Count > 1)
+            foreach (int k in usum ? new[] { 1, 4, 9, 24, 39, 45, 137, 146, 158, 159, 160, 162, 229, 231, 249 } : new[] { 1, 4, 9, 14, 19, 24, 33, 39, 45 })
+            {   // the totem (and Nihilego / Necrozma) fights: UPR's TotemPokemonIndices (their places stay when a run randomizes them)
+                byte[] e = st[1]; int o = k * 0x38;
+                if (o + 0x38 > e.Length) continue;
+                n.Totems.Add(new int[] { BitConverter.ToUInt16(e, o), e[o + 2], e[o + 3], BitConverter.ToUInt16(e, o + 0x0C), BitConverter.ToUInt16(e, o + 0x0E),
+                                     BitConverter.ToUInt16(e, o + 0x10), BitConverter.ToUInt16(e, o + 0x12) });
+            }
     }
     public static Gen5Names Gen5(string path)
     {
@@ -209,6 +253,12 @@ static class DexReader
                 n.ZonePlace = new int[zones.Length / 0x54];
                 for (int z = 0; z < n.ZonePlace.Length; z++) n.ZonePlace[z] = BitConverter.ToInt32(zones, z * 0x54 + 0x1C);
                 try { n.Routes = Routes7(c, n.ZonePlace, n.Wild, out n.RouteInfo); } catch (Exception e) { n.RouteInfo = "routes: " + e.Message; }
+                try
+                {
+                    Trainers7(c, texts, t.Species.Length > 805, n);
+                    n.RouteInfo += "; trainers " + n.Trainers.Count + " (story: " + string.Join(", ", n.Trainers.Where(x => x.Story).Select(x => x.Name).Distinct()) + "), totems " + string.Join(" ", n.Totems.Select(x => x[0] + "/" + x[2]));
+                }
+                catch (Exception e) { n.RouteInfo += "; trainers: " + e.Message; }
                 return n;
             }
             throw new InvalidDataException("no English text found in this game");

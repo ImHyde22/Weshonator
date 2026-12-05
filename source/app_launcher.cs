@@ -182,6 +182,7 @@ static class Program
                 return 0;
             }
             Updater.CleanUpOld();                      // the old copy has closed by now
+            new Thread(() => { try { Watcher.CleanUpLeftovers(); } catch (Exception e) { Log.Write("clean-up failed: " + e.Message); } }) { IsBackground = true, Priority = ThreadPriority.BelowNormal }.Start();
             Sync.Start();
             Application.EnableVisualStyles();
             AppHost.Init();
@@ -700,6 +701,11 @@ static class Sync
                     {
                         string run; args.TryGetValue("run", out run);
                         status = 200; body = Watcher.SaveLoad(run ?? "");
+                    }
+                    else if (path == "/linkplan")
+                    {
+                        string run; args.TryGetValue("run", out run);
+                        status = 200; body = parts[0] == "POST" ? SoulLink.SavePlan(run ?? "", postBody) : SoulLink.PlanView(run ?? "");
                     }
                     else if (path == "/savewrite" && parts[0] == "POST")
                     {
@@ -1270,6 +1276,7 @@ static partial class Watcher
             Dictionary<string, object> d = new Dictionary<string, object> { { "id", r.Id }, { "name", r.Name }, { "game", r.Game }, { "own", r.Own } };
             RandoInfo(r, d);
             RunExtras(r, d);
+            RunProgress(r, d);
             string room = Friends.RoomOfRun(r.Id);
             if (room != null) d["room"] = room;                // a room's run: shown in that room, not on the Play page
             return d;
@@ -1342,6 +1349,17 @@ static partial class Watcher
             if (Directory.Exists(ctr))
                 Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(ctr, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
                     Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+            foreach (string kind in new[] { "states", "save-backups" })                  // its save states and save backups: Recycle Bin too
+            {
+                string d = Path.Combine(Paths.Home, kind, r.Id);
+                try
+                {
+                    if (Directory.Exists(d))
+                        Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(d, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
+                            Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+                }
+                catch (Exception e) { Log.Write("run " + id + " " + kind + ": " + e.Message); }
+            }
             Log.Write("run " + id + " moved to the Recycle Bin");
             try { SoulLink.RunDeleted(id); } catch (Exception e) { Log.Write("room slot after delete: " + e.Message); }   // a room keeps the slot, empty
             return Json.Serialize(new Dictionary<string, object> { { "ok", true } });
@@ -1397,6 +1415,52 @@ static partial class Watcher
             }
             catch (Exception e) { Log.Write("visit tracking: " + e.Message); }
         }
+    }
+
+    // a run's progress for the Play cards (the Pokémon themes show the lead and team): place, team, caught / lost
+    static void RunProgress(RunInfo r, Dictionary<string, object> d)
+    {
+        try
+        {
+            Dictionary<string, object> live = ReadNuzlocke(r.Id, ".live.json");
+            if (live != null)
+            {
+                object pl; if (live.TryGetValue("place", out pl) && pl is string) d["place"] = pl;
+                List<object> team = new List<object>();
+                if (live.ContainsKey("team") && live["team"] is System.Collections.ArrayList)
+                    foreach (object o in (System.Collections.ArrayList)live["team"])
+                    {
+                        Dictionary<string, object> m = o as Dictionary<string, object>;
+                        if (m == null) continue;
+                        Dictionary<string, object> t = new Dictionary<string, object>();
+                        foreach (string k in new[] { "species", "level", "hp", "maxHp", "egg", "nick", "form" }) if (m.ContainsKey(k)) t[k] = m[k];
+                        team.Add(t);
+                    }
+                if (team.Count > 0) d["team"] = team;
+            }
+            Dictionary<string, object> run = ReadNuzlocke(r.Id, ".json");
+            if (run == null) return;
+            int caught = 0, dead = 0;
+            Action<Dictionary<string, object>> count = p =>
+            {
+                if (p == null) return;
+                object f, x;
+                if (!(p.TryGetValue("Fled", out f) && f is bool && (bool)f)) caught++;
+                if (p.TryGetValue("Dead", out x) && x is bool && (bool)x) dead++;
+            };
+            object enc, ex;
+            if (run.TryGetValue("Encounters", out enc) && enc is System.Collections.ArrayList)
+                foreach (object o in (System.Collections.ArrayList)enc)
+                {
+                    Dictionary<string, object> e = o as Dictionary<string, object>;
+                    System.Collections.ArrayList ps = e != null && e.ContainsKey("Picks") ? e["Picks"] as System.Collections.ArrayList : null;
+                    if (ps != null && ps.Count > 0) count(ps[0] as Dictionary<string, object>);
+                }
+            if (run.TryGetValue("Extras", out ex) && ex is System.Collections.ArrayList)
+                foreach (object o in (System.Collections.ArrayList)ex) count(o as Dictionary<string, object>);
+            d["caught"] = caught; d["dead"] = dead;
+        }
+        catch (Exception e) { Log.Write("run progress: " + e.Message); }
     }
 
     static Dictionary<string, object> ReadNuzlocke(string runId, string ext)
@@ -1587,6 +1651,65 @@ static partial class Watcher
         return Directory.Exists(dir) ? Directory.GetFiles(dir).Select(Path.GetFileName).OrderByDescending(x => x).ToList() : new List<string>();
     }
 
+    // a copy of the save in the run's backups, named "<time>_<tag>"; the newest 30 are kept (never `keep`).
+    // When the newest backup already has the same bytes (Play pressed again without playing), no new copy: that one is returned
+    static string BackupSave(string runId, string save, string tag, string keep = null)
+    {
+        string bd = BackupDir(runId);
+        Directory.CreateDirectory(bd);
+        List<string> list = Backups(runId);
+        if (list.Count > 0 && SameBytes(save, Path.Combine(bd, list[0]))) return list[0];
+        string name = DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss") + "_" + tag;
+        File.Copy(save, Path.Combine(bd, name), true);
+        foreach (string old in Backups(runId).Skip(30)) if (old != keep) File.Delete(Path.Combine(bd, old));
+        return name;
+    }
+
+    static bool SameBytes(string a, string b)
+    {
+        FileInfo fa = new FileInfo(a), fb = new FileInfo(b);
+        return fa.Exists && fb.Exists && fa.Length == fb.Length && File.ReadAllBytes(a).SequenceEqual(File.ReadAllBytes(b));
+    }
+
+    // at start: save states and save backups of own runs that were deleted (by older versions, which left them behind)
+    // go to the Recycle Bin, and a backup with the same bytes as the one before it is removed (older versions made one
+    // on every Play, even when nothing had changed)
+    public static void CleanUpLeftovers()
+    {
+        int gone = 0, dupes = 0;
+        foreach (string kind in new[] { "states", "save-backups" })
+        {
+            string root = Path.Combine(Paths.Home, kind);
+            if (!Directory.Exists(root)) continue;
+            foreach (string d in Directory.GetDirectories(root))
+            {
+                string id = Path.GetFileName(d);
+                if (!Regex.IsMatch(id, "^w[0-9a-f]{8}$") || Directory.Exists(Path.Combine(Paths.OwnRuns, id))) continue;   // only Weshonator's own run ids
+                try
+                {
+                    Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(d, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
+                        Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+                    gone++;
+                }
+                catch (Exception e) { Log.Write("leftover " + kind + "\\" + id + ": " + e.Message); }
+            }
+        }
+        string broot = Path.Combine(Paths.Home, "save-backups");
+        if (Directory.Exists(broot))
+            foreach (string d in Directory.GetDirectories(broot))
+            {
+                string kept = null;
+                foreach (string f in Directory.GetFiles(d).OrderBy(x => Path.GetFileName(x), StringComparer.Ordinal))     // oldest first
+                    try
+                    {
+                        if (kept != null && SameBytes(f, kept)) { File.Delete(f); dupes++; }
+                        else kept = f;
+                    }
+                    catch (Exception e) { Log.Write("backup dedupe " + f + ": " + e.Message); }
+            }
+        if (gone > 0 || dupes > 0) Log.Write("clean-up: " + gone + " folders of deleted runs to the Recycle Bin, " + dupes + " duplicate save backups removed");
+    }
+
     static string SavePathFor(string id, out string error)
     {
         error = null;
@@ -1621,11 +1744,7 @@ static partial class Watcher
             string err, save = SavePathFor(id, out err);
             if (save == null) return Err(err);
             Dictionary<string, object> edits = Json.Deserialize<Dictionary<string, object>>(body);
-            string dir = BackupDir(id);
-            Directory.CreateDirectory(dir);
-            string backup = DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss") + "_" + Path.GetFileName(save);
-            File.Copy(save, Path.Combine(dir, backup), true);
-            foreach (string old in Backups(id).Skip(30)) File.Delete(Path.Combine(dir, old));       // keep the newest 30
+            string backup = BackupSave(id, save, Path.GetFileName(save));
             string msg = SaveEditor.Apply(save, edits);
             Log.Write("save edit " + save + ": " + msg + " (backup " + backup + ")");
             return Json.Serialize(new Dictionary<string, object> { { "ok", true }, { "message", msg }, { "backup", backup } });
@@ -1644,6 +1763,7 @@ static partial class Watcher
             if (!File.Exists(src)) return Err("backup not found");
             string err, save = SavePathFor(id, out err);
             if (save == null) return Err(err);
+            BackupSave(id, save, "before-restore_" + Path.GetFileName(save), backup);   // the save as it is now, in case this was the wrong backup
             File.Copy(src, save, true);
             Log.Write("save restored " + save + " from " + backup);
             return Json.Serialize(new Dictionary<string, object> { { "ok", true }, { "message", "restored " + backup } });
@@ -1764,13 +1884,7 @@ static partial class Watcher
                 try
                 {   // a copy of the in-game save before every start (like the save editor's backups)
                     string save = SaveReader.FindSave(r.Dir, r.Id, r.Slot, r.Rom);
-                    if (save != null)
-                    {
-                        string bd = BackupDir(r.Id);
-                        Directory.CreateDirectory(bd);
-                        File.Copy(save, Path.Combine(bd, DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss") + "_before-play_main"), true);
-                        foreach (string old in Backups(r.Id).Skip(30)) File.Delete(Path.Combine(bd, old));
-                    }
+                    if (save != null) BackupSave(r.Id, save, "before-play_main");
                 }
                 catch (Exception e) { Log.Write("save backup before play failed: " + e.Message); }
                 RunSaveOptions(r);
@@ -1864,7 +1978,7 @@ static partial class Watcher
                     p["key"] = "live" + i;
                     party.Add(p);
                 }
-            return Json.Serialize(new Dictionary<string, object> { { "run", null }, { "location", Get(live, "place") }, { "party", party }, { "at", Get(live, "at") } });
+            return Json.Serialize(new Dictionary<string, object> { { "run", null }, { "location", Get(live, "place") }, { "party", party }, { "at", Get(live, "at") }, { "fight", Get(live, "fight") } });
         }
         catch { return null; }
     }

@@ -14,9 +14,14 @@ class EmuSettings
 {
     // DS buttons in the order the controls dialog shows them, with their libretro joypad bit (16 = our fast-forward)
     // (16+ are Weshonator's own: fast-forward while held, speed toggle, quick save, quick load – never sent to the game)
-    public static readonly string[] Buttons = { "A", "B", "X", "Y", "L", "R", "Start", "Select", "Up", "Down", "Left", "Right",
-                                                "Fast-forward (hold)", "Speed toggle", "Change fast speed", "Quick save", "Quick load" };
-    public static readonly int[] Bits = { 8, 0, 9, 1, 10, 11, 3, 2, 4, 5, 6, 7, 16, 17, 20, 18, 19 };
+    // 3DS: the D-pad ("Up"…) and the Circle Pad are separate (a DS game takes the Circle Pad as its D-pad too); ZL / ZR
+    // are libretro's L2 / R2. Turbo A / B fire the button over and over while held (text, menus)
+    public static readonly string[] Buttons = { "A", "B", "X", "Y", "L", "R", "ZL", "ZR", "Start", "Select", "Up", "Down", "Left", "Right",
+                                                "Circle Pad Up", "Circle Pad Down", "Circle Pad Left", "Circle Pad Right",
+                                                "Fast-forward (hold)", "Speed toggle", "Change fast speed", "Turbo A (hold)", "Turbo B (hold)",
+                                                "Mute (toggle)", "Quick save", "Quick load" };
+    public static readonly int[] Bits = { 8, 0, 9, 1, 10, 11, 12, 13, 3, 2, 4, 5, 6, 7, 21, 22, 23, 24, 16, 17, 20, 25, 26, 27, 18, 19 };
+    public static readonly string[] CircleButtons = { "Circle Pad Up", "Circle Pad Down", "Circle Pad Left", "Circle Pad Right" };
     public const int Unlimited = 99;                             // as fast as the PC can run it
     public static readonly int[] FastSpeeds = { 2, 3, 4, 6, 8, 10, 12, 16, 20, Unlimited };
     public static int Fast(int v) { foreach (int f in FastSpeeds) if (v <= f) return f; return Unlimited; }
@@ -49,10 +54,70 @@ class EmuSettings
         // keyboard · Xbox (XInput, Nintendo layout: right button = A) · other pads (PlayStation layout: Circle = A, Cross = B)
         b("A", "K:X X:B J:B2"); b("B", "K:Z X:A J:B1"); b("X", "K:S X:Y J:B3"); b("Y", "K:A X:X J:B0");
         b("L", "K:Q X:LB J:B4"); b("R", "K:W X:RB J:B5"); b("Start", "K:Return X:Start J:B9"); b("Select", "K:Back K:ShiftKey X:Back J:B8");
-        b("Up", "K:Up X:Up X:LS-Up J:POV-Up J:Y-"); b("Down", "K:Down X:Down X:LS-Down J:POV-Down J:Y+");
-        b("Left", "K:Left X:Left X:LS-Left J:POV-Left J:X-"); b("Right", "K:Right X:Right X:LS-Right J:POV-Right J:X+");
+        b("Up", "K:I X:Up J:POV-Up"); b("Down", "K:K X:Down J:POV-Down"); b("Left", "K:J X:Left J:POV-Left"); b("Right", "K:L X:Right J:POV-Right");
+        b("Circle Pad Up", "K:Up X:LS-Up J:Y-"); b("Circle Pad Down", "K:Down X:LS-Down J:Y+");
+        b("Circle Pad Left", "K:Left X:LS-Left J:X-"); b("Circle Pad Right", "K:Right X:LS-Right J:X+");
+        b("ZL", ""); b("ZR", "");
         b("Fast-forward (hold)", "K:Tab X:RT J:B7"); b("Speed toggle", "K:Space X:LS J:B10"); b("Change fast speed", "K:E X:RS J:B11");
+        b("Turbo A (hold)", "K:C X:LT J:B6"); b("Turbo B (hold)", "K:V"); b("Mute (toggle)", "K:M");
         b("Quick save", "K:F5"); b("Quick load", "K:F8");
+        foreach (string k in Bind.Keys.ToList()) Bind[k] = Bind[k].Where(x => x.Length > 0).ToList();
+    }
+
+    // ready-made layouts: one side (keyboard or controller) at a time, the other side stays as it is
+    public static readonly string[] KeyPresets = { "Arrows move · Z/X/A/S", "WASD move · J/K/U/I", "Arrows move · numpad-free laptop" };
+    public static readonly string[] PadPresets = { "Xbox – Nintendo layout (right = A)", "Xbox – same spots (bottom = A)",
+                                                   "PlayStation – Nintendo layout (Circle = A)", "PlayStation – same spots (Cross = A)" };
+    public void KeyPreset(int i)
+    {
+        Dictionary<string, string> k;
+        if (i == 1) k = new Dictionary<string, string> {
+            { "A", "K" }, { "B", "J" }, { "X", "I" }, { "Y", "U" }, { "L", "Q" }, { "R", "E" }, { "ZL", "D1" }, { "ZR", "D3" }, { "Start", "Return" }, { "Select", "Back" },
+            { "Up", "Up" }, { "Down", "Down" }, { "Left", "Left" }, { "Right", "Right" },
+            { "Circle Pad Up", "W" }, { "Circle Pad Down", "S" }, { "Circle Pad Left", "A" }, { "Circle Pad Right", "D" },
+            { "Fast-forward (hold)", "ShiftKey" }, { "Speed toggle", "Space" }, { "Change fast speed", "Tab" }, { "Turbo A (hold)", "L" }, { "Turbo B (hold)", "H" },
+            { "Mute (toggle)", "M" }, { "Quick save", "F5" }, { "Quick load", "F8" } };
+        else if (i == 2) k = new Dictionary<string, string> {
+            { "A", "X" }, { "B", "Z" }, { "X", "S" }, { "Y", "A" }, { "L", "Q" }, { "R", "W" }, { "ZL", "D1" }, { "ZR", "D2" }, { "Start", "Return" }, { "Select", "Back" },
+            { "Up", "T" }, { "Down", "G" }, { "Left", "F" }, { "Right", "H" },
+            { "Circle Pad Up", "Up" }, { "Circle Pad Down", "Down" }, { "Circle Pad Left", "Left" }, { "Circle Pad Right", "Right" },
+            { "Fast-forward (hold)", "Tab" }, { "Speed toggle", "Space" }, { "Change fast speed", "E" }, { "Turbo A (hold)", "C" }, { "Turbo B (hold)", "V" },
+            { "Mute (toggle)", "M" }, { "Quick save", "F5" }, { "Quick load", "F8" } };
+        else k = new Dictionary<string, string> {
+            { "A", "X" }, { "B", "Z" }, { "X", "S" }, { "Y", "A" }, { "L", "Q" }, { "R", "W" }, { "ZL", "D1" }, { "ZR", "D2" }, { "Start", "Return" }, { "Select", "Back" },
+            { "Up", "I" }, { "Down", "K" }, { "Left", "J" }, { "Right", "L" },
+            { "Circle Pad Up", "Up" }, { "Circle Pad Down", "Down" }, { "Circle Pad Left", "Left" }, { "Circle Pad Right", "Right" },
+            { "Fast-forward (hold)", "Tab" }, { "Speed toggle", "Space" }, { "Change fast speed", "E" }, { "Turbo A (hold)", "C" }, { "Turbo B (hold)", "V" },
+            { "Mute (toggle)", "M" }, { "Quick save", "F5" }, { "Quick load", "F8" } };
+        lock (Lock)
+            foreach (string b in Buttons)
+            {
+                List<string> l = (Bind.ContainsKey(b) ? Bind[b] : new List<string>()).Where(x => !x.StartsWith("K:")).ToList();
+                if (k.ContainsKey(b)) l.Insert(0, "K:" + k[b]);
+                Bind[b] = l;
+            }
+    }
+    public void PadPreset(int i)
+    {
+        bool ps = i >= 2, nin = i == 0 || i == 2;
+        // Xbox: X:A bottom, X:B right, X:X left, X:Y top · PlayStation (winmm): B0 Square, B1 Cross, B2 Circle, B3 Triangle
+        string bottom = ps ? "J:B1" : "X:A", right = ps ? "J:B2" : "X:B", left = ps ? "J:B0" : "X:X", top = ps ? "J:B3" : "X:Y";
+        Dictionary<string, string> m = new Dictionary<string, string> {
+            { "A", nin ? right : bottom }, { "B", nin ? bottom : right }, { "X", nin ? top : left }, { "Y", nin ? left : top },
+            { "L", ps ? "J:B4" : "X:LB" }, { "R", ps ? "J:B5" : "X:RB" }, { "Start", ps ? "J:B9" : "X:Start" }, { "Select", ps ? "J:B8" : "X:Back" },
+            { "Up", ps ? "J:POV-Up" : "X:Up" }, { "Down", ps ? "J:POV-Down" : "X:Down" }, { "Left", ps ? "J:POV-Left" : "X:Left" }, { "Right", ps ? "J:POV-Right" : "X:Right" },
+            { "Circle Pad Up", ps ? "J:Y-" : "X:LS-Up" }, { "Circle Pad Down", ps ? "J:Y+" : "X:LS-Down" },
+            { "Circle Pad Left", ps ? "J:X-" : "X:LS-Left" }, { "Circle Pad Right", ps ? "J:X+" : "X:LS-Right" },
+            { "Fast-forward (hold)", ps ? "J:B7" : "X:RT" }, { "Turbo A (hold)", ps ? "J:B6" : "X:LT" },
+            { "Speed toggle", ps ? "J:B10" : "X:LS" }, { "Change fast speed", ps ? "J:B11" : "X:RS" } };
+        string side = ps ? "J:" : "X:";
+        lock (Lock)
+            foreach (string b in Buttons)
+            {
+                List<string> l = (Bind.ContainsKey(b) ? Bind[b] : new List<string>()).Where(x => !x.StartsWith(side)).ToList();
+                if (m.ContainsKey(b)) l.Add(m[b]);
+                Bind[b] = l;
+            }
     }
 
     public static EmuSettings Load()
@@ -78,6 +143,17 @@ class EmuSettings
                 else if (k.StartsWith("bind.")) bind[k.Substring(5)] = v.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).ToList();
             }
             if (bind.ContainsKey("Fast-forward") && !bind.ContainsKey("Fast-forward (hold)")) bind["Fast-forward (hold)"] = bind["Fast-forward"];
+            if (bind.ContainsKey("Up") && !bind.ContainsKey("Circle Pad Up"))
+            {   // from before the D-pad and the Circle Pad were separate: the directions moved the Circle Pad – keep that for the
+                // keys and sticks, the controllers' D-pads stay on the D-pad
+                string[] dirs = { "Up", "Down", "Left", "Right" };
+                for (int d = 0; d < 4; d++)
+                {
+                    List<string> l = bind.ContainsKey(dirs[d]) ? bind[dirs[d]] : new List<string>();
+                    bind[CircleButtons[d]] = l.Where(x => x.StartsWith("K:") || x.StartsWith("X:LS-") || (x.StartsWith("J:") && x.Length == 4)).ToList();
+                    bind[dirs[d]] = l.Where(x => x == "X:" + dirs[d] || x.StartsWith("J:POV-")).ToList();
+                }
+            }
             foreach (KeyValuePair<string, List<string>> kv in bind) if (Buttons.Contains(kv.Key)) s.Bind[kv.Key] = kv.Value;
         }
         catch (Exception e) { Log.Write("emulator settings unreadable: " + e.Message); }
@@ -289,7 +365,7 @@ class ControlsDialog : Form
         TableLayoutPanel t = new TableLayoutPanel { ColumnCount = 3, AutoSize = true, Padding = new Padding(14), Location = new Point(0, 0) };
         float k = Program.DpiScale();
         t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130 * k)); t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 190 * k)); t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 230 * k));
-        t.Controls.Add(Head("DS button")); t.Controls.Add(Head("Keyboard")); t.Controls.Add(Head("Controller"));
+        t.Controls.Add(Head("DS / 3DS button")); t.Controls.Add(Head("Keyboard")); t.Controls.Add(Head("Controller"));
         foreach (string b in EmuSettings.Buttons)
         {
             t.Controls.Add(new Label { Text = b, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(3, 8, 3, 3) });
@@ -300,20 +376,36 @@ class ControlsDialog : Form
         FlowLayoutPanel bottom = new FlowLayoutPanel { AutoSize = true, Padding = new Padding(14, 0, 14, 10), FlowDirection = FlowDirection.TopDown };
         bottom.Controls.Add(live); bottom.Controls.Add(pads);
         bottom.Controls.Add(new Label { AutoSize = true, ForeColor = Color.Gray, Text = "Click a box, then press the key or controller button. Esc cancels, Delete clears." });
+        FlowLayoutPanel presets = new FlowLayoutPanel { AutoSize = true };
+        ComboBox kp = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = (int)(250 * k), BackColor = Color.FromArgb(40, 44, 50), ForeColor = Color.Gainsboro, FlatStyle = FlatStyle.Flat };
+        kp.Items.AddRange(EmuSettings.KeyPresets); kp.SelectedIndex = 0;
+        Button kpb = Flat("Use for keyboard"); kpb.Click += delegate { settings.KeyPreset(kp.SelectedIndex); settings.Changed(); Refill(); };
+        ComboBox pp = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = (int)(270 * k), BackColor = Color.FromArgb(40, 44, 50), ForeColor = Color.Gainsboro, FlatStyle = FlatStyle.Flat };
+        pp.Items.AddRange(EmuSettings.PadPresets); pp.SelectedIndex = 0;
+        Button ppb = Flat("Use for controller"); ppb.Click += delegate { settings.PadPreset(pp.SelectedIndex); settings.Changed(); Refill(); };
+        kp.Margin = pp.Margin = new Padding(3, 10, 3, 3);
+        presets.Controls.Add(new Label { Text = "Presets:", AutoSize = true, ForeColor = Color.Gray, Margin = new Padding(3, 13, 3, 3) });
+        presets.Controls.Add(kp); presets.Controls.Add(kpb); presets.Controls.Add(pp); presets.Controls.Add(ppb);
+        bottom.Controls.Add(presets);
         FlowLayoutPanel row = new FlowLayoutPanel { AutoSize = true };
         Button reset = Flat("Reset to defaults"); reset.Click += delegate { lock (settings.Lock) { Dictionary<string, string> core = settings.Core; int v = settings.Volume; settings.Defaults(); settings.Core = core; settings.Volume = v; } settings.Changed(); Refill(); };
         Button close = Flat("Done"); close.Click += delegate { Close(); };
         row.Controls.Add(reset); row.Controls.Add(close);
         bottom.Controls.Add(row);
-        Controls.Add(t); Controls.Add(bottom);
+        Panel scroll = new Panel { AutoScroll = true, Location = new Point(0, 0) };
+        scroll.Controls.Add(t);
+        Controls.Add(scroll); Controls.Add(bottom);
         Refill();
-        // lay out by hand: table on top, the rest below it, window just big enough
+        // lay out by hand: the table on top (scrolls when the screen is too short), the rest below it, window just big enough
         Size ts = t.GetPreferredSize(Size.Empty);
         t.Size = ts;
-        bottom.Location = new Point(0, ts.Height);
         Size bs = bottom.GetPreferredSize(Size.Empty);
-        bottom.Size = new Size(Math.Max(bs.Width, ts.Width), bs.Height + 20);
-        ClientSize = new Size(Math.Max(ts.Width, bs.Width), ts.Height + bs.Height + 20);
+        int room = Screen.FromPoint(Cursor.Position).WorkingArea.Height - bs.Height - 90;
+        int th = Math.Min(ts.Height, Math.Max(200, room));
+        scroll.Size = new Size(ts.Width + (th < ts.Height ? SystemInformation.VerticalScrollBarWidth : 0), th);
+        bottom.Location = new Point(0, th);
+        bottom.Size = new Size(Math.Max(bs.Width, scroll.Width), bs.Height + 20);
+        ClientSize = new Size(Math.Max(scroll.Width, bs.Width), th + bs.Height + 20);
         timer.Tick += delegate { Tick(); };
         timer.Start();
     }

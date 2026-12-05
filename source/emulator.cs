@@ -537,6 +537,7 @@ class EmuWindow : Form
     {
         if (surface != null && surface.Host == host && IsWindow(surface.Handle)) return;
         if (surface != null) { surfaceHwnd = IntPtr.Zero; try { surface.DestroyHandle(); } catch { } surface = null; }
+        rgnSize = Size.Empty;
         if (host == IntPtr.Zero || !IsWindow(host)) { SendState(); return; }   // a plain browser page: frames go over the WebSocket
         shownOnce = false;
         surface = new GameSurface(host);
@@ -555,7 +556,25 @@ class EmuWindow : Form
         SetWindowPos(surface.Handle, IntPtr.Zero, place.X, place.Y, Math.Max(1, place.Width), Math.Max(1, place.Height),
                      0x0010 | 0x0200 | (show ? 0x0040u : 0x0080u));    // NOACTIVATE | NOOWNERZORDER | SHOW / HIDE
         if (show) repaint = true;
+        RoundSurface();
     }
+    // round the corners like the page's screens (.g-screen: 12 CSS px), scaled to the window's DPI
+    [DllImport("user32")] static extern int SetWindowRgn(IntPtr h, IntPtr rgn, bool redraw);
+    [DllImport("gdi32")] static extern IntPtr CreateRoundRectRgn(int x1, int y1, int x2, int y2, int w, int h);
+    [DllImport("user32")] static extern uint GetDpiForWindow(IntPtr h);
+    Size rgnSize; int rgnR;
+    void RoundSurface()
+    {
+        int w = Math.Max(1, place.Width), h = Math.Max(1, place.Height), r;
+        uint dpi = 96;
+        try { dpi = GetDpiForWindow(surface.Handle); if (dpi == 0) dpi = 96; } catch { }   // older Windows: no per-window DPI
+        r = (int)Math.Round(12 * dpi / 96.0);
+        if (rgnSize.Width == w && rgnSize.Height == h && rgnR == r) return;
+        rgnSize = new Size(w, h); rgnR = r;
+        IntPtr rgn = CreateRoundRectRgn(0, 0, w + 1, h + 1, 2 * r, 2 * r);   // the window owns it from here
+        if (rgn != IntPtr.Zero && SetWindowRgn(surface.Handle, rgn, true) == 0) DeleteObjectRgn(rgn);
+    }
+    [DllImport("gdi32", EntryPoint = "DeleteObject")] static extern bool DeleteObjectRgn(IntPtr o);
     // where the frame sits in the surface (the page sizes the surface to the frame, so normally all of it)
     Rectangle FitRect(int W, int H, int fw, int fh)
     {
@@ -826,6 +845,8 @@ class EmuWindow : Form
                 if (names.Species.Length > 600 && core.MemSize(2) >= 0x400000)
                 {
                     live = new LiveReader(core.MemData(2), core.MemSize(2), names.Code, names.ZoneTable);
+                    dsRam = core.MemData(2);
+                    dsReader = () => new LiveReader(core.MemData(2), core.MemSize(2), names.Code, names.ZoneTable);
                     string game = names.Code.StartsWith("IRD") || names.Code.StartsWith("IRE") ? "Black 2 / White 2" : "Black / White";
                     tracker = new RunTracker(romPath, names, game);
                     panel.SetTracker(tracker);
@@ -894,7 +915,9 @@ class EmuWindow : Form
                 }
             if (i < 5 && Environment.GetEnvironmentVariable("WESH_VKTRACE") == "1") Log.Write("run frame " + i);
             string st = Environment.GetEnvironmentVariable("WESH_STATE");                      // testing: "file|frame" loads a state
-            if (!string.IsNullOrEmpty(st) && i == int.Parse(st.Split('|')[1])) { core.LoadState(File.ReadAllBytes(st.Split('|')[0])); Log.Write("test: state loaded at frame " + i); }
+            if (!string.IsNullOrEmpty(st))
+                foreach (string at in st.Split('|').Skip(1))                                       // "file|frame|frame…": loaded at each
+                    if (i == int.Parse(at)) { LoadStateBytes(File.ReadAllBytes(st.Split('|')[0])); Log.Write("test: state loaded at frame " + i); }
             Stopwatch fw = Stopwatch.StartNew();
             core.Run();
             if (fw.ElapsedMilliseconds > 500) Log.Write("test: frame " + i + " took " + fw.ElapsedMilliseconds + " ms");
@@ -1055,13 +1078,22 @@ class EmuWindow : Form
                 {   // keyboard (only while this window has focus) + every controller, through the bindings
                     InputState input = Controllers.Read(active ? KeySnapshot() : new HashSet<Keys>());
                     keys = input.Mask(settings);
+                    turboTick++;
+                    if ((keys & (1 << 25)) != 0 && (turboTick & 4) == 0) keys |= 1 << 8;              // Turbo A: A on / off every few ticks
+                    if ((keys & (1 << 26)) != 0 && (turboTick & 4) == 0) keys |= 1 << 0;              // Turbo B
                     Stick(input);
                     int pressed = keys & ~lastKeys; lastKeys = keys;
                     if ((pressed & (1 << 17)) != 0) { turbo = !turbo; SendState(); }             // speed toggle: 1x <-> fast speed
                     if ((pressed & (1 << 20)) != 0) CycleFast();                                 // next fast speed
                     if ((pressed & (1 << 18)) != 0) SaveState("quick");                          // quick save
                     if ((pressed & (1 << 19)) != 0) LoadState("quick");                          // quick load
+                    if ((pressed & (1 << 27)) != 0)                                              // mute on / off
+                    {
+                        if (settings.Volume > 0) { unmuteTo = settings.Volume; settings.Volume = 0; } else settings.Volume = unmuteTo > 0 ? unmuteTo : 60;
+                        settings.Changed(); SendState(); Toast(settings.Volume == 0 ? "Muted" : "Sound on");
+                    }
                 }
+                if (quickTest != null) QuickTest();
                 int sp = curSpeed = Speed;
                 bool unlimited = sp == EmuSettings.Unlimited;            // as many frames as fit in a 60th of a second, no waiting
                 double tickStart = clock.Elapsed.TotalMilliseconds;
@@ -1157,12 +1189,20 @@ class EmuWindow : Form
 
     // 3DS Circle Pad: a controller's stick goes through as it is (any direction, any amount); without one, the direction keys
     volatile int stickX, stickY;                                // -32767..32767, right / down positive (libretro)
+    int turboTick, unmuteTo;
+    // the analog stick for the Circle Pad: the Xbox left stick / a pad's X-Y stick, when one is bound to the Circle Pad
     void Stick(InputState s)
     {
         int x = 0, y = 0;
-        if (s.XPresent) { x = s.LX; y = -s.LY; }
+        bool xbox, pad;
+        lock (settings.Lock)
+        {
+            List<string> all = EmuSettings.CircleButtons.SelectMany(b => settings.Bind.ContainsKey(b) ? settings.Bind[b] : new List<string>()).ToList();
+            xbox = all.Any(t => t.StartsWith("X:LS-")); pad = all.Any(t => t == "J:X-" || t == "J:X+" || t == "J:Y-" || t == "J:Y+");
+        }
+        if (s.XPresent && xbox) { x = s.LX; y = -s.LY; }
         int jx, jy;                                               // other pads: 0..65535 axes, centre 32767
-        if (s.Axes.TryGetValue('X', out jx) && s.Axes.TryGetValue('Y', out jy))
+        if (pad && s.Axes.TryGetValue('X', out jx) && s.Axes.TryGetValue('Y', out jy))
         {
             int ax = jx - 32767, ay = jy - 32767;
             if ((long)ax * ax + (long)ay * ay > (long)x * x + (long)y * y) { x = ax; y = ay; }
@@ -1187,6 +1227,23 @@ class EmuWindow : Form
             return d;
         }
     }
+    // testing: WESH_QUICKTEST="save,first,every,count" – a quick save at frame `save`, then a quick load at `first` and
+    // every `every` frames after (fast-forward on every other time), `count` loads; then the window closes
+    static readonly string quickTest = Environment.GetEnvironmentVariable("WESH_QUICKTEST");
+    protected override bool ShowWithoutActivation { get { return quickTest != null; } }
+    int quickLoads; long quickNext = -1; bool quickSaved;
+    void QuickTest()
+    {
+        int[] q = quickTest.Split(',').Select(int.Parse).ToArray();
+        if (quickNext < 0) quickNext = q[1];
+        if (!quickSaved && frames >= q[0]) { quickSaved = true; SaveState("quick"); }
+        if (quickLoads < q[3] && frames >= quickNext)
+        {
+            quickLoads++; quickNext = frames + q[2]; turbo = quickLoads % 2 == 0;
+            LoadState("quick"); Log.Write("quicktest: load " + quickLoads + " at frame " + frames + (turbo ? " (fast-forward)" : ""));
+        }
+        else if (quickLoads >= q[3] && frames >= quickNext) { quickNext = long.MaxValue; turbo = false; Log.Write("quicktest: done, " + frames + " frames, live data " + (live == null ? "off" : live.Read().Ok ? "ok" : "not ok")); BeginInvokeSafe(Close); }
+    }
     void SaveState(string slot) { Job(() => { SaveStateNow(slot); Toast(slot == "quick" ? "Quick save done" : "Saved to slot " + slot); SendStates(); }); }
     void LoadState(string slot)
     {
@@ -1194,10 +1251,53 @@ class EmuWindow : Form
         {
             string f = Path.Combine(StateDir, slot + ".state");
             if (!File.Exists(f)) { Toast("No save state there yet"); return; }
-            core.LoadState(File.ReadAllBytes(f));
+            LoadStateBytes(File.ReadAllBytes(f));
             Log.Write("save state " + slot + " loaded (speed " + curSpeed + "×)");
             Toast(slot == "auto" ? "Back to where you quit" : slot == "quick" ? "Quick save loaded" : "Slot " + slot + " loaded");
         });
+    }
+    // Loading a state: on the 3DS Azahar builds its whole system anew, its RAM (FCRAM) too – a new block somewhere else,
+    // the old one freed. Whatever still points into the old one (the live reader, fast-forward music) read freed memory
+    // and the game crashed a few seconds after a quick load (black screen). So: the live reader's background search is
+    // stopped first, and afterwards everything is pointed at the new FCRAM (or turned off if it can't be found).
+    IntPtr dsRam; Func<IGameReader> dsReader;
+    void LoadStateBytes(byte[] st)
+    {
+        LiveReader7 old7 = live as LiveReader7;
+        if (old7 != null) old7.Stop();
+        try { core.LoadState(st); }
+        finally { AfterStateLoad(old7); }
+    }
+    void AfterStateLoad(LiveReader7 old7)
+    {
+        if (!is3ds)
+        {   // melonDS keeps its RAM; should it ever move, the live reader follows
+            if (live is LiveReader && dsReader != null && core.MemData(2) != dsRam)
+            {
+                Log.Write("save state: the DS RAM moved, live data follows");
+                dsRam = core.MemData(2); live = core.MemSize(2) >= 0x400000 && dsRam != IntPtr.Zero ? dsReader() : null;
+            }
+            return;
+        }
+        if (fcPtr == IntPtr.Zero) return;
+        MemRegion stack = memMap.FirstOrDefault(m => m.Start == 0x0FFC0000) ?? memMap.FirstOrDefault();
+        IntPtr fc; long size; int found;
+        Stopwatch sw = Stopwatch.StartNew();
+        bool ok = Fcram.Relocate(fcPtr, fcLen, stack != null ? stack.Ptr : IntPtr.Zero, out fc, out size, out found);
+        if (music != null) { music.End(); music = null; musicOn = false; }   // made anew with the new FCRAM (FastSoundSwitch)
+        if (!ok)
+        {
+            Log.Write("save state: 3DS RAM not found again (" + found + " blocks like it) – live data and fast-forward music off until the game restarts");
+            fcPtr = IntPtr.Zero; fcLen = 0;
+            if (old7 != null) live = null;
+            return;
+        }
+        long delta = fc.ToInt64() - fcPtr.ToInt64();
+        foreach (MemRegion m in memMap)                                    // the regions that were in the old FCRAM
+            if (m.Ptr.ToInt64() >= fcPtr.ToInt64() && m.Ptr.ToInt64() < fcPtr.ToInt64() + fcLen) m.Ptr = (IntPtr)(m.Ptr.ToInt64() + delta);
+        if (delta != 0) Log.Write("save state: 3DS RAM moved by " + (delta >= 0 ? "+" : "-") + Math.Abs(delta).ToString("X") + " (found in " + sw.ElapsedMilliseconds + " ms), live data follows");
+        fcPtr = fc; fcLen = size;
+        if (old7 != null) live = new LiveReader7(fc, size);
     }
     void SaveStateNow(string slot)
     {
@@ -1281,6 +1381,12 @@ class EmuWindow : Form
         stopped = true;
         stopping = true;
         if (thread != null) thread.Join(15000);
+        if (thread != null && thread.IsAlive)
+        {   // the core hangs: keep the save, but don't unload the core under it (the process ends anyway)
+            Log.Write("game: the emulation didn't stop within 15 s – closing without unloading the core");
+            FlushSram(true);
+            return;
+        }
         FlushSram(true);
         if (wave != null) wave.Dispose();
         if (gl != null) gl.MakeCurrent();                       // the core frees its GPU things on unload
@@ -1447,20 +1553,29 @@ class EmuWindow : Form
     }
 
     // screen sharing (SoulLink): the page sends this game's frames to the partner. Native drawing keeps the picture
-    // on the GPU, so the frame is copied back – Vulkan without waiting (it arrives one frame later), OpenGL every 2nd frame
-    volatile bool sharing; int shareTick;
+    // on the GPU, so the frame is copied back – Vulkan without waiting (it arrives one frame later), OpenGL at ~30 a second.
+    // By the clock, not per frame: fast-forward makes many more frames, and copying them all (8× = hundreds a second)
+    // slowed the game itself down while the partner's stream got more frames than it needs
+    volatile bool sharing; bool vkShareStarted; double lastShare = -100;
+    readonly Stopwatch shareClock = Stopwatch.StartNew();
     void ShareFrame(int W, int H)
     {
         try
         {
+            double t = shareClock.Elapsed.TotalMilliseconds;
             if (vk != null)
             {
-                byte[] r = vk.ReadTake(3000000);                 // last frame's copy: normally done long ago; waits 3 ms at most
-                if (r != null) ws.SendFrame(r);
-                vk.ReadStart(W, H);
+                if (vkShareStarted)
+                {
+                    byte[] r = vk.ReadTake(3000000);             // the copy started one frame ago: normally done; waits 3 ms at most
+                    if (r != null) ws.SendFrame(r);
+                    vkShareStarted = false;
+                }
+                if (t - lastShare >= 15) { vk.ReadStart(W, H); vkShareStarted = true; lastShare = t; }   // up to ~60 a second
             }
-            else if (gl != null && (shareTick++ & 1) == 0)
+            else if (gl != null && t - lastShare >= 30)
             {
+                lastShare = t;
                 byte[] r = gl.Read(W, H, hwBottomLeft);
                 if (r != null) ws.SendFrame(r);
             }
@@ -1525,7 +1640,7 @@ class EmuWindow : Form
         if (embedded)
         {
             lastRaw = raw;
-            if (Native) { frameReady = true; if (W != sentW || H != sentH) SendSize(); if (sharing && ws != null) ws.SendFrame(raw); }
+            if (Native) { frameReady = true; if (W != sentW || H != sentH) SendSize(); if (sharing && ws != null) { double t = shareClock.Elapsed.TotalMilliseconds; if (t - lastShare >= 15) { lastShare = t; ws.SendFrame(raw); } } }
             else if (ws != null) ws.SendFrame(raw);
             return;
         }
@@ -1650,17 +1765,18 @@ class EmuWindow : Form
     {
         if (headless && seenQueries.Count < 60) seenQueries.Add(port + "/" + device + "/" + index + "/" + id);
         if (port != 0) return 0;
-        if (is3ds && device == 5 && index == 0 && id < 2)         // 3DS Circle Pad ← the stick, else the direction keys
+        if (is3ds && device == 5 && index == 0 && id < 2)         // 3DS Circle Pad ← a stick bound to it (analog), else its keys
         {
             int sx = stickX, sy = stickY;
             if (sx != 0 || sy != 0) return (short)(id == 0 ? sx : sy);
-            int k = keys;
-            if (id == 0) return (short)(((k >> 7) & 1) * 0x7FFF - ((k >> 6) & 1) * 0x7FFF);
-            return (short)(((k >> 5) & 1) * 0x7FFF - ((k >> 4) & 1) * 0x7FFF);
+            int k = keys;                                         // bits 21-24: Circle Pad up, down, left, right
+            if (id == 0) return (short)(((k >> 24) & 1) * 0x7FFF - ((k >> 23) & 1) * 0x7FFF);
+            return (short)(((k >> 22) & 1) * 0x7FFF - ((k >> 21) & 1) * 0x7FFF);
         }
         if (device == 1)                                          // joypad
         {
-            int m = is3ds ? keys & ~0xF0 : keys;                  // 3DS: directions go to the Circle Pad instead
+            int m = keys;
+            if (!is3ds) m |= ((keys >> 21) & 0xF) << 4;           // a DS game: the Circle Pad bindings work as its D-pad
             if (id == 256) return (short)(m & 0xFFFF);
             return (short)((m >> (int)id) & 1);
         }
@@ -1768,7 +1884,7 @@ class EmuWindow : Form
             d["inBattle"] = s != null && s.InBattle;
             d["team"] = s == null ? new List<object>() : s.Party.Select(m => (object)new Dictionary<string, object> {
                 { "species", m.Egg ? 0 : m.Species }, { "name", m.Egg ? "Egg" : (m.Nick.Length > 0 ? m.Nick : tracker.SpeciesName(m.Species)) },
-                { "level", m.Level }, { "hp", m.Hp }, { "maxHp", m.MaxHp } }).ToList();
+                { "level", m.Level }, { "hp", m.Hp }, { "maxHp", m.MaxHp }, { "form", m.Form }, { "moves", m.Moves } }).ToList();
             // every Pokémon of mine on the run: the routes' encounters, then the extras (dupes, gifts on a used route, by hand)
             Func<Pick, bool, Dictionary<string, object>> pick = (p, extra) => new Dictionary<string, object> {
                 { "id", p.Pid }, { "place", p.Place }, { "name", p.Place >= 0 ? tracker.PlaceName(p.Place) : "" }, { "species", p.Species },
@@ -1790,6 +1906,7 @@ class EmuWindow : Form
             d["foe"] = s != null && s.InBattle && !s.Trainer && s.FoeSpecies > 0
                 ? new Dictionary<string, object> { { "species", s.FoeSpecies }, { "level", s.FoeLevel }, { "hp", s.FoeHp }, { "maxHp", s.FoeMaxHp } } : null;
             d["trainerBattle"] = s != null && s.InBattle && s.Trainer;
+            d["fight"] = tracker.Fight;                                   // the battle helper: who, which kind, story fight, moves
             d["partner"] = tracker.Partner;
             json = Json.Serialize(d);
         }

@@ -25,6 +25,7 @@ class LiveState
     public List<int> Balls;                                     // kinds of Poké Ball in the bag (null: not known)
     public bool Trainer;                                        // the battle is a trainer's (Gen 7)
     public int FoeSpecies, FoeLevel, FoeHp, FoeMaxHp;           // the wild Pokémon in this battle (Gen 7; 0: none)
+    public List<int[]> Foes = new List<int[]>();              // every opponent in this battle: battler, species, level, HP, max HP (Gen 7)
 }
 
 class LiveReader : IGameReader

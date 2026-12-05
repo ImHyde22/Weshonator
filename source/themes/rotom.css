@@ -1,0 +1,101 @@
+/* ===== Rotom tablet: a clean tablet app – a rail on the left, roomy cards, and the sun disc behind each run's lead.
+   Palettes: Alola day (first), Alola night, Red & white, Red & black. Font: Outfit. ===== */
+[data-theme="rotom"] { --fh: "Outfit", sans-serif; --fb: "Outfit", sans-serif; --r: 20px; --rb: 12px; --top: var(--rail); --main-width: 760px;
+  --sun: radial-gradient(circle at 50% 38%, #ffd884, var(--acc) 72%); --sunNew: radial-gradient(circle at 50% 38%, #c9f3f0, var(--acc2) 78%); }
+[data-theme="rotom"][data-pal="day"]   { --bg: #fdf6e8; --surf: #fff; --surf2: #f6ecd8; --ink: #17363b; --dim: #5d7679; --line: #ecdfc6; --acc: #ec6f1e; --acc2: #16808c; --rail: #16616c; --railInk: #eafafa; }
+[data-theme="rotom"][data-pal="night"] { --bg: #0e2d37; --surf: #16404c; --surf2: #1c4d5a; --ink: #fbf1dc; --dim: #9cc0c2; --line: #27596a; --acc: #f58a3c; --accInk: #231004; --acc2: #5fd0d6; --rail: #0a222b; --railInk: #d6eeee; }
+[data-theme="rotom"][data-pal="ball"]  { --bg: #f2f3f5; --surf: #fff; --surf2: #e9ebef; --ink: #1d2330; --dim: #667085; --line: #dfe2e8; --acc: #e23b3b; --acc2: #2f6fd0; --rail: #1d2330; --railInk: #eef0f4; }
+[data-theme="rotom"][data-pal="noir"]  { --bg: #121214; --surf: #1c1c20; --surf2: #27272c; --ink: #f2f2f3; --dim: #9c9ca6; --line: #33333a; --acc: #e0272e; --acc2: #b4b8c4; --rail: #09090a; --railInk: #ececee;
+  --sun: radial-gradient(circle at 50% 38%, #ff7468, var(--acc) 74%); --sunNew: radial-gradient(circle at 50% 38%, #6a6a74, #3a3a42 78%); }
+[data-theme="rotom"] .card { box-shadow: 0 1px 0 color-mix(in srgb, var(--ink) 4%, transparent); }
+
+/* ---- home: the menu as big tablet tiles ---- */
+[data-theme="rotom"] #view-home { max-width: 820px; }
+[data-theme="rotom"] .brand .logo { border-radius: 22px; background: var(--rail); color: var(--railInk); }
+[data-theme="rotom"] .brand h1 { font-weight: 700; letter-spacing: -.01em; }
+[data-theme="rotom"] #view-home .games { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+[data-theme="rotom"] #view-home .game { flex-direction: column; align-items: flex-start; gap: 12px; padding: 22px; min-height: 196px; background: var(--surf); border-color: var(--line); }
+[data-theme="rotom"] #view-home .game:hover:not(:disabled) { border-color: var(--acc); box-shadow: 0 0 0 3px color-mix(in srgb, var(--acc) 22%, transparent); transform: none; }
+[data-theme="rotom"] #view-home .game .badge { width: 56px; height: 56px; border-radius: 50%; background: var(--sun) !important; color: var(--accInk); font-family: var(--fh); }
+[data-theme="rotom"] #view-home .game b { font: 600 20px/1.2 var(--fh); }
+[data-theme="rotom"] #view-home .game .arrow { display: none; }
+@media (max-width: 640px) { [data-theme="rotom"] #view-home .games { grid-template-columns: 1fr; } }
+
+/* ---- the rail: Play / Rooms / Pokédex / Save editor, the home button on top, Continue at the bottom ---- */
+[data-theme="rotom"] body[data-view="play"], [data-theme="rotom"] body[data-view="rooms"] { padding-left: 128px; }
+[data-theme="rotom"] :is(#view-play, #view-rooms) > .back { position: fixed; left: 8px; top: 16px; z-index: 32; width: 80px; height: 72px; margin: 0; padding: 0;
+  display: grid; place-items: center; align-content: center; gap: 2px; border-radius: 16px; color: var(--railInk); font-size: 0; }
+[data-theme="rotom"] :is(#view-play, #view-rooms) > .back::before { content: "⚡"; width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; font-size: 22px;
+  background: var(--acc); color: var(--accInk); }
+[data-theme="rotom"] :is(#view-play, #view-rooms) > .back::after { content: "Menu"; font: 500 12px var(--fb); opacity: .8; }
+[data-theme="rotom"] :is(#view-play, #view-rooms) > .back:hover { background: color-mix(in srgb, var(--railInk) 12%, transparent); }
+[data-theme="rotom"] :is(#view-play, #view-rooms) > .pl-tabs { position: fixed; left: 0; top: 0; bottom: 0; z-index: 31; width: 96px; margin: 0; padding: 104px 8px 16px;
+  flex-direction: column; align-items: center; gap: 4px; border: 0; border-radius: 0; background: var(--rail); overflow-y: auto; }
+[data-theme="rotom"] .pl-tabs button { width: 80px; min-height: 64px; padding: 6px 4px !important; border-radius: 16px !important; align-items: center; justify-content: center;
+  text-align: center; font: 500 13px/1.25 var(--fb); color: var(--railInk); opacity: .74; box-shadow: none !important; }
+[data-theme="rotom"] .pl-tabs button small { display: none; }
+[data-theme="rotom"] .pl-tabs button:hover { color: var(--railInk); opacity: 1; background: color-mix(in srgb, var(--railInk) 10%, transparent) !important; }
+[data-theme="rotom"] .pl-tabs button.sel { opacity: 1; color: var(--railInk); background: color-mix(in srgb, var(--railInk) 16%, transparent) !important; border-color: transparent !important; }
+[data-theme="rotom"] .pl-tabs .pl-last { order: 9; margin: auto 0 0; max-width: 80px; opacity: 1; font-weight: 600; }
+[data-theme="rotom"] .pl-tabs .pl-badge { top: 4px; right: 6px; box-shadow: 0 0 0 3px var(--rail); }
+
+/* ---- Play: the side panel quiet, the run cards loud ---- */
+[data-theme="rotom"] #view-play { max-width: 1440px; }
+[data-theme="rotom"] .pl-layout { grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; }
+[data-theme="rotom"] .pl-side { order: 2; top: 24px; }
+[data-theme="rotom"] .pl-main > section.card { background: none; border: 0; padding: 0; box-shadow: none; }
+[data-theme="rotom"] .pl-actions { gap: 16px; }
+[data-theme="rotom"] .pl-act { background: var(--surf) !important; border-color: var(--line) !important; border-radius: var(--r) !important; min-height: 84px; font-family: var(--fh); }
+[data-theme="rotom"] .pl-act:hover { border-color: var(--pc) !important; }
+[data-theme="rotom"] .pl-act i { border-radius: 50%; }
+[data-theme="rotom"] .pl-act.new i { background: var(--sun); color: var(--accInk); }
+[data-theme="rotom"] #playNewBox, [data-theme="rotom"] #playJoinBox { background: var(--surf); border: 1px solid var(--line); border-radius: var(--r); padding: 20px; margin-top: 16px; }
+[data-theme="rotom"] .rt-hd { display: flex; align-items: flex-end; gap: 16px; margin: 28px 0 16px; }
+[data-theme="rotom"] .rt-hd h2 { margin: 0; font: 700 30px/1.1 var(--fh); letter-spacing: -.01em; }
+[data-theme="rotom"] .rt-hd p { margin: 4px 0 0; color: var(--dim); }
+[data-theme="rotom"] .rt-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr)); gap: 16px; }
+[data-theme="rotom"] .rt-card { background: var(--surf); border: 1px solid var(--line); border-radius: var(--r); padding: 20px; display: grid;
+  grid-template-columns: 128px minmax(0, 1fr); gap: 8px 20px; align-content: start; }
+[data-theme="rotom"] .rt-card.on { border-color: var(--acc); box-shadow: 0 0 0 3px color-mix(in srgb, var(--acc) 22%, transparent); }
+[data-theme="rotom"] .rt-disc { width: 128px; height: 128px; border-radius: 50%; display: grid; place-items: center; background: var(--sun); overflow: hidden; }
+[data-theme="rotom"] .rt-card.new .rt-disc, [data-theme="rotom"] .rt-card.busy .rt-disc { background: var(--sunNew); }
+[data-theme="rotom"] .rt-card.lost .rt-disc, [data-theme="rotom"] .rt-card.failed .rt-disc { background: var(--surf2); }
+[data-theme="rotom"] .rt-disc .pk-spr { width: 112px; height: 112px; }
+[data-theme="rotom"] .rt-disc .pr-art { width: 84px; height: 84px; border-radius: 18px; }
+[data-theme="rotom"] .rt-disc .pk-ball { width: 64px; height: 64px; }
+[data-theme="rotom"] .rt-info { min-width: 0; }
+[data-theme="rotom"] .rt-info h3 { margin: 4px 0 0; display: flex; align-items: center; gap: 12px; justify-content: space-between; font: 600 19px/1.2 var(--fh); }
+[data-theme="rotom"] .rt-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-theme="rotom"] .rt-sub { margin: 2px 0 0; color: var(--dim); }
+[data-theme="rotom"] .rt-facts { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 12px 0 0; font-size: 14px; }
+[data-theme="rotom"] .rt-facts dt { color: var(--dim); } [data-theme="rotom"] .rt-facts dd { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+[data-theme="rotom"] .rt-row { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; min-height: 56px; padding-top: 8px; border-top: 1px solid var(--line); overflow: hidden; }
+[data-theme="rotom"] .rt-row .pk-team { margin-left: -6px; }
+[data-theme="rotom"] .rt-mon .pk-spr { margin: -10px -12px -8px; }
+[data-theme="rotom"] .rt-tally { margin-left: auto; color: var(--dim); font-size: 14px; white-space: nowrap; }
+[data-theme="rotom"] .rt-card .pk-acts { grid-column: 1 / -1; margin-top: 4px; }
+[data-theme="rotom"] .rt-card .pk-acts .btn-go { flex: 1; height: 42px; font-size: 15px; }
+[data-theme="rotom"] .rt-card .pk-acts button:not(.btn-go) { height: 42px; background: var(--surf2); border-color: transparent; }
+[data-theme="rotom"] .rt-card .link-box { grid-column: 1 / -1; }
+@media (max-width: 560px) { [data-theme="rotom"] .rt-card { grid-template-columns: 1fr; } }
+
+/* ---- Rooms: the lobby as a sunny banner, the run shelf as cards ---- */
+[data-theme="rotom"] #view-rooms { max-width: 1440px; --me-c: var(--acc); --them-c: var(--acc2); }
+[data-theme="rotom"] .rm-layout { grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; }
+[data-theme="rotom"] .rm-side { order: 2; }
+[data-theme="rotom"] .rh-lobby { border-radius: var(--r); padding: 20px 24px; }
+[data-theme="rotom"] .rh-av { background: rgba(255, 255, 255, .22); border-color: rgba(255, 255, 255, .7); }
+[data-theme="rotom"] .rh-mid .rm-acts .btn-go { background: #fff !important; color: var(--ink) !important; }
+[data-theme="rotom"] .rm-pick { background: var(--sunNew) !important; }
+[data-theme="rotom"] .pr-card { background: var(--surf); box-shadow: none; border-radius: var(--r); padding: 16px; }
+[data-theme="rotom"] .pr-card:hover { transform: none; border-color: var(--acc); }
+[data-theme="rotom"] .pl-ghead { border-bottom-color: var(--line); }
+[data-theme="rotom"] .pl-ghead b { color: var(--ink); font-family: var(--fh); }
+[data-theme="rotom"] .rh-half { background: var(--surf2); }
+[data-theme="rotom"] .rh-shelf h3 { font: 600 20px/1.2 var(--fh); }
+
+/* ---- in-game: a soft device bezel (the screens keep their size), the top bar plain ---- */
+[data-theme="rotom"] .g-screen { border-radius: 14px; box-shadow: 0 0 0 3px var(--rail), 0 12px 28px rgba(0, 0, 0, .18); }
+[data-theme="rotom"] .g-tabs { background: var(--surf); }
+[data-theme="rotom"] .g-pane.card { border-radius: var(--r); }
+[data-theme="rotom"] .g-bar { border-radius: 16px; background: var(--surf2); border-color: transparent; }

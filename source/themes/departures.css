@@ -1,0 +1,317 @@
+/* ===== Departures: a train station – station signs for the headings and the menu, the runs on a split-flap departure
+   board, the chosen run as a ticket, the room's teams as stops on two metro lines. Palettes: Station (first, light),
+   Metro (white panels on dark blue), Night train. Fonts: Overpass, Overpass Mono (the flaps).
+   --board / --flap / --flapbg: the dark board and its cells; --sign / --signInk: the sign bars; --tk / --tkInk: the ticket's band;
+   --accT: the accent as text on a panel; --onbg / --onbgDim / --onLine: text and lines straight on the page background. ===== */
+@font-face { font-family: "Middot"; src: local("Segoe UI"), local("Arial"), local("Helvetica Neue"); unicode-range: U+00B7; }
+[data-theme="departures"] { --fh: "Middot", "Overpass", sans-serif; --fb: "Middot", "Overpass", sans-serif; --fm: "Overpass Mono", monospace; --r: 6px; --rb: 4px;
+  --top: var(--sign); --main-width: 760px; --onbg: var(--ink); --onbgDim: var(--dim); --onLine: var(--line); --accT: var(--acc); --tk: var(--acc2); --tkInk: #fff;
+  --cell: linear-gradient(var(--flapbg) 49%, #000 49% 51%, var(--flapbg) 51%); }
+[data-theme="departures"][data-pal="swiss"] { --bg: #e6e8eb; --surf: #fff; --surf2: #f1f2f4; --ink: #111418; --dim: #5e6670; --line: #d5d9de; --acc: #d8232a; --accInk: #fff; --acc2: #1b3f8f;
+  --board: #15171a; --flap: #f7d046; --flapbg: #24272b; --sign: #fff; --signInk: #111418; --bad: #c4262e; --warn: #8a5a00; }
+[data-theme="departures"][data-pal="metro"] { --bg: #0f2a5c; --surf: #fff; --surf2: #eef2f8; --ink: #0b1a33; --dim: #56637a; --line: #d6deea; --acc: #ffcd00; --accInk: #0b1a33; --acc2: #00a3e0;
+  --board: #071736; --flap: #ffcd00; --flapbg: #12285a; --sign: #0b1a33; --signInk: #fff; --onbg: #fff; --onbgDim: #b8c6e4; --onLine: rgba(255, 255, 255, .22);
+  --accT: #0b5fa8; --tk: #0b5fa8; --bad: #c4262e; --warn: #8a5a00; }
+[data-theme="departures"][data-pal="night"] { --bg: #111316; --surf: #1b1e23; --surf2: #23272e; --ink: #eef0f3; --dim: #8e96a1; --line: #2d323a; --acc: #ff8a1f; --accInk: #1a0d00; --acc2: #6fb7ff;
+  --board: #08090b; --flap: #ffb347; --flapbg: #17191d; --sign: #1b1e23; --signInk: #eef0f3; --bad: #ff7b76; --tk: var(--acc); --tkInk: var(--accInk); }
+[data-theme="departures"] { --dp-line: var(--line); }
+[data-theme="departures"] .step { font: 800 15px/1.2 var(--fh); text-transform: none; letter-spacing: 0; color: var(--ink); }
+[data-theme="departures"] .tag, [data-theme="departures"] .pk-chip { border-radius: 3px; }
+[data-theme="departures"] .pk-chip { background: color-mix(in srgb, currentColor 12%, var(--surf2)); }
+[data-theme="departures"] .pr-art { border-radius: 4px; font-family: var(--fh); font-weight: 800; }
+[data-theme="departures"] .link-box, [data-theme="departures"] .pl-tog, [data-theme="departures"] .fr-f, [data-theme="departures"] .seg, [data-theme="departures"] .pl-igame { border-radius: var(--r); }
+[data-theme="departures"] kbd { border-radius: 3px; }
+[data-theme="departures"] input:not([type]) { background: var(--surf2); color: var(--ink); border: 1px solid var(--line); border-radius: var(--rb); padding: 7px 10px; font-size: 14px; outline: none; }
+[data-theme="departures"] input:not([type]):focus, [data-theme="departures"] input[type=text]:focus { border-color: var(--acc2); }
+[data-theme="departures"] input::placeholder { color: var(--dim); opacity: .8; }
+[data-theme="departures"] .brand h1 em { color: inherit; }
+/* the accent as text on a panel (Metro's yellow can't be read on white) */
+[data-theme="departures"] .tag.sl { --tc: var(--accT); }
+[data-theme="departures"] .lk-route, [data-theme="departures"] .rm-next .kick, [data-theme="departures"] .rm-next.plan .kick, [data-theme="departures"] .rm-step i, [data-theme="departures"] .rm-how b { color: var(--accT); }
+[data-theme="departures"] .rm-step i, [data-theme="departures"] .rm-how b { background: color-mix(in srgb, var(--accT) 14%, transparent); }
+[data-theme="departures"][data-pal="metro"] .pl-tog input:checked { background: var(--accT); }
+[data-theme="departures"][data-pal="metro"] .pl-act.open, [data-theme="departures"][data-pal="metro"] .pl-act.join.open { box-shadow: 0 0 0 3px var(--acc); }
+[data-theme="departures"][data-pal="metro"] .rm-roomtabs button.sel, [data-theme="departures"][data-pal="metro"] .tr-grid button.sel { border-color: var(--accT) !important; background: color-mix(in srgb, var(--accT) 12%, var(--surf2)) !important; }
+/* text that sits straight on the page background (light on Metro's dark blue) */
+[data-theme="departures"] main > .note, [data-theme="departures"] #rmNote, [data-theme="departures"] #playRuns > .hint, [data-theme="departures"] main > .back,
+[data-theme="departures"] main > .hint, [data-theme="departures"] main > p, [data-theme="departures"] main > h1, [data-theme="departures"] main > h2, [data-theme="departures"] main > header,
+[data-theme="departures"] main > header h1, [data-theme="departures"] .dex-header h1, [data-theme="departures"] .dex-top > .back { color: var(--onbg); }
+[data-theme="departures"] main > .note, [data-theme="departures"] #rmNote, [data-theme="departures"] #playRuns > .hint, [data-theme="departures"] main > .hint,
+[data-theme="departures"] main > header .sub, [data-theme="departures"] .dex-header .sub { color: var(--onbgDim); }
+[data-theme="departures"] main > .back:hover, [data-theme="departures"] .dex-top > .back:hover { color: var(--onbg); text-decoration: underline; }
+[data-theme="departures"] main > header .bolt { border-radius: 4px; }
+[data-theme="departures"] .dex-top .switch { background: var(--surf); color: var(--ink); border: 1px solid var(--line); }
+[data-theme="departures"][data-pal="metro"] ::selection { background: var(--acc); color: var(--accInk); }
+
+/* ---- home: the station's name sign, the menu as four platform signs ---- */
+[data-theme="departures"] #view-home { max-width: 760px; }
+[data-theme="departures"] .brand { text-align: left; margin: 24px 0 12px; padding: 18px 20px 14px; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 16px; align-items: center;
+  background: var(--sign); color: var(--signInk); border-bottom: 6px solid var(--acc); border-radius: var(--r) var(--r) 0 0; }
+[data-theme="departures"] .brand .logo { grid-row: 1 / 3; width: 56px; height: 56px; margin: 0; border-radius: 4px; font-size: 0; }
+[data-theme="departures"] .brand .logo::before { content: "W"; font: 900 36px/1 var(--fh); }
+[data-theme="departures"] .brand h1 { font: 800 30px/1.05 var(--fh); letter-spacing: -.01em; align-self: end; }
+[data-theme="departures"] .brand p { margin: 2px 0 0; align-self: start; color: color-mix(in srgb, var(--signInk) 66%, transparent); }
+[data-theme="departures"] #view-home .games { gap: 8px; counter-reset: dp; }
+[data-theme="departures"] #view-home .game { counter-increment: dp; display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 16px; align-items: center; min-height: 92px; padding: 14px 18px 14px 14px;
+  background: var(--sign); color: var(--signInk); border: 0; border-left: 6px solid transparent; border-radius: var(--r); box-shadow: 0 1px 0 color-mix(in srgb, var(--ink) 10%, transparent); transform: none; }
+[data-theme="departures"] #view-home .game:hover:not(:disabled), [data-theme="departures"] #view-home .game:focus-visible { border-left-color: var(--acc); transform: none;
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--ink) 10%, transparent); }
+[data-theme="departures"] #view-home .game .badge { width: 56px; height: 56px; border-radius: 4px; background: var(--signInk) !important; color: var(--sign) !important; font: 900 17px/1 var(--fh); }
+[data-theme="departures"] #view-home .game b { font: 800 21px/1.2 var(--fh); letter-spacing: -.01em; }
+[data-theme="departures"] #view-home .game span { display: block; margin-top: 2px; font-size: 14px; line-height: 1.4; color: color-mix(in srgb, var(--signInk) 66%, transparent); }
+[data-theme="departures"] #view-home .game .arrow { margin: 0; display: grid; justify-items: center; gap: 4px; font-size: 0; color: color-mix(in srgb, var(--signInk) 66%, transparent); }
+[data-theme="departures"] #view-home .game .arrow::before { content: "Platform"; font: 700 12px/1 var(--fb); }
+[data-theme="departures"] #view-home .game .arrow::after { content: counter(dp); width: 30px; height: 40px; border-radius: 3px; text-align: center; font: 700 24px/40px var(--fm); color: var(--flap); background: var(--cell); }
+
+/* ---- the station sign on top of Play and Rooms: the pictogram + station name (back to the menu), the tabs, Continue ---- */
+[data-theme="departures"] body[data-view="play"], [data-theme="departures"] body[data-view="rooms"] { padding-top: 0; }
+[data-theme="departures"] :is(#view-play, #view-rooms) { max-width: 1440px; position: relative; }
+[data-theme="departures"] :is(#view-play, #view-rooms) > .back { position: absolute; left: 0; top: 0; z-index: 2; height: 66px; margin: 0; padding: 0 12px 0 0; display: grid; grid-template-columns: 44px auto;
+  grid-template-rows: auto auto; column-gap: 14px; row-gap: 3px; align-content: center; align-items: center; text-align: left; border-radius: 0; font: 500 13px/1 var(--fb);
+  color: color-mix(in srgb, var(--signInk) 68%, transparent); text-decoration: none !important; }
+[data-theme="departures"] :is(#view-play, #view-rooms) > .back::before { content: "W"; grid-column: 1; grid-row: 1 / 3; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 4px;
+  background: var(--acc); color: var(--accInk); font: 900 28px/1 var(--fh); }
+[data-theme="departures"] :is(#view-play, #view-rooms) > .back::after { content: "Weshonator Central"; grid-column: 2; grid-row: 1; font: 800 22px/1 var(--fh); letter-spacing: -.01em; color: var(--signInk); white-space: nowrap; }
+[data-theme="departures"] :is(#view-play, #view-rooms) > .back:hover { color: var(--signInk); }
+[data-theme="departures"] :is(#view-play, #view-rooms) > .pl-tabs { width: auto; height: 72px; margin: 0 0 20px; padding: 0 0 6px 288px; gap: 4px; align-items: center; background: none; border: 0; border-radius: 0;
+  border-image: linear-gradient(var(--sign) calc(100% - 6px), var(--acc) 0) fill 0 / 0 / 0 100vw; }
+[data-theme="departures"] .pl-tabs button { flex-direction: row; align-items: center; height: 40px; padding: 0 14px !important; border: 0 !important; border-radius: 4px !important; background: none !important;
+  font: 700 15px/1 var(--fb); color: color-mix(in srgb, var(--signInk) 70%, transparent); box-shadow: none !important; white-space: nowrap; }
+[data-theme="departures"] .pl-tabs button small { display: none; }
+[data-theme="departures"] .pl-tabs button:hover { color: var(--signInk); background: color-mix(in srgb, var(--signInk) 6%, transparent) !important; }
+[data-theme="departures"] .pl-tabs button.sel, [data-theme="departures"] .pl-tabs button[data-view="rooms"].sel { color: var(--signInk); background: color-mix(in srgb, var(--signInk) 11%, transparent) !important; box-shadow: none !important; }
+[data-theme="departures"] .pl-tabs .pl-last { order: 9; margin-left: auto; max-width: 240px; padding: 0 16px !important; font: 800 15px/1 var(--fb); overflow: hidden; text-overflow: ellipsis; }
+[data-theme="departures"] .pl-tabs .pl-last:hover { background: var(--acc) !important; color: var(--accInk) !important; }
+[data-theme="departures"] .pl-tabs .pl-badge { position: static; margin-left: 8px; border-radius: 3px; box-shadow: none; }
+@media (max-width: 1080px) {
+  [data-theme="departures"] :is(#view-play, #view-rooms) > .back { grid-template-columns: 44px; font-size: 0; }
+  [data-theme="departures"] :is(#view-play, #view-rooms) > .back::after { display: none; }
+  [data-theme="departures"] :is(#view-play, #view-rooms) > .pl-tabs { padding-left: 60px; }
+}
+@media (max-width: 760px) {
+  [data-theme="departures"] :is(#view-play, #view-rooms) > .pl-tabs { overflow-x: auto; }
+  [data-theme="departures"] .pl-tabs button { padding: 0 10px !important; }
+}
+
+/* ---- Play: the way-finding signs (new run, join, open a file), the board and the ticket, station services at the bottom ---- */
+[data-theme="departures"] .pl-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+[data-theme="departures"] .pl-main > section.card { background: none; border: 0; padding: 0; box-shadow: none; }
+[data-theme="departures"] .pl-actions { gap: 12px; }
+[data-theme="departures"] .pl-act { min-height: 68px; padding: 10px 16px 10px 12px !important; gap: 14px; background: var(--surf) !important; border: 1px solid var(--line) !important; border-radius: var(--r) !important;
+  font: 800 17px/1.2 var(--fh); color: var(--ink); }
+[data-theme="departures"] .pl-act:hover { border-color: var(--ink) !important; }
+[data-theme="departures"] .pl-act i { width: 44px; height: 44px; border-radius: 4px; font-size: 20px; background: var(--ink); color: var(--surf); }
+[data-theme="departures"] .pl-act.new i { background: var(--acc); color: var(--accInk); font-weight: 900; font-size: 26px; }
+[data-theme="departures"] .pl-act small { font: 400 13px/1.3 var(--fb); color: var(--dim); }
+[data-theme="departures"] .pl-act.open, [data-theme="departures"] .pl-act.join.open { border-color: var(--ink) !important; }
+[data-theme="departures"] #playNewBox, [data-theme="departures"] #playJoinBox { background: var(--surf); border: 1px solid var(--line); border-radius: var(--r); padding: 20px; margin-top: 12px; }
+[data-theme="departures"] #playRuns { margin-top: 16px !important; }
+[data-theme="departures"] .ro-sec, [data-theme="departures"] .nr-preset, [data-theme="departures"] .nr-intro, [data-theme="departures"] .lib-game, [data-theme="departures"] .pj-note { border-radius: var(--r); }
+[data-theme="departures"] .lib-game img, [data-theme="departures"] .lib-game .ph, [data-theme="departures"] .ro-ic, [data-theme="departures"] .ro-badge { border-radius: 4px; }
+[data-theme="departures"] .ro-sec { background: var(--surf2); }
+[data-theme="departures"] .seg button.sel { background: var(--ink); color: var(--surf); }
+[data-theme="departures"] .pl-tog { background: var(--surf2); }
+/* quick settings and intro saves: a wide panel under the board */
+[data-theme="departures"] .pl-side { order: 2; position: static; max-height: none; padding: 20px !important; }
+[data-theme="departures"] #plSide > #plQuick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 1000px) { [data-theme="departures"] #plSide > #plQuick { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { [data-theme="departures"] #plSide > #plQuick { grid-template-columns: minmax(0, 1fr); } }
+[data-theme="departures"] #plSide > #plQuick > :not(.pl-tog) { grid-column: 1 / -1; }
+[data-theme="departures"] #plSide > #plQuick > .step { margin: 0 0 4px !important; }
+[data-theme="departures"] #plSide > #plQuick > .pl-tog ~ .step { margin-top: 12px !important; }
+[data-theme="departures"] #plSide > #plQuick .pl-tog { margin: 0; }
+[data-theme="departures"] #plIntros { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px; }
+[data-theme="departures"] .pl-more summary .step { margin: 0; }
+
+[data-theme="departures"] .dp-wrap { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 20px; align-items: start; }
+[data-theme="departures"] .dp-board { min-width: 0; padding: 16px 16px 14px; display: flex; flex-direction: column; gap: 6px; border-radius: 8px; background: var(--board); color: #fff;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06); }
+[data-theme="departures"] .dp-bh { display: flex; align-items: center; gap: 14px; padding: 0 4px 8px; min-width: 0; }
+[data-theme="departures"] .dp-bh b { font: 900 30px/1 var(--fh); letter-spacing: -.01em; }
+[data-theme="departures"] .dp-bh > span:not(.dp-now) { flex: 1; min-width: 0; padding-top: 6px; font-size: 14px; color: rgba(255, 255, 255, .62); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-theme="departures"] .dp-now { flex: none; display: flex; gap: 2px; }
+[data-theme="departures"] .dp-now i { width: 20px; height: 36px; border-radius: 2px; text-align: center; font: 700 22px/36px var(--fm); font-style: normal; color: var(--flap); background: var(--cell); }
+[data-theme="departures"] .dp-now i:nth-child(3) { width: 10px; background: none; }
+[data-theme="departures"] .dp-clock { flex: none; display: block; border-radius: 50%; }
+[data-theme="departures"] .dp-ss { transform-origin: 20px 20px; animation: dp-sec 60s linear infinite; }
+@keyframes dp-sec { to { transform: rotate(360deg); } }
+[data-theme="departures"] .dp-row { display: grid; grid-template-columns: 88px minmax(0, 1.25fr) minmax(0, 1fr) 52px 150px; gap: 14px; align-items: center; width: 100%; padding: 8px 6px; text-align: left;
+  font: inherit; color: inherit; background: none; border: 0; border-top: 1px solid rgba(255, 255, 255, .08); border-radius: 0; }
+[data-theme="departures"] .dp-row.dp-head { border-top: 0; padding-bottom: 4px; font: 700 12px/1 var(--fb); color: rgba(255, 255, 255, .55); }
+[data-theme="departures"] .dp-rows { display: grid; grid-auto-rows: 48px; align-content: start; max-height: max(336px, calc(100vh - 372px)); overflow-y: auto; }
+[data-theme="departures"] .dp-rows::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .22); background-clip: padding-box; border: 2px solid transparent; }
+[data-theme="departures"] .dp-rows button.dp-row { cursor: pointer; }
+[data-theme="departures"] .dp-rows button.dp-row:hover { background: rgba(255, 255, 255, .05); border-color: rgba(255, 255, 255, .08); }
+[data-theme="departures"] .dp-rows button.dp-row.on { background: rgba(255, 255, 255, .09); box-shadow: inset 4px 0 0 var(--acc); }
+[data-theme="departures"] .dp-rows button.dp-row:focus-visible { outline: 2px solid var(--flap); outline-offset: -2px; }
+[data-theme="departures"] .dp-row.blank .dp-flap { opacity: .5; }
+[data-theme="departures"] .dp-flap { display: flex; flex-wrap: wrap; gap: 2px; height: 30px; overflow: hidden; }
+[data-theme="departures"] .dp-flap i { flex: none; width: 16px; height: 30px; border-radius: 2px; text-align: center; font: 700 17px/31px var(--fm); font-style: normal; color: var(--flap); background: var(--cell); }
+[data-theme="departures"] .dp-row.failed .dp-flap i { color: rgba(255, 255, 255, .38); }
+[data-theme="departures"] .dp-st { display: flex; align-items: center; gap: 8px; font: 800 14px/1 var(--fb); white-space: nowrap; }
+[data-theme="departures"] .dp-st::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 50%; background: #3fbf68; }
+[data-theme="departures"] .dp-row.live .dp-st::before, [data-theme="departures"] .dp-row.new .dp-st::before, [data-theme="departures"] .dp-row.busy .dp-st::before { animation: dp-blink 1.2s steps(2) infinite; }
+[data-theme="departures"] .dp-row.new .dp-st { color: var(--flap); } [data-theme="departures"] .dp-row.new .dp-st::before { background: var(--flap); }
+[data-theme="departures"] .dp-row.busy .dp-st { color: #f0b23a; } [data-theme="departures"] .dp-row.busy .dp-st::before { background: #f0b23a; }
+[data-theme="departures"] .dp-row.failed .dp-st { color: #ff7b76; } [data-theme="departures"] .dp-row.failed .dp-st::before { background: #ff7b76; }
+@keyframes dp-blink { 50% { opacity: .25; } }
+
+[data-theme="departures"] .dp-ticket { position: sticky; top: 12px; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); background: var(--surf); color: var(--ink); border-radius: 10px;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, .14); }
+[data-theme="departures"] .dp-tmain { min-width: 0; }
+[data-theme="departures"] .dp-ttop { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 20px; border-radius: 10px 10px 0 0; background: var(--tk); color: var(--tkInk);
+  font: 700 13px/1.2 var(--fb); }
+[data-theme="departures"] .dp-ttop span { white-space: nowrap; }
+[data-theme="departures"] .dp-ttop b { font: 800 18px/1.1 var(--fh); text-align: right; }
+[data-theme="departures"] .dp-thead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 16px 20px 0; }
+[data-theme="departures"] .dp-thead h2 { margin: 0; min-width: 0; font: 800 22px/1.15 var(--fh); letter-spacing: -.01em; overflow-wrap: anywhere; }
+[data-theme="departures"] .dp-route { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; padding: 14px 20px 8px; }
+[data-theme="departures"] .dp-route small { display: block; font-size: 12px; color: var(--dim); }
+[data-theme="departures"] .dp-route b { display: block; font: 800 19px/1.15 var(--fh); overflow-wrap: anywhere; }
+[data-theme="departures"] .dp-route > div:last-child { text-align: right; }
+[data-theme="departures"] .dp-team { padding: 0 14px; min-height: 56px; overflow: hidden; }
+[data-theme="departures"] .dp-mon .pk-spr { margin: -4px -5px; }
+[data-theme="departures"] .dp-ticket dl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px 16px; margin: 0; padding: 8px 20px 18px; align-content: start; }
+[data-theme="departures"] .dp-ticket dl div { display: grid; min-width: 0; }
+[data-theme="departures"] .dp-ticket dt { font-size: 12px; color: var(--dim); }
+[data-theme="departures"] .dp-ticket dd { margin: 0; font: 700 15px/1.3 var(--fb); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+[data-theme="departures"] .dp-tstub { position: relative; min-width: 0; padding: 16px 20px 14px; border-top: 2px dashed var(--line); }
+[data-theme="departures"] .dp-tstub::before, [data-theme="departures"] .dp-tstub::after { content: ""; position: absolute; top: -13px; width: 24px; height: 24px; border-radius: 50%; background: var(--bg); }
+[data-theme="departures"] .dp-tstub::before { left: -12px; } [data-theme="departures"] .dp-tstub::after { right: -12px; }
+[data-theme="departures"] .dp-tstub .pk-acts .btn-go { flex: 1 0 100%; height: 44px; justify-content: center; font: 800 16px/1 var(--fb); }
+[data-theme="departures"] .dp-tstub .pk-acts button:not(.btn-go) { flex: 1 1 auto; height: 38px; padding: 0 10px; justify-content: center; white-space: nowrap; background: var(--surf2); }
+[data-theme="departures"] .dp-tstub .link-box { margin: 10px 0 0; min-width: 0; overflow: hidden; }
+[data-theme="departures"] .dp-tstub .link-box input { min-width: 0 !important; max-width: 100%; box-sizing: border-box; }
+[data-theme="departures"] .dp-note { margin: 12px 0 0; font-size: 14px; color: var(--dim); }
+[data-theme="departures"] .dp-tno { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 14px 0 0; font: 500 12px/1.2 var(--fm); color: var(--dim); }
+[data-theme="departures"] .dp-tno span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-theme="departures"] .dp-tno i { height: 22px; flex: 0 0 110px; background: repeating-linear-gradient(90deg, var(--ink) 0 2px, transparent 2px 4px, var(--ink) 4px 5px, transparent 5px 8px); }
+/* less room: the ticket lies across the top (the stub on its right), the board under it */
+@container (max-width: 1100px) {
+  [data-theme="departures"] .dp-wrap > * { grid-column: 1 / -1; }
+  [data-theme="departures"] .dp-ticket { order: -1; position: static; grid-template-columns: minmax(0, 1fr) 320px; }
+  [data-theme="departures"] .dp-ttop { border-radius: 10px 0 0 0; }
+  [data-theme="departures"] .dp-tmain { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-content: start; }
+  [data-theme="departures"] .dp-ttop, [data-theme="departures"] .dp-thead { grid-column: 1 / -1; }
+  [data-theme="departures"] .dp-route, [data-theme="departures"] .dp-team { grid-column: 1; }
+  [data-theme="departures"] .dp-ticket dl { grid-column: 2; grid-row: 3 / 5; padding: 14px 20px 14px 0; }
+  [data-theme="departures"] .dp-team { margin-bottom: 10px; }
+  [data-theme="departures"] .dp-tstub { display: flex; flex-direction: column; justify-content: center; border-top: 0; border-left: 2px dashed var(--line); }
+  [data-theme="departures"] .dp-tstub::before { left: -13px; top: -12px; } [data-theme="departures"] .dp-tstub::after { left: -13px; right: auto; top: auto; bottom: -12px; }
+  [data-theme="departures"] .dp-rows { max-height: max(288px, calc(100vh - 560px)); }
+}
+@container (max-width: 700px) {
+  [data-theme="departures"] .dp-ticket { grid-template-columns: minmax(0, 1fr); }
+  [data-theme="departures"] .dp-ttop { border-radius: 10px 10px 0 0; }
+  [data-theme="departures"] .dp-tstub { border-left: 0; border-top: 2px dashed var(--line); }
+  [data-theme="departures"] .dp-tstub::before { left: -12px; top: -13px; } [data-theme="departures"] .dp-tstub::after { left: auto; right: -12px; top: -13px; bottom: auto; }
+  [data-theme="departures"] .dp-row { grid-template-columns: 88px minmax(0, 1fr) 52px 124px; gap: 10px; }
+  [data-theme="departures"] .dp-row > :nth-child(3) { display: none; }
+  [data-theme="departures"] .dp-bh > span:not(.dp-now) { visibility: hidden; }
+}
+@container (max-width: 480px) {
+  [data-theme="departures"] .dp-row { grid-template-columns: minmax(0, 1fr) 124px; }
+  [data-theme="departures"] .dp-row > :nth-child(1), [data-theme="departures"] .dp-row > :nth-child(4), [data-theme="departures"] .dp-now { display: none; }
+}
+
+/* ---- Rooms: the lobby as a platform sign over the two lines, each player's team as stops on their line ---- */
+[data-theme="departures"] #view-rooms { --me-c: var(--lc1, var(--acc)); --them-c: var(--acc2); }
+[data-theme="departures"][data-pal="metro"] #view-rooms { --lc1: #e2a400; }
+[data-theme="departures"] .rm-layout { gap: 20px; }
+[data-theme="departures"] .rm-roomtabs:empty { display: none; }
+[data-theme="departures"] .rm-roomtabs { gap: 6px; margin-bottom: 12px; }
+[data-theme="departures"] .rm-roomtabs button { height: 40px; padding: 0 16px !important; border-radius: 4px !important; border: 1px solid var(--line) !important; background: var(--surf) !important; color: var(--dim);
+  font: 700 15px/1 var(--fb); }
+[data-theme="departures"] .rm-roomtabs button:hover { color: var(--ink); border-color: var(--ink) !important; }
+[data-theme="departures"] .rm-roomtabs button.sel, [data-theme="departures"][data-pal="metro"] .rm-roomtabs button.sel { background: var(--board) !important; border-color: var(--board) !important; color: var(--flap);
+  box-shadow: inset 0 -4px 0 var(--acc); }
+[data-theme="departures"] .rm-roomtabs .rm-newroom { border-style: dashed !important; background: none !important; color: var(--onbgDim); border-color: var(--onLine) !important; font-weight: 600; }
+[data-theme="departures"] .rm-roomtabs .rm-newroom:hover { color: var(--onbg); border-color: var(--onbg) !important; }
+[data-theme="departures"] .rm-roomtabs .pl-badge { box-shadow: 0 0 0 3px var(--bg); border-radius: 3px; }
+[data-theme="departures"] .rh-lobby { position: relative; padding: 20px 24px 54px; border-radius: var(--r); background: var(--surf); border: 0; color: var(--ink); box-shadow: 0 1px 0 color-mix(in srgb, var(--ink) 10%, transparent); }
+/* the two lines under the sign: yours and your partner's, one stop each along the way */
+[data-theme="departures"] .rh-lobby::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 38px; border-radius: 0 0 var(--r) var(--r); pointer-events: none;
+  background: linear-gradient(var(--me-c), var(--me-c)) 0 9px / 100% 6px no-repeat, linear-gradient(var(--them-c), var(--them-c)) 0 23px / 100% 6px no-repeat, var(--surf2); }
+[data-theme="departures"] .rh-lobby::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 38px; pointer-events: none;
+  background: radial-gradient(circle at 50% 12px, var(--surf) 0 4px, var(--me-c) 4.6px 8px, transparent 8.6px) 0 0 / 12.5% 100%,
+    radial-gradient(circle at 50% 26px, var(--surf) 0 4px, var(--them-c) 4.6px 8px, transparent 8.6px) 0 0 / 12.5% 100%; }
+[data-theme="departures"] .rh-av { width: 84px; height: 84px; border: 6px solid var(--pc); background: var(--surf2); }
+[data-theme="departures"] .rh-who b { font: 800 19px/1.2 var(--fh); } [data-theme="departures"] .rh-who small { color: var(--dim); opacity: 1; font-size: 14px; }
+[data-theme="departures"] .rh-mid .kick { font: 700 12px/1 var(--fb); letter-spacing: 0; text-transform: none; color: var(--dim); opacity: 1; }
+[data-theme="departures"] .rh-mid h2 { font: 900 28px/1.15 var(--fh); letter-spacing: -.01em; margin: 6px 0; }
+[data-theme="departures"] .rh-free i { border-color: var(--dim); }
+[data-theme="departures"] .rh-mid .rm-acts button:not(.btn-go) { background: var(--surf2) !important; color: var(--ink); border-color: var(--line) !important; }
+[data-theme="departures"] .rh-mid .rm-acts .btn-go { font-weight: 800; }
+@media (max-width: 1240px) {
+  [data-theme="departures"] .rh-lobby { padding: 16px 16px 50px; gap: 12px; }
+  [data-theme="departures"] .rh-tr, [data-theme="departures"] .rh-tr.them { flex-direction: column; text-align: center; gap: 6px; }
+  [data-theme="departures"] .rh-av { width: 72px; height: 72px; }
+  [data-theme="departures"] .rh-who { max-width: 100%; align-items: center; }
+}
+[data-theme="departures"] .rm-banner { background: var(--board); color: #fff; border-bottom: 6px solid var(--acc); }
+[data-theme="departures"] .rm-banner .kick { font: 700 13px/1 var(--fm); letter-spacing: .04em; color: var(--flap); opacity: 1; }
+[data-theme="departures"] .rm-banner h2 { font: 900 28px/1.15 var(--fh); margin-top: 6px; }
+[data-theme="departures"] .rm-banner p { color: rgba(255, 255, 255, .8); opacity: 1; }
+[data-theme="departures"] .rm-lobby { border-radius: var(--r); background: var(--surf); border-color: var(--line); }
+[data-theme="departures"] .rm-step, [data-theme="departures"] .la-plan { border-radius: var(--r); }
+[data-theme="departures"] .rm-step i, [data-theme="departures"] .rm-how b { border-radius: 4px; font-family: var(--fh); }
+[data-theme="departures"] .rm-big { border-radius: var(--rb) !important; }
+[data-theme="departures"] .rm-pick { border-radius: var(--r) !important; background: var(--surf2) !important; border: 1px solid var(--line) !important; }
+/* the partner's run that waits for you: a connecting ticket */
+[data-theme="departures"] .rm-next { border-radius: var(--r); background: var(--surf); }
+[data-theme="departures"] .rm-next.plan { position: relative; background: var(--surf); border: 0; border-top: 8px solid var(--tk); border-radius: 10px; box-shadow: 0 6px 16px rgba(0, 0, 0, .14); }
+[data-theme="departures"] .rm-next .kick { font: 700 13px/1 var(--fb); letter-spacing: 0; text-transform: none; }
+[data-theme="departures"] .rm-next h3 { font: 800 22px/1.15 var(--fh); margin: 6px 0 10px; }
+[data-theme="departures"] .rh-shelf { background: var(--surf); border-radius: var(--r); padding: 16px 20px 20px; box-shadow: 0 1px 0 color-mix(in srgb, var(--ink) 10%, transparent); }
+[data-theme="departures"] .rh-shelf h3 { font: 800 18px/1.2 var(--fh); margin: 0 0 4px; }
+[data-theme="departures"] .rh-shelf h3 small { font: 400 14px var(--fb); color: var(--dim); }
+[data-theme="departures"] .rh-shelf .pl-group { margin-top: 12px; }
+[data-theme="departures"] .rh-shelf > .hint { margin-top: 12px; }
+[data-theme="departures"] .pl-ghead { border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+[data-theme="departures"] .pl-ghead b { color: var(--ink); font: 800 15px/1.2 var(--fh); }
+[data-theme="departures"] .pr-card { background: var(--surf2); border: 1px solid var(--line); border-radius: var(--r); box-shadow: none; }
+[data-theme="departures"] .pr-card:hover { transform: none; border-color: var(--dim); }
+[data-theme="departures"] .rh-card.newest { border-color: var(--line); box-shadow: inset 0 4px 0 var(--acc); }
+[data-theme="departures"] .tag.newest { color: var(--accT); border-color: color-mix(in srgb, var(--accT) 50%, transparent); }
+[data-theme="departures"] .pr-body b { font: 800 16px/1.3 var(--fh); }
+[data-theme="departures"] .rh-half { padding: 8px 10px 10px; background: var(--surf); border: 1px solid var(--line); border-radius: 4px; font-size: 13px; }
+[data-theme="departures"] .rh-half .who b { font: 800 14px/1.2 var(--fh); }
+[data-theme="departures"] .rh-half .hint { font-size: 12.5px; }
+[data-theme="departures"] .rh-team { gap: 6px; min-height: 36px; padding: 2px 0; align-items: center; background: linear-gradient(var(--pc), var(--pc)) 0 50% / 100% 6px no-repeat; }
+[data-theme="departures"] .rh-team > .hint { background: var(--surf); padding-right: 8px; }
+[data-theme="departures"] .rh-team .rm-mon { width: 32px; height: 32px; box-sizing: border-box; border: 3px solid var(--pc); background: var(--surf); }
+[data-theme="departures"] .rh-team .rm-mon .micon { width: 30px; height: 30px; margin: 0; }
+[data-theme="departures"] .rh-team .rm-mon.fainted { filter: none; opacity: 1; border-color: var(--bad); border-style: dashed; }
+[data-theme="departures"] .rh-team .rm-mon.fainted .micon { filter: grayscale(1); opacity: .45; }
+[data-theme="departures"] .rh-half.gone, [data-theme="departures"] .rh-half.none { border-left-style: dashed; border-left-width: 3px; border-left-color: var(--pc); }
+[data-theme="departures"] .rh-empty { border: 2px dashed var(--line); border-radius: var(--r); }
+[data-theme="departures"] .pr-acts .play { border-radius: var(--rb); font-weight: 800; }
+@media (max-width: 900px) { [data-theme="departures"] .rm-layout { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---- in-game: the top bar as a station sign, the controls as a strip of the board; the screens keep their size ---- */
+[data-theme="departures"] .g-top { color: var(--signInk); border-image: linear-gradient(var(--sign) calc(100% - 6px), var(--acc) calc(100% - 6px) calc(100% - 3px), transparent 0) fill 0 / 0 / 6px 100vw 0 100vw; }
+[data-theme="departures"] .g-top > button { background: none; border-color: transparent; color: color-mix(in srgb, var(--signInk) 72%, transparent); font-weight: 700; }
+[data-theme="departures"] .g-top > button:hover:not(:disabled) { color: var(--signInk); background: color-mix(in srgb, var(--signInk) 8%, transparent); border-color: transparent; }
+[data-theme="departures"] .g-top #gTitle { display: inline-flex; align-items: center; gap: 10px; font: 800 17px/1 var(--fh); letter-spacing: -.01em; color: var(--signInk); }
+[data-theme="departures"] .g-top #gTitle::before { content: "W"; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 3px; background: var(--acc); color: var(--accInk); font: 900 16px/1 var(--fh); }
+[data-theme="departures"] .g-top #gStatus { color: color-mix(in srgb, var(--signInk) 66%, transparent); }
+[data-theme="departures"] .g-top #gEnd { color: color-mix(in srgb, var(--signInk) 72%, transparent) !important; }
+[data-theme="departures"] .g-top #gEnd:hover { color: var(--signInk) !important; }
+[data-theme="departures"] .g-tabs { background: none; border-color: transparent; border-radius: 4px; }
+[data-theme="departures"] .g-tabs button { border-radius: 4px !important; background: none; color: color-mix(in srgb, var(--signInk) 68%, transparent); font: 700 14px/1.5 var(--fb); }
+[data-theme="departures"] .g-tabs button:hover { color: var(--signInk); }
+[data-theme="departures"] .g-tabs button.sel { background: color-mix(in srgb, var(--signInk) 12%, transparent); color: var(--signInk); }
+[data-theme="departures"] .g-screen { border-radius: 4px; box-shadow: 0 0 0 1px var(--onLine); }
+[data-theme="departures"] .g-screen2 { box-shadow: 0 0 0 1px var(--onLine), 0 3px 0 0 var(--acc2); }
+[data-theme="departures"] .g-pane.card { border-radius: var(--r); }
+[data-theme="departures"] .g-bar { --panel: var(--board); --panel2: rgba(255, 255, 255, .09); --text: #fff; --muted: rgba(255, 255, 255, .62); --line: rgba(255, 255, 255, .14);
+  background: var(--board); border-color: var(--board); border-radius: var(--r); color: #fff; }
+[data-theme="departures"] .g-pane > .g-bar { border-radius: var(--r) var(--r) 0 0; background: var(--board); }
+[data-theme="departures"] .g-main.duo .g-pane { background: var(--surf); box-shadow: none; }
+[data-theme="departures"] .g-main.duo .g-pane > .g-bar { background: var(--board); border-radius: 0 0 var(--r) var(--r); }
+[data-theme="departures"] .g-bar button { background: rgba(255, 255, 255, .09); color: #fff; border-color: transparent; }
+[data-theme="departures"] .g-bar .g-speed { font-family: var(--fm); color: var(--flap); }
+[data-theme="departures"] .g-bar .g-speed.turbo { background: var(--flap); color: var(--board); }
+[data-theme="departures"] .g-pop { --panel: var(--surf); --panel2: var(--surf2); --text: var(--ink); --muted: var(--dim); --line: var(--dp-line); color: var(--ink); border-radius: var(--r) !important; }
+[data-theme="departures"] .g-pop button { background: var(--surf2); color: var(--ink); border-color: var(--line); }
+[data-theme="departures"] .nr .lib { margin-bottom: 16px; }

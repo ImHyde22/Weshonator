@@ -43,6 +43,49 @@ static class Fcram
         if (size > 0x10000000) size = 0x10000000;
         return size >= 0x8000000;
     }
+
+    // Loading a save state makes Azahar build its whole system anew, FCRAM too: a new block, maybe somewhere else, and the
+    // old one freed (reading it crashed the game a few seconds after a quick load). The core doesn't send its memory map
+    // again, so FCRAM is looked for: a private block of the old size whose heap header sits where the old one's did.
+    // inside: a pointer the old block held (the stack's) – a new block that holds it too wins.
+    public static bool Relocate(IntPtr oldStart, long oldSize, IntPtr inside, out IntPtr start, out long size, out int found)
+    {
+        start = IntPtr.Zero; size = 0; found = 0;
+        if (IntPtr.Size != 8) return false;
+        long head = oldStart.ToInt64() & 0xFFF;
+        IntPtr mbi = (IntPtr)Marshal.SizeOf(typeof(Mbi));
+        List<long> hits = new List<long>();
+        long a = 0x10000, runStart = 0, runEnd = 0, runAlloc = -1;
+        Action endRun = () =>
+        {
+            long len = runEnd - runStart - head;
+            if (runAlloc >= 0 && len >= oldSize && len < oldSize + 0x100000) hits.Add(runStart + head);
+        };
+        while (a < 0x7FFFFFFF0000L)
+        {
+            Mbi m;
+            if (VirtualQuery((IntPtr)a, out m, mbi) == IntPtr.Zero) break;
+            long next = m.BaseAddress.ToInt64() + m.RegionSize.ToInt64();
+            if (next <= a) break;
+            bool committedPrivate = m.State == 0x1000 && m.Type == 0x20000;                    // MEM_COMMIT, MEM_PRIVATE
+            if (committedPrivate && runAlloc == m.AllocationBase.ToInt64() && runEnd == a) runEnd = next;
+            else
+            {
+                endRun();
+                if (committedPrivate) { runAlloc = m.AllocationBase.ToInt64(); runStart = a; runEnd = next; } else runAlloc = -1;
+            }
+            a = next;
+        }
+        endRun();
+        found = hits.Count;
+        if (hits.Count == 0) return false;
+        long pick = hits.Count == 1 ? hits[0] : -1;
+        long p = inside.ToInt64();
+        foreach (long h in hits) if (p >= h && p < h + oldSize) pick = h;
+        if (pick < 0) return false;                               // several blocks like it, none known: better none than a wrong one
+        start = (IntPtr)pick; size = oldSize;
+        return true;
+    }
 }
 
 // what the emulator asks of a game's live reader (Gen 5: LiveReader, Gen 7: LiveReader7)
@@ -80,6 +123,13 @@ class LiveReader7 : IGameReader
         if (!string.IsNullOrEmpty(t)) party = Convert.ToUInt32(t, 16);
     }
 
+    // before a save state is loaded (FCRAM is freed then): no more searches, and a running one is waited for
+    public void Stop()
+    {
+        stopped = true;
+        for (int i = 0; i < 300 && searching; i++) System.Threading.Thread.Sleep(10);
+    }
+
     bool In(uint a, int n) { return a >= Linear && (long)(a - Linear) + n <= size; }
     uint U32(uint a) { return In(a, 4) ? (uint)Marshal.ReadInt32(fcram, (int)(a - Linear)) : 0; }
     int U16(uint a) { return In(a, 2) ? (ushort)Marshal.ReadInt16(fcram, (int)(a - Linear)) : 0; }
@@ -93,10 +143,10 @@ class LiveReader7 : IGameReader
 
     // the party isn't where Ultra Moon keeps it (or there's none yet: a new game): look through the linear heap's first
     // 64 MB on a worker thread, every 30 seconds at most, so the game never waits for it
-    volatile bool searching;
+    volatile bool searching, stopped;
     void Search()
     {
-        if (searching || (DateTime.UtcNow - lastSearch).TotalSeconds < 30) return;
+        if (stopped || searching || (DateTime.UtcNow - lastSearch).TotalSeconds < 30) return;
         lastSearch = DateTime.UtcNow; searching = true;
         System.Threading.ThreadPool.QueueUserWorkItem(delegate
         {
@@ -192,8 +242,8 @@ class LiveReader7 : IGameReader
             {
                 int o = i * 816, sp = BitConverter.ToUInt16(bt, o + 4), max = BitConverter.ToUInt16(bt, o + 6), hp = BitConverter.ToUInt16(bt, o + 8), lv = bt[o + 0x10], slot = bt[o + 0x11];
                 if (slot < 12 || sp == 0 || sp > 807 || max == 0 || max > 999 || hp > max || lv < 1 || lv > 100) continue;
-                s.FoeSpecies = sp; s.FoeLevel = lv; s.FoeHp = hp; s.FoeMaxHp = max;
-                break;
+                if (s.FoeSpecies == 0) { s.FoeSpecies = sp; s.FoeLevel = lv; s.FoeHp = hp; s.FoeMaxHp = max; }
+                s.Foes.Add(new[] { i, sp, lv, hp, max });
             }
         }
         return s;

@@ -20,7 +20,8 @@ class RoomRun { public string Pair, Run, Name; public long At; public bool Gone;
 class FriendRoom { public string Id, Secret, Name, Owner; public long Created, Seen, PlanSeen, NameAt; public bool Gone; public List<RoomRun> Runs = new List<RoomRun>(); }
 class FriendInfo { public string Id, Secret, Name, Avatar, Trainer, Status; public long Added, LastHeard, SentAt; public List<FriendRoom> Rooms = new List<FriendRoom>(); }   // Status: friend / sent / incoming
 class ProfileInfo { public string Id, Secret, Name, Avatar, Trainer; public long Created; public Dictionary<string, object> Stats = new Dictionary<string, object>(); }
-class FriendsFile { public ProfileInfo Me; public List<FriendInfo> Friends = new List<FriendInfo>(); }
+// Removed: friends I removed – their side still sends to my inbox, so they stay ignored until I add their code again
+class FriendsFile { public ProfileInfo Me; public List<FriendInfo> Friends = new List<FriendInfo>(); public List<string> Removed = new List<string>(); }
 
 static class Friends
 {
@@ -75,6 +76,7 @@ static class Friends
                 try { File.Move(FileName, FileName + ".broken-" + DateTime.Now.ToString("yyyyMMdd-HHmmss")); Log.Write("friends: friends.json unreadable, kept aside"); } catch { }
             if (data == null) data = new FriendsFile();
             if (data.Friends == null) data.Friends = new List<FriendInfo>();
+            if (data.Removed == null) data.Removed = new List<string>();
             if (data.Me == null || string.IsNullOrEmpty(data.Me.Id))
             {
                 data.Me = new ProfileInfo { Id = Rand(8), Secret = Rand(16), Name = "Trainer", Avatar = "⚡", Created = Now() };
@@ -170,6 +172,7 @@ static class Friends
         lock (Lock)
         {
             FriendInfo f = data.Friends.FirstOrDefault(x => x.Id == id);
+            if (f == null && data.Removed.Contains(id)) return;      // removed by me: not a new request
             if (f == null) { f = new FriendInfo { Id = id, Status = "incoming", Added = Now() }; data.Friends.Add(f); }
             else if (f.Status == "sent") { f.Status = "friend"; becameFriend = true; }
             f.Secret = secret; f.LastHeard = Now();
@@ -525,6 +528,7 @@ static class Friends
         lock (Lock)
         {
             f = data.Friends.FirstOrDefault(x => x.Id == id);
+            data.Removed.Remove(id);                                    // added again on purpose
             if (f == null) { f = new FriendInfo { Id = id, Secret = secret, Status = "sent", Added = Now() }; data.Friends.Add(f); }
             else if (f.Status == "incoming") f.Status = "friend";
             f.Secret = secret;
@@ -541,8 +545,9 @@ static class Friends
     public static void Remove(string id)
     {
         FriendInfo f;
-        lock (Lock) { f = data.Friends.FirstOrDefault(x => x.Id == id); if (f == null) return; data.Friends.Remove(f); }
+        lock (Lock) { f = data.Friends.FirstOrDefault(x => x.Id == id); if (f == null) return; data.Friends.Remove(f); if (!data.Removed.Contains(id)) data.Removed.Add(id); }
         Save(); Send(f, true);
+        SoulLink.PublishAll(Inbox(data.Me.Id) + "/" + H("from:" + id), new byte[0], true);   // their stored message in my inbox goes too
     }
     public static string CreateRoom(string friendId, string name)
     {

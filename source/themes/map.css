@@ -1,0 +1,228 @@
+/* ===== Adventure map: a sea chart – every run is an island with its lead Pokémon on it, dotted routes between them,
+   and a travel card (the dock) for the chosen run. Panels are paper on the sea; text straight on the sea uses --onbg.
+   Palettes: Alola sea (first), Sunset, Night voyage. Font: Fredoka. ===== */
+[data-theme="map"] { --fh: "Fredoka", sans-serif; --fb: "Fredoka", sans-serif; --r: 16px; --rb: 18px; --top: var(--bg); --main-width: 760px;
+  --waves: radial-gradient(circle at 20% 115%, transparent 0 31px, var(--wave) 32px 33px, transparent 34px) 0 0 / 96px 48px,
+           radial-gradient(circle at 80% 115%, transparent 0 31px, var(--wave) 32px 33px, transparent 34px) 48px 24px / 96px 48px;
+  --tabOn: var(--surf); --tabOnInk: var(--ink);
+  --pill: color-mix(in srgb, var(--onbg) 16%, transparent); --pillOn: color-mix(in srgb, var(--onbg) 26%, transparent);
+  --foam: 0 0 0 7px color-mix(in srgb, #fff 16%, transparent), 0 0 0 15px color-mix(in srgb, #fff 7%, transparent);
+  --blob0: 58% 42% 55% 45% / 52% 60% 40% 48%; --blob1: 44% 56% 42% 58% / 58% 46% 54% 42%; --blob2: 52% 48% 60% 40% / 44% 56% 44% 56%; --blob3: 40% 60% 48% 52% / 55% 42% 58% 45%; }
+[data-theme="map"][data-pal="sea"]    { --bg: #1f909c; --wave: #35a5b0; --surf: #fdf6e8; --surf2: #f5e8cd; --ink: #3b2c1e; --dim: #806c56; --line: #eadbbb; --acc: #ea6f1f; --acc2: #16808c;
+  --sand: #f6dfa6; --land: #86c97a; --land2: #6ab565; --onbg: #fff; --onbgDim: #d3f1f1; --onsand: #3b2c1e; --deep: #17767f; }
+[data-theme="map"][data-pal="sunset"] { --bg: #55407e; --wave: #6b5497; --surf: #fff3e2; --surf2: #fbe3c8; --ink: #3d2440; --dim: #86687f; --line: #f0d6bb; --acc: #f0702e; --acc2: #7a5fc4;
+  --sand: #ffd49a; --land: #ee8f6c; --land2: #de7558; --onbg: #fff; --onbgDim: #e2d5f5; --onsand: #3d2440; --deep: #47346c; }
+[data-theme="map"][data-pal="night"]  { --bg: #10223d; --wave: #1a3154; --surf: #1b3356; --surf2: #223d66; --ink: #f3ecd9; --dim: #a2b5d0; --line: #2e4b78; --acc: #f5b23c; --accInk: #261a02; --acc2: #58cbd2;
+  --sand: #b8aa8a; --land: #3f7f70; --land2: #346c60; --onbg: #f3ecd9; --onbgDim: #a2b5d0; --onsand: #231a0c; --deep: #0b1930; --tabOn: var(--ink); --tabOnInk: var(--bg); }
+
+[data-theme="map"] body { background: var(--waves), var(--bg); background-attachment: fixed; }
+[data-theme="map"] body:is([data-view="play"], [data-view="rooms"]) { padding-top: 20px; }
+[data-theme="map"] .card { border-color: transparent; box-shadow: 0 3px 0 rgba(0, 0, 0, .12); }
+[data-theme="map"] button { font-weight: 500; }
+[data-theme="map"][data-light] .btn-restart { color: #9a5d00 !important; border-color: color-mix(in srgb, #9a5d00 40%, transparent) !important; }
+[data-theme="map"] .step { font-family: var(--fh); letter-spacing: .06em; }
+[data-theme="map"] :focus-visible { outline: 3px solid var(--acc); outline-offset: 2px; }
+
+/* ---- home: the menu as four islands on one route, a name plate under each ---- */
+[data-theme="map"] #view-home { max-width: 1180px; }
+[data-theme="map"] .brand { margin: 12px 0 56px; }
+[data-theme="map"] .brand .logo { border-radius: 50%; box-shadow: var(--foam); }
+[data-theme="map"] .brand h1 { color: var(--onbg); font-weight: 600; letter-spacing: 0; }
+[data-theme="map"] .brand h1 em { color: var(--sand); }
+[data-theme="map"] .brand p, [data-theme="map"] #view-home .note { color: var(--onbgDim); }
+[data-theme="map"] #view-home .note { margin-top: 40px; font-size: 13px; }
+[data-theme="map"] #view-home .games { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 40px 20px; }
+[data-theme="map"] #view-home .game { position: relative; flex-direction: column; align-items: center; gap: 0; padding: 0; background: none; border: 0; text-align: center; box-shadow: none !important; transform: none !important; }
+[data-theme="map"] #view-home .game::before { content: ""; position: absolute; left: 50%; top: 50px; width: calc(100% + 20px); border-top: 3px dotted color-mix(in srgb, var(--onbg) 55%, transparent); }
+[data-theme="map"] #view-home .game:last-child::before { display: none; }
+[data-theme="map"] #view-home .game .badge { position: relative; isolation: isolate; width: 204px; max-width: 100%; height: 104px; border-radius: var(--blob0); background: var(--sand) !important;
+  box-shadow: var(--foam); color: #fff; font: 600 24px/1 var(--fh); padding: 0 8px 8px 0; text-shadow: 0 2px 0 rgba(0, 0, 0, .18); transition: box-shadow .12s; }
+[data-theme="map"] #view-home .game:nth-child(2) .badge { border-radius: var(--blob1); }
+[data-theme="map"] #view-home .game:nth-child(3) .badge { border-radius: var(--blob2); }
+[data-theme="map"] #view-home .game:nth-child(4) .badge { border-radius: var(--blob3); }
+[data-theme="map"] #view-home .game .badge::before { content: ""; position: absolute; z-index: -1; inset: 11px 24px 20px 20px; border-radius: inherit; background: var(--land); box-shadow: inset 0 -7px 0 var(--land2); }
+[data-theme="map"] #view-home .game > div:nth-child(2) { position: relative; flex: 1; width: 100%; margin-top: -12px; padding: 12px 16px 16px; border-radius: 14px; background: var(--surf); border: 2px solid transparent;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, .14); }
+[data-theme="map"] #view-home .game b { font: 600 19px/1.3 var(--fh); color: var(--ink); margin-bottom: 4px; }
+[data-theme="map"] #view-home .game span { display: block; font-size: 14px; line-height: 1.4; color: var(--dim); }
+[data-theme="map"] #view-home .game .arrow { display: none; }
+[data-theme="map"] #view-home .game:hover:not(:disabled) .badge, [data-theme="map"] #view-home .game:focus-visible .badge { box-shadow: 0 0 0 4px var(--acc), 0 0 0 15px color-mix(in srgb, #fff 10%, transparent); }
+[data-theme="map"] #view-home .game:hover:not(:disabled) > div:nth-child(2) { border-color: var(--acc); }
+[data-theme="map"] #view-home .game:focus-visible { outline: 0; } [data-theme="map"] #view-home .game:focus-visible > div:nth-child(2) { border-color: var(--acc); }
+@media (max-width: 900px) {
+  [data-theme="map"] #view-home .games { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  [data-theme="map"] #view-home .game:nth-child(2n)::before { display: none; }
+}
+@media (max-width: 480px) { [data-theme="map"] #view-home .games { grid-template-columns: 1fr; } [data-theme="map"] #view-home .game::before { display: none; } }
+
+/* ---- the tabs: pill buttons on the sea, the way back to the menu in the same row ---- */
+[data-theme="map"] :is(#view-play, #view-rooms):not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 8px; max-width: 1600px; align-content: flex-start; }
+[data-theme="map"] :is(#view-play, #view-rooms) > :is(.pl-layout, .rm-layout) { flex: 0 0 100%; min-width: 0; }
+[data-theme="map"] .back { height: 36px; margin: 0; padding: 0 16px; border-radius: 18px; background: var(--pill); color: var(--onbg); font-weight: 500; }
+[data-theme="map"] .back:hover { background: var(--pillOn); color: var(--onbg); }
+[data-theme="map"] .pl-tabs { flex: 1; min-width: 0; flex-wrap: wrap; width: auto; margin: 0; padding: 0; gap: 8px; border: 0; border-radius: 0; background: none; }
+[data-theme="map"] .pl-tabs button { flex-direction: row; align-items: center; gap: 6px; height: 36px; padding: 0 16px !important; border: 0 !important; border-radius: 18px !important;
+  background: var(--pill) !important; color: var(--onbg); font: 500 15px/1 var(--fb); white-space: nowrap; box-shadow: none !important; }
+[data-theme="map"] .pl-tabs button small { display: none; }
+[data-theme="map"] .pl-tabs button:hover { color: var(--onbg); background: var(--pillOn) !important; }
+[data-theme="map"] .pl-tabs button.sel { background: var(--tabOn) !important; color: var(--tabOnInk); font-weight: 600; }
+[data-theme="map"] .pl-tabs .pl-last { order: 9; margin-left: auto; max-width: 320px; font-weight: 600; }
+[data-theme="map"] .pl-tabs .pl-last small { display: block; overflow: hidden; text-overflow: ellipsis; font: 400 14px/1 var(--fb); opacity: .85; }
+[data-theme="map"] .pl-tabs .pl-last:hover { background: var(--acc) !important; color: var(--accInk) !important; filter: brightness(1.07); }
+[data-theme="map"] .pl-badge { top: -5px; right: -5px; box-shadow: 0 0 0 3px var(--bg); }
+
+/* ---- Play: the sea with its islands, the dock beside it; quick settings and the action tiles are paper ---- */
+[data-theme="map"] .pl-layout { grid-template-columns: 290px minmax(0, 1fr); gap: 16px; }
+[data-theme="map"] .pl-side { top: 16px; }
+[data-theme="map"] .pl-tog { border-radius: 12px; }
+[data-theme="map"] .pl-main > section.card { background: none; border: 0; padding: 0; box-shadow: none; }
+[data-theme="map"] .pl-actions { gap: 12px; }
+[data-theme="map"] .pl-act { background: var(--surf) !important; border: 2px solid transparent !important; border-radius: var(--r) !important; min-height: 72px; padding: 12px 16px !important;
+  font: 600 16px/1.25 var(--fh); box-shadow: 0 3px 0 rgba(0, 0, 0, .12); }
+[data-theme="map"] .pl-act small { font: 400 13px/1.35 var(--fb); color: var(--dim); }
+[data-theme="map"] .pl-act:hover, [data-theme="map"] .pl-act.open { border-color: var(--acc) !important; }
+[data-theme="map"] .pl-act.open { box-shadow: 0 3px 0 rgba(0, 0, 0, .12) !important; }
+[data-theme="map"] .pl-act i { border-radius: var(--blob0); background: var(--sand); color: var(--onsand); box-shadow: 0 0 0 4px color-mix(in srgb, var(--pc) 28%, transparent); }
+[data-theme="map"] .pl-act.new i { background: var(--acc); color: var(--accInk); }
+[data-theme="map"] #playNewBox, [data-theme="map"] #playJoinBox { background: var(--surf); border-radius: var(--r); padding: 20px; margin-top: 12px; box-shadow: 0 3px 0 rgba(0, 0, 0, .12); }
+[data-theme="map"] .pj-note { background: var(--surf); }
+[data-theme="map"] #playRuns { margin-top: 12px !important; container-type: inline-size; }
+[data-theme="map"] #playRuns > .hint { padding: 28px 20px; border-radius: var(--r); border: 2px dashed color-mix(in srgb, var(--onbg) 45%, transparent); color: var(--onbg); font-size: 15px; text-align: center; }
+[data-theme="map"] #playRuns > .se-warn { background: var(--surf); margin: 0 0 12px; }
+[data-theme="map"] .pl-more { padding: 16px 20px; }
+@media (max-width: 1279px) {
+  [data-theme="map"] .pl-layout { grid-template-columns: minmax(0, 1fr); }
+  [data-theme="map"] .pl-side { order: 2; position: static; max-height: none; }
+}
+@media (max-width: 700px) { [data-theme="map"] .pl-actions { grid-template-columns: 1fr; } }
+
+[data-theme="map"] .mp-chart { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+@container (min-width: 760px) { [data-theme="map"] .mp-chart { grid-template-columns: minmax(0, 1fr) 384px; } }
+[data-theme="map"] .mp-sea { position: relative; min-height: 420px; border-radius: var(--r); overflow: hidden; background: var(--waves), var(--deep); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--onbg) 22%, transparent); }
+[data-theme="map"] .mp-cap { position: absolute; left: 20px; top: 14px; right: 80px; z-index: 3; color: var(--onbg); pointer-events: none; }
+[data-theme="map"] .mp-cap h2 { margin: 0; font: 600 20px/1.2 var(--fh); }
+[data-theme="map"] .mp-cap p { margin: 0; font-size: 14px; color: var(--onbgDim); }
+[data-theme="map"] .mp-compass { position: absolute; right: 12px; top: 10px; width: 52px; height: 52px; color: var(--onbg); opacity: .5; }
+[data-theme="map"] .mp-routes { position: absolute; inset: 0; width: 100%; height: 100%; }
+[data-theme="map"] .mp-routes path { fill: none; stroke: var(--onbg); stroke-opacity: .55; stroke-width: 3; stroke-dasharray: 2 10; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+[data-theme="map"] .mp-isl { position: absolute; z-index: 1; width: 212px; height: auto; padding: 0; transform: translateX(-50%); display: grid; justify-items: center; border: 0; border-radius: 0; background: none;
+  color: var(--ink); font-weight: 400; }
+[data-theme="map"] .mp-isl.on { z-index: 2; }
+[data-theme="map"] .mp-sand { display: block; position: relative; width: 204px; height: 104px; border-radius: var(--blob0); background: var(--sand); box-shadow: var(--foam); transition: box-shadow .12s; }
+[data-theme="map"] .mp-s1 .mp-sand { border-radius: var(--blob1); }
+[data-theme="map"] .mp-s2 .mp-sand { border-radius: var(--blob2); width: 176px; }
+[data-theme="map"] .mp-s3 .mp-sand { border-radius: var(--blob3); }
+[data-theme="map"] .mp-land { position: absolute; inset: 11px 24px 20px 20px; border-radius: inherit; background: var(--land); box-shadow: inset 0 -7px 0 var(--land2); }
+[data-theme="map"] .mp-isl.lost .mp-sand, [data-theme="map"] .mp-isl.failed .mp-sand { background: color-mix(in srgb, var(--sand) 45%, #9a968f); }
+[data-theme="map"] .mp-isl.lost .mp-land, [data-theme="map"] .mp-isl.failed .mp-land { background: #8d8a86; box-shadow: inset 0 -7px 0 #76736f; }
+[data-theme="map"] .mp-isl.new .mp-land, [data-theme="map"] .mp-isl.busy .mp-land { background: none; box-shadow: none; border: 2px dashed color-mix(in srgb, var(--onsand) 40%, var(--sand)); }
+[data-theme="map"] .mp-isl > .mp-lead { position: absolute; top: -36px; filter: drop-shadow(0 3px 0 rgba(0, 0, 0, .16)); }
+[data-theme="map"] .mp-isl.lost > .mp-lead { filter: grayscale(1); opacity: .55; }
+[data-theme="map"] .mp-isl > .mp-flag { position: absolute; top: 14px; width: 48px; height: 48px; }
+[data-theme="map"] .mp-isl > .pr-art.mp-flag { border-radius: 12px; box-shadow: 0 3px 0 rgba(0, 0, 0, .16); font-size: 13px; }
+[data-theme="map"] .mp-tag { position: relative; max-width: 100%; margin-top: -14px; padding: 5px 14px 6px; border-radius: 14px; background: var(--surf); border: 2px solid transparent; box-shadow: 0 3px 0 rgba(0, 0, 0, .14); text-align: center; }
+[data-theme="map"] .mp-tag b { display: block; font: 600 15px/1.25 var(--fh); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-theme="map"] .mp-tag small { display: block; font: 400 13px/1.3 var(--fb); color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-theme="map"] .mp-isl:hover .mp-sand { box-shadow: 0 0 0 4px color-mix(in srgb, var(--onbg) 70%, transparent), 0 0 0 15px color-mix(in srgb, #fff 8%, transparent); }
+[data-theme="map"] .mp-isl.on .mp-sand { box-shadow: 0 0 0 4px var(--acc), 0 0 0 15px color-mix(in srgb, #fff 10%, transparent); }
+[data-theme="map"] .mp-isl.on .mp-tag { border-color: var(--acc); }
+[data-theme="map"] .mp-isl:focus-visible { outline: 0; } [data-theme="map"] .mp-isl:focus-visible .mp-tag { outline: 3px solid var(--acc); outline-offset: 2px; }
+
+[data-theme="map"] .mp-dock { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; display: grid; align-content: start; gap: 16px; padding: 24px; border-radius: var(--r); background: var(--surf);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, .12); }
+[data-theme="map"] .mp-head { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
+[data-theme="map"] .mp-head > div:not(.pr-art) { min-width: 0; flex: 1; }
+[data-theme="map"] .mp-head .mp-art { width: 52px; height: 52px; flex: none; border-radius: 14px; font-size: 13px; }
+[data-theme="map"] .mp-head h2 { margin: 0; font: 600 22px/1.2 var(--fh); overflow-wrap: anywhere; }
+[data-theme="map"] .mp-head p { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 8px 0 0; color: var(--dim); font-size: 14px; }
+[data-theme="map"] .mp-dock dl { display: grid; margin: 0; }
+[data-theme="map"] .mp-dock dl div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 2px dotted var(--line); }
+[data-theme="map"] .mp-dock dl div:first-child { border-top: 2px dotted var(--line); }
+[data-theme="map"] .mp-dock dt { color: var(--dim); white-space: nowrap; }
+[data-theme="map"] .mp-dock dd { margin: 0; font-weight: 500; text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+[data-theme="map"] .mp-crew { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+[data-theme="map"] .mp-crew div { display: grid; justify-items: center; padding: 0 4px 8px; border-radius: 12px; background: var(--surf2); font-size: 13px; color: var(--dim); overflow: hidden; min-width: 0; }
+[data-theme="map"] .mp-crew .pk-spr { margin: -10px 0 -8px; }
+[data-theme="map"] .mp-crew span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-theme="map"] .mp-crew .pk-ko { color: var(--bad); }
+[data-theme="map"] .mp-dock .pk-acts .btn-go { flex: 1 0 100%; height: 44px; justify-content: center; font-size: 16px; }
+[data-theme="map"] .mp-dock .pk-acts button:not(.btn-go) { flex: 1; justify-content: center; height: 38px; background: var(--surf2); border-color: transparent; white-space: nowrap; }
+[data-theme="map"] .mp-dock .pk-acts button:not(.btn-go):hover:not(:disabled) { border-color: var(--line); filter: brightness(.97); }
+[data-theme="map"] .mp-dock .link-box { margin: 0; border-radius: 12px; }
+@container (max-width: 759px) { [data-theme="map"] .mp-dock { position: static; max-height: none; } }
+
+/* ---- Rooms: you and your partner on two shores, the room's name plate on the rope between; the shelf is paper ---- */
+[data-theme="map"] #view-rooms { --me-c: var(--acc); --them-c: var(--acc2); }
+[data-theme="map"] .rm-layout { grid-template-columns: 300px minmax(0, 1fr); gap: 16px; }
+[data-theme="map"] .rm-pick { background: var(--sand) !important; border-color: transparent !important; border-radius: var(--blob3) !important; }
+[data-theme="map"] .rm-pick span { color: var(--onsand); opacity: .8; }
+[data-theme="map"] #view-rooms .rm-side input:not([type=checkbox]) { background: var(--surf2); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; }
+[data-theme="map"] .fr-me, [data-theme="map"] .fr-f, [data-theme="map"] .rm-step { border-radius: 12px; }
+[data-theme="map"] .rm-roomtabs { gap: 8px; margin-bottom: 12px; }
+[data-theme="map"] .rm-roomtabs button { height: 36px; padding: 0 16px !important; border: 0 !important; border-radius: 18px !important; background: var(--pill) !important; color: var(--onbg); font: 500 15px/1 var(--fb); }
+[data-theme="map"] .rm-roomtabs button:hover { background: var(--pillOn) !important; }
+[data-theme="map"] .rm-roomtabs button.sel { background: var(--tabOn) !important; color: var(--tabOnInk); font-weight: 600; }
+[data-theme="map"] .rm-roomtabs .rm-newroom { background: none !important; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--onbg) 45%, transparent); color: var(--onbg); }
+[data-theme="map"] .rm-lobby { border: 0; box-shadow: 0 3px 0 rgba(0, 0, 0, .12); border-radius: var(--r); }
+[data-theme="map"] .rm-banner { background: var(--waves), var(--deep); color: var(--onbg); }
+[data-theme="map"] .rh-lobby { position: relative; grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr); gap: 24px; padding: 28px 32px; border-radius: var(--r); color: var(--onsand);
+  background: var(--waves), var(--deep); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--onbg) 22%, transparent); }
+[data-theme="map"] .rh-lobby::before { content: ""; position: absolute; left: 15%; right: 15%; top: 50%; border-top: 3px dotted color-mix(in srgb, var(--onbg) 65%, transparent); }
+[data-theme="map"] .rh-tr { position: relative; min-height: 96px; padding: 10px 28px 10px 18px; background: var(--sand); border-radius: 48% 52% 50% 50% / 56% 50% 50% 44%; box-shadow: var(--foam); justify-self: start; max-width: 100%; }
+[data-theme="map"] .rh-tr.them { padding: 10px 18px 10px 28px; border-radius: 52% 48% 50% 50% / 50% 56% 44% 50%; justify-self: end; }
+[data-theme="map"] .rh-av { width: 72px; height: 72px; background: var(--land); border: 0; box-shadow: inset 0 -6px 0 var(--land2), 0 0 0 3px var(--pc); }
+[data-theme="map"] .rh-who b { font: 600 17px/1.25 var(--fh); }
+[data-theme="map"] .rh-who small { opacity: .8; font-size: 13px; }
+[data-theme="map"] .rh-mid { position: relative; padding: 12px 20px 16px; border-radius: 16px; background: var(--surf); color: var(--ink); box-shadow: 0 3px 0 rgba(0, 0, 0, .14); }
+[data-theme="map"] .rh-mid .kick { font: 600 12px/1.4 var(--fb); letter-spacing: .06em; color: var(--dim); opacity: 1; }
+[data-theme="map"] .rh-mid h2 { font: 600 22px/1.2 var(--fh); }
+[data-theme="map"] .rh-free i { border-color: var(--dim); }
+[data-theme="map"] .rh-mid .rm-acts button { height: 36px; padding: 0 14px; white-space: nowrap; }
+[data-theme="map"] .rh-mid .rm-acts button:not(.btn-go) { background: var(--surf2) !important; color: var(--ink); border-color: transparent !important; }
+[data-theme="map"] .rh-mid .rm-acts .btn-go { font-weight: 600; border: 0; }
+[data-theme="map"] #rmNote { color: var(--onbg) !important; margin: 8px 4px; }
+[data-theme="map"] #rmNote:empty { display: none; }
+[data-theme="map"] .rh-plan { border: 0; box-shadow: 0 3px 0 rgba(0, 0, 0, .12); border-radius: var(--r); background: var(--surf) !important; }
+[data-theme="map"] .rh-shelf { padding: 20px 24px; border-radius: var(--r); background: var(--surf); box-shadow: 0 3px 0 rgba(0, 0, 0, .12); }
+[data-theme="map"] .rh-shelf h3 { font: 600 20px/1.2 var(--fh); margin-bottom: 16px; }
+[data-theme="map"] .pl-ghead { border-bottom: 2px dotted var(--line); }
+[data-theme="map"] .pl-ghead b { color: var(--ink); font: 600 16px/1.2 var(--fh); }
+[data-theme="map"] .pr-card { background: var(--surf2); border-color: transparent; border-radius: var(--r); padding: 16px; box-shadow: none; }
+[data-theme="map"] .pr-card:hover { transform: none; border-color: var(--line); }
+[data-theme="map"] .rh-card.newest { border-color: var(--acc); }
+[data-theme="map"] .rh-half { background: var(--surf); border-left: 0; border-radius: 12px; box-shadow: inset 0 3px 0 var(--pc); padding: 12px 12px 10px; }
+[data-theme="map"] .rh-half.gone, [data-theme="map"] .rh-half.none { box-shadow: inset 0 0 0 2px var(--line); }
+[data-theme="map"][data-light] .rh-half.live .where { color: #1f8a4c; }
+[data-theme="map"] .rh-team .rm-mon { background: var(--surf2); }
+[data-theme="map"] .rh-empty { border-radius: var(--r); }
+@media (max-width: 1279px) {   /* narrow: the two shores on one line, the name plate under the rope */
+  [data-theme="map"] .rh-lobby { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px 24px; padding: 24px; }
+  [data-theme="map"] .rh-lobby::before { top: 72px; left: 20%; right: 20%; }
+  [data-theme="map"] .rh-mid { grid-column: 1 / -1; grid-row: 2; justify-self: center; max-width: 100%; }
+  [data-theme="map"] .rh-tr.them { grid-column: 2; grid-row: 1; }
+}
+
+/* ---- in-game: the top bar on the sea, pill tabs, a sand ring round the screens (shadows only – the screens keep their size) ---- */
+[data-theme="map"] body.gaming { padding-top: 6px; }
+[data-theme="map"] #view-game #gTitle { color: var(--onbg); font-weight: 600; }
+[data-theme="map"] #view-game #gStatus { color: var(--onbgDim); }
+[data-theme="map"] .g-top > button, [data-theme="map"] #view-game #gEnd { background: var(--pill); border-color: transparent; color: var(--onbg); border-radius: 18px; }
+[data-theme="map"] .g-top > button:hover:not(:disabled) { background: var(--pillOn); border-color: transparent; }
+[data-theme="map"] .g-tabs { background: color-mix(in srgb, var(--onbg) 10%, transparent); border-color: transparent; }
+[data-theme="map"] .g-tabs button { color: var(--onbgDim); }
+[data-theme="map"] .g-tabs button:hover { color: var(--onbg); }
+[data-theme="map"] .g-tabs button.sel { background: var(--tabOn); color: var(--tabOnInk); }
+[data-theme="map"] .g-screen { box-shadow: 0 0 0 3px var(--sand), 0 0 0 5px rgba(0, 0, 0, .14); }
+[data-theme="map"] .g-pane.card { border: 0; }
+[data-theme="map"] .g-bar { background: var(--surf2); border-color: transparent; }
+[data-theme="map"] .g-main:not(.duo) .g-bar { border-radius: 24px; padding: 5px 10px; }
+[data-theme="map"] .g-main.duo .g-pane > .g-bar { border-color: var(--line); }
+[data-theme="map"] .g-bar button { border-color: transparent; background: none; }
+[data-theme="map"] .g-bar button:hover:not(:disabled) { background: var(--surf); border-color: transparent; }
+[data-theme="map"] .gr-pair, [data-theme="map"] .gr-mon, [data-theme="map"] .duo-head > div { border-radius: 12px; }
+
+/* ---- the other pages (Pokédex, Save editor, encounters, ROM extras): one sheet of paper on the sea, so every text sits on paper ---- */
+[data-theme="map"] :is(#view-dex, #view-saveed, #view-vw2, #view-roms) { background: var(--surf); border-radius: var(--r); padding: 20px 24px 24px; box-shadow: 0 3px 0 rgba(0, 0, 0, .12); align-self: flex-start; }
+[data-theme="map"] :is(#view-dex, #view-saveed, #view-vw2, #view-roms) .card { border-color: var(--line); box-shadow: none; }
+[data-theme="map"] :is(#view-dex, #view-saveed, #view-vw2, #view-roms) .back { background: var(--surf2); color: var(--ink); }
+[data-theme="map"] :is(#view-dex, #view-saveed, #view-vw2, #view-roms) .back:hover { background: var(--line); color: var(--ink); }

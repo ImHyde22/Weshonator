@@ -5,8 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Weshonator 3000</title>
 <link rel="icon" type="image/png" href="%%ICON%%">
-<script>  // apply the saved theme before the page is drawn
-  try { document.documentElement.dataset.theme = localStorage.getItem("weshonator-theme") || "classic"; } catch (e) {}
+<script>  // apply the saved theme (and its colour palette) before the page is drawn
+  try { const t = localStorage.getItem("weshonator-theme") || "classic", p = localStorage.getItem("weshonator-pal-" + t);
+        document.documentElement.dataset.theme = t; if (p) document.documentElement.dataset.pal = p;
+        if (["rotom", "lab", "map", "league", "onair", "departures", "riso", "swiss", "blueprint"].includes(t)) document.documentElement.dataset.poke = ""; } catch (e) {}
 </script>
 <style>
   /* ===== Classic theme (default). Every theme below only overrides these variables + a few rules. ===== */
@@ -122,6 +124,12 @@
   #winCtl button:hover { background: var(--line); } #winCtl button.x:hover { background: #c42b1c; color: #fff; }
   #themePick select { background: transparent; color: var(--text); border: 0; font: inherit; cursor: pointer; outline: none; }
   #themePick option { background: #1e2126; color: #eceef1; }
+  .g-top #themePick { position: static; flex: none; box-shadow: none; padding: 3px 4px 3px 8px; }
+  .g-top #winBorderless { display: none; }                  /* the game bar has its own ⛶ */
+  /* not enough room next to the tabs: only 🎨, which opens the two lists on top of the tabs */
+  .g-top #themePick.tight { cursor: pointer; padding: 3px 8px; }
+  .g-top #themePick.tight:not(.open) select { display: none; }
+  .g-top #themePick.tight.open { position: relative; z-index: 40; background: var(--panel); }
 
   /* ===== Glass: minimal and dark – one flat background colour, dark frosted cards, modern glass buttons ===== */
   [data-theme="glass"] {
@@ -348,6 +356,61 @@
   #battle .kind button { padding: 3px 12px; font-size: 12.5px; border-radius: 999px; }
   #battle .kind button.sel { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
   #battle .weak .t { min-width: 0; font-size: 10.5px; padding: 0 5px; }
+  .lp-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+  .lp-seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .lp-seg button { border: 0; border-radius: 0; padding: 6px 14px; } .lp-seg button.sel { background: var(--accent); color: var(--accent-ink); }
+  .lp-note { color: #f5c542; font-size: 12.5px; margin: 4px 0; }
+  .lp-pairs { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 10px; }
+  .lp-pair { display: inline-flex; align-items: center; gap: 3px; padding: 2px 8px 2px 2px; font-size: 12px; border-radius: 999px; }
+  .lp-pair .micon { width: 26px; height: 26px; } .lp-pair i { font-style: normal; opacity: .7; margin: 0 2px; }
+  .lp-slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
+  .lp-slot { display: grid; gap: 0; border-radius: 12px; }
+  .lp-slot > .bslot { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+  .lp-link { border: 1px solid var(--line); border-top: 0; border-radius: 0 0 12px 12px; padding: 4px 8px; background: var(--panel2); display: flex; align-items: center; gap: 6px; font-size: 12px; }
+  .lp-mini { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; min-width: 0; font-size: 12.5px; } .lp-mini .micon { width: 30px; height: 30px; margin: -4px 0; }
+  .lp-mini small { color: var(--muted); font-size: 10.5px; text-transform: uppercase; letter-spacing: .8px; width: 100%; }
+  .lp-mini .lp-t { display: inline-flex; gap: 3px; } .lp-mini .lp-t .t { min-width: 0; font-size: 10px; padding: 0 5px; }
+  .lp-mini .lp-mv { width: 100%; color: var(--muted); font-size: 11px; } .lp-mini.dead { opacity: .5; text-decoration: line-through; } .lp-mini.empty { color: var(--muted); }
+  .bslot.ro { padding: 8px 10px; min-height: 0; display: grid; gap: 3px; align-content: start; } .lp-slot { align-content: start; }
+  .lp-tpair { display: grid; } .lp-tpair > .mon { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+  .lp-tpair .lp-link { padding: 2px 8px; } .lp-tpair .lp-mini small { display: none; }
+  .builder.linked .bright { display: grid; gap: 10px; align-content: start; }
+  .pt-here { padding: 6px 10px; border-radius: 10px; background: var(--panel2); border-left: 3px solid #5bd6a6; margin: 6px 0; display: grid; gap: 3px; }
+  .pt-place { display: flex; align-items: center; gap: 6px; } .pt-place b { font-size: 15px; }
+  .pt-row { display: flex; align-items: center; gap: 6px; font-size: 12px; flex-wrap: wrap; }
+  .pt-row .pname { color: var(--pc); font-weight: 700; min-width: 54px; display: inline-flex; align-items: center; gap: 4px; }
+  .pt-row .chip { font-size: 11px; padding: 0 8px; } .pt-seen { color: var(--muted); font-size: 11px; margin-left: auto; }
+  .bh-box { border: 1px solid var(--accent); border-radius: 10px; padding: 7px 9px; margin: 6px 0; }
+  .bh-head { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; font-size: 12.5px; } .bh-head .micon { width: 30px; height: 30px; margin: -4px 0; }
+  .bh-head b { font-size: 14px; } .bh-hp { width: 56px; margin-left: auto; }
+  .bh-kind { padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; background: var(--panel2); border: 1px solid var(--line); max-width: 160px;
+             overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bh-kind.wild { color: #5bd6a6; } .bh-kind.trainer { color: #f5c542; } .bh-kind.totem { color: #ff8a5c; }
+  .bh-story { padding: 0 7px; border-radius: 999px; font-size: 11px; color: var(--bad); border: 1px solid color-mix(in srgb, var(--bad) 50%, transparent); }
+  .bh-foes { display: flex; gap: 3px; flex-wrap: wrap; margin: 4px 0 0; }
+  .bh-foes button { padding: 0; border-radius: 7px; background: var(--panel2); } .bh-foes button .micon { width: 26px; height: 26px; }
+  .bh-foes button.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); } .bh-foes button.fainted, .bh-mon.fainted { opacity: .4; }
+  .bh .t { min-width: 0; font-size: 10px; padding: 0 5px; line-height: 16px; }
+  .bh-types { display: flex; gap: 4px; margin: 5px 0 3px; } .bh-types .t { font-size: 12px; padding: 1px 10px; line-height: 18px; }
+  .bh-defs { display: grid; gap: 4px; margin-top: 4px; }
+  .bh-def { display: flex; gap: 3px; flex-wrap: wrap; align-items: center; padding: 3px 5px; border: 1px solid var(--line); border-radius: 7px; }
+  .bh-def > b { width: 20px; font-size: 11.5px; text-align: right; margin-right: 3px; }
+  .bh-def.x4 { border-color: color-mix(in srgb, var(--bad) 55%, transparent); } .bh-def.x2 { border-color: rgba(245, 197, 66, .5); }
+  .bh-def.xh, .bh-def.xq { border-color: rgba(91, 214, 166, .4); }
+  .bh-def.x4 > b { color: var(--bad); } .bh-def.x2 > b { color: #f5c542; } .bh-def.xh > b, .bh-def.xq > b { color: #5bd6a6; } .bh-def.x0 > b { color: var(--muted); }
+  .bh-def.xh .t, .bh-def.xq .t, .bh-def.x0 .t { opacity: .75; }
+  .bh-h { margin: 6px 0 2px; font-size: 10.5px; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+  .bh-mvs { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; }
+  .bh-mv { display: flex; align-items: center; gap: 4px; font-size: 12px; min-width: 0; white-space: nowrap; overflow: hidden; }
+  .bh-mv i { margin-left: auto; color: var(--muted); font-style: normal; font-size: 11px; }
+  .bh-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .bh-mon { display: flex; align-items: center; gap: 3px; font-size: 12px; } .bh-mon .micon { width: 24px; height: 24px; }
+  .bh-mon span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bh-mon small { display: none; }
+  .bh .x4 { color: var(--bad); } .bh .x2 { color: #f5c542; } .bh-mon b { font-size: 11.5px; }
+  .bh-off { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .bh-opt { display: flex; gap: 5px; align-items: center; font-size: 11.5px; color: var(--muted); margin-top: 5px; } .bh-off .bh-opt { margin: 0 0 0 auto; }
+  .bh .linkish { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; font-size: inherit; }
   table.bcatch { margin-top: 6px; } table.bcatch td, table.bcatch th { font-size: 12px; padding: 3px 4px; }
   table.bcatch td:not(:first-child), table.bcatch th:not(:first-child) { text-align: right; }
   /* team builder: wide, slots left, analysis right */
@@ -377,7 +440,6 @@
   .g-pane { overflow-y: auto; padding: 14px; min-height: 0; }
   #gDex .dex-layout { grid-template-columns: 270px minmax(0, 1fr) !important; gap: 12px; }
   #gDex .dex-team { position: sticky; top: 0; max-height: calc(100vh - 90px); overflow-y: auto; padding: 12px; }
-  #gDex .dex-team #battle { display: none; }
   #gSave > .card { box-shadow: none; padding: 10px 4px; margin: 0 0 8px; background: none; }
   #gSaveNote { margin-bottom: 8px; } #gSaveNote[hidden] { display: none; }
   .g-check { display: flex; gap: 8px; align-items: flex-start; font-size: 12.5px; cursor: pointer; } .g-check small { display: block; margin-top: 2px; }
@@ -480,8 +542,10 @@
   .lk-menu button { text-align: left; } .lk-menu input, .lk-menu select { width: 100%; min-width: 0; }
   .lk-menu .row2 { display: flex; gap: 6px; } .lk-menu input.bad { outline: 2px solid var(--bad); }
   .lk-menu .danger { color: var(--bad); }
-  .lk-ask { position: sticky; top: 40px; z-index: 15; display: grid; gap: 6px; padding: 10px 12px; margin-bottom: 10px; border-radius: 12px;
-            background: color-mix(in srgb, #f5c542 14%, var(--panel)); border: 1px solid color-mix(in srgb, #f5c542 50%, transparent); box-shadow: 0 8px 24px rgba(0,0,0,.4); }
+  /* floats over the pane (takes no room, moves nothing) */
+  .lk-ask { position: sticky; top: 40px; z-index: 30; height: 0; overflow: visible; }
+  .lk-ask > div { display: grid; gap: 6px; padding: 10px 12px; border-radius: 12px; background: #1d1a10; backdrop-filter: blur(10px);
+            border: 1px solid color-mix(in srgb, #f5c542 60%, transparent); box-shadow: 0 10px 30px rgba(0,0,0,.6); }
   .lk-ask[hidden] { display: none; }
   .lk-ask .row2 { display: flex; gap: 6px; flex-wrap: wrap; }
   .lk-foe { padding: 8px 10px; border-radius: 10px; margin: 8px 0; font-size: 13px; border: 1px solid; }
@@ -713,8 +777,11 @@
             background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; font: inherit; font-size: 13px; }
   .se-form select option { background: #1e2126; color: #eceef1; }
   .se-moves { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-  .se-stats { display: grid; grid-template-columns: 58px repeat(3, 1fr); gap: 4px 8px; font-size: 12.5px; align-items: center; }
-  .se-stats input { padding: 3px 6px !important; text-align: right; }
+  .se-stats { display: grid; grid-template-columns: 58px 1fr 1.6fr 0.6fr; gap: 4px 8px; font-size: 12.5px; align-items: center; }
+  .se-stats input { padding: 3px 6px !important; text-align: right; min-width: 0; }
+  .se-num { display: flex; gap: 3px; align-items: center; } .se-num input { flex: 1; width: 0; }
+  .se-num button { padding: 2px 6px; font-size: 11px; border-radius: 6px; }
+  .se-mv { display: flex; gap: 4px; } .se-mv input { flex: 1; min-width: 0; } .se-mv select { width: 58px; padding: 2px 4px; }
   .se-stats .h { color: var(--muted); font-size: 11.5px; }
   .se-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
   .se-head img { width: 72px; height: 72px; image-rendering: pixelated; }
@@ -979,6 +1046,7 @@
   .pl-badge { position: absolute; top: -6px; right: -6px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; background: #ff7ac6; color: #111;
               font-size: 12px; font-weight: 800; display: grid; place-items: center; box-shadow: 0 0 0 3px var(--bg, #0d1117); }
   .pl-badge[hidden] { display: none; }
+  .pl-x { display: none !important; }                       /* Pokédex / Save editor in the tabs: only the Pokémon themes show them */
   details.pl-more > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; }
   details.pl-more > summary::-webkit-details-marker { display: none; }
   details.pl-more > summary .step { margin: 0; }
@@ -1102,16 +1170,13 @@
   @media (max-width: 980px) { .pl-layout { grid-template-columns: 1fr; } .pl-side { position: static; max-height: none; } }
   @media (max-width: 760px) { .pl-actions { grid-template-columns: 1fr; } .pl-hero { flex-wrap: wrap; } }
 </style>
+<!--THEMES_CSS-->
 </head>
 <body>
 <div id="themePick" title="Change the look of Weshonator">
   <span>🎨</span>
-  <select id="theme" aria-label="Theme">
-    <option value="classic">Classic</option>
-    <option value="glass">Glass</option>
-    <option value="pokedex">Pokédex</option>
-    <option value="neon">Volt neon</option>
-  </select>
+  <select id="theme" aria-label="Theme"></select>
+  <select id="themePal" aria-label="Colours" title="Colours of this theme" hidden></select>
   <button id="winBorderless" title="Borderless window – the whole screen, no frame (F11)">⛶</button>
 </div>
 <div id="winCtl" hidden><button data-win="borderless:0" title="Back to a normal window (F11)">❐</button><button data-win="min" title="Minimize">–</button><button data-win="close" class="x" title="Close (Weshonator stays in the tray)">✕</button></div>
@@ -1245,7 +1310,7 @@
 
 <main id="view-play" hidden>
   <button class="back c-back" data-view="home">‹ All games</button>
-  <nav class="pl-tabs"><button class="sel" data-view="play">▶ Play<small>Your runs</small></button><button data-view="rooms">🏠 Rooms<small>SoulLink with friends</small><span class="pl-badge" hidden></span></button><button class="pl-last" hidden title="Open the run you played last"></button></nav>
+  <nav class="pl-tabs"><button class="sel" data-view="play">▶ Play<small>Your runs</small></button><button data-view="rooms">🏠 Rooms<small>SoulLink with friends</small><span class="pl-badge" hidden></span></button><button class="pl-last" hidden title="Open the run you played last"></button><button class="pl-x" data-view="dex">📖 Pokédex<small>Stats and moves</small></button><button class="pl-x" data-view="saveed">💾 Save editor<small>Edit a run's save</small></button></nav>
   <div class="pl-layout">
   <aside class="card pl-side" id="plSide"><div id="plQuick">
     <p class="step">Quick settings</p>
@@ -1337,7 +1402,7 @@
 
 <main id="view-rooms" hidden>
   <button class="back c-back" data-view="home">‹ All games</button>
-  <nav class="pl-tabs"><button data-view="play">▶ Play<small>Your runs</small></button><button class="sel" data-view="rooms">🏠 Rooms<small>SoulLink with friends</small><span class="pl-badge" hidden></span></button><button class="pl-last" hidden title="Open the run you played last"></button></nav>
+  <nav class="pl-tabs"><button data-view="play">▶ Play<small>Your runs</small></button><button class="sel" data-view="rooms">🏠 Rooms<small>SoulLink with friends</small><span class="pl-badge" hidden></span></button><button class="pl-last" hidden title="Open the run you played last"></button><button class="pl-x" data-view="dex">📖 Pokédex<small>Stats and moves</small></button><button class="pl-x" data-view="saveed">💾 Save editor<small>Edit a run's save</small></button></nav>
   <div class="rm-layout">
     <aside class="rm-side">
       <section class="card rm-me" id="rmMe"><p class="hint">Loading…</p></section>
@@ -1380,7 +1445,7 @@
         <button data-pop="gCheats" title="Cheats">🍬</button>
         <span class="g-break" style="flex:1"></span>
         <label class="g-vol" title="Volume">🔊<input type="range" id="gVol" min="0" max="100" value="60"></label>
-        <button id="gFull" title="Full screen">⛶</button>
+        <button id="gFull" title="Borderless window (F11)">⛶</button>
         <button data-pop="gMenu" title="Settings">⚙</button>
         <div class="g-pop card" id="gMenu" hidden>
           <p class="step">Screens</p>
@@ -1511,7 +1576,7 @@
         <div class="modes" id="dexModes">
           <button data-mode="mon" class="sel">Pokémon</button><button data-mode="move">Moves</button><button
             data-mode="ability">Abilities</button><button data-mode="item">Items</button><button
-            data-mode="types">Type chart</button><button data-mode="shops">Shops</button><button
+            data-mode="types">Type chart</button><button data-mode="tutors">Tutors</button><button data-mode="shops">Shops</button><button
             data-mode="builder">Team builder</button>
         </div>
         <div class="row">
@@ -1834,19 +1899,78 @@ function spoilerText(result, opts) {
 // ---------- UI ----------
 const $ = (id) => document.getElementById(id);
 
-// theme picker (look only: every theme is pure CSS on html[data-theme])
-const THEMES = ["classic", "glass", "pokedex", "neon"];
-function setTheme(t) {
+// theme picker: Classic, the four Pokémon layouts, five studio & print layouts (each with its colour palettes), then the older looks.
+// A theme is CSS on html[data-theme] + html[data-pal]; the Pokémon layouts also draw the run list their own way (themes/*.js → LAYOUTS).
+const THEME_LIST = [
+  { id: "classic", name: "Classic" },
+  { id: "rotom", name: "Rotom tablet", group: "Pokémon layouts", pals: [["day", "Alola day", 1], ["night", "Alola night"], ["ball", "Red & white", 1], ["noir", "Red & black"]] },
+  { id: "lab", name: "Pokédex lab", group: "Pokémon layouts", pals: [["night", "Alola night"], ["day", "Alola day", 1], ["red", "Classic red", 1]] },
+  { id: "map", name: "Adventure map", group: "Pokémon layouts", pals: [["sea", "Alola sea", 1], ["sunset", "Sunset", 1], ["night", "Night voyage"]] },
+  { id: "league", name: "League board", group: "Pokémon layouts", pals: [["arena", "Sunset arena"], ["moon", "Moon hall"], ["day", "Daylight", 1]] },
+  { id: "onair", name: "On Air", group: "Studio & print", pals: [["studio", "Studio red"], ["gold", "Prime time"], ["mono", "Monochrome"]] },
+  { id: "departures", name: "Departures", group: "Studio & print", pals: [["swiss", "Station", 1], ["metro", "Metro", 1], ["night", "Night train"]] },
+  { id: "riso", name: "Riso zine", group: "Studio & print", pals: [["pink", "Pink & blue", 1], ["sun", "Orange & green", 1], ["mint", "Purple & coral", 1]] },
+  { id: "swiss", name: "Swiss poster", group: "Studio & print", pals: [["red", "Red on white", 1], ["blue", "Yellow on blue"], ["black", "Orange on black"]] },
+  { id: "blueprint", name: "Blueprint", group: "Studio & print", pals: [["blue", "Blueprint"], ["white", "Whiteprint", 1], ["graphite", "Graphite"]] },
+  { id: "glass", name: "Glass", group: "More looks" }, { id: "pokedex", name: "Red Pokédex", group: "More looks" }, { id: "neon", name: "Volt neon", group: "More looks" },
+];
+const THEMES = THEME_LIST.map(t => t.id);
+const LAYOUTS = {};                                     // themes/<id>.js: LAYOUTS.<id> = { play(runs, cores) → HTML, … }
+const curLayout = () => LAYOUTS[document.documentElement.dataset.theme] || null;
+(function themeOptions() {
+  let html = "", group = null;
+  for (const t of THEME_LIST) {
+    if (t.group !== group) { if (group) html += "</optgroup>"; group = t.group; if (group) html += `<optgroup label="${group}">`; }
+    html += `<option value="${t.id}">${t.name}</option>`;
+  }
+  $("theme").innerHTML = html + (group ? "</optgroup>" : "");
+})();
+function setTheme(t, pal) {
   if (!THEMES.includes(t)) t = "classic";
-  document.documentElement.dataset.theme = t;
+  const info = THEME_LIST.find(x => x.id === t), root = document.documentElement;
+  if (info.pals) {
+    if (!pal) try { pal = localStorage.getItem("weshonator-pal-" + t); } catch (e) {}
+    if (!info.pals.some(p => p[0] === pal)) pal = info.pals[0][0];
+    root.dataset.pal = pal;
+    try { localStorage.setItem("weshonator-pal-" + t, pal); } catch (e) {}
+    $("themePal").innerHTML = info.pals.map(p => `<option value="${p[0]}">${p[1]}</option>`).join("");
+    $("themePal").value = pal;
+  } else delete root.dataset.pal;
+  $("themePal").hidden = !info.pals;
+  const light = info.pals && info.pals.find(p => p[0] === pal)[2];
+  if (light) root.dataset.light = ""; else delete root.dataset.light;     // light palettes: the browser draws light lists and scrollbars
+  if (info.pals) root.dataset.poke = ""; else delete root.dataset.poke;   // the Pokémon layouts share themes/0-shared.css
+  const was = root.dataset.theme;
+  root.dataset.theme = t;
   $("theme").value = t;
   try { localStorage.setItem("weshonator-theme", t); } catch (e) {}
   // the app window's title bar in the theme's colour
-  const bar = getComputedStyle(document.documentElement).getPropertyValue("--titlebar").trim();
+  const bar = getComputedStyle(root).getPropertyValue("--titlebar").trim();
   try { if (bar && window.chrome && window.chrome.webview) window.chrome.webview.postMessage("titlebar:" + bar); } catch (e) {}
+  if (was !== t && typeof themeRerender === "function") themeRerender();
 }
-setTheme(document.documentElement.dataset.theme);
-$("theme").addEventListener("change", (e) => setTheme(e.target.value));
+setTheme(document.documentElement.dataset.theme, document.documentElement.dataset.pal);
+// in the game a focused list would keep the keys from the game: let go of it once a look is picked
+const themeDone = (e) => { if (document.body.dataset.view === "game") { e.target.blur(); $("themePick").classList.remove("open"); themePickFit(); } };
+// in the game bar: folds into 🎨 when it would cover the Partner / Links / Pokédex / Save editor tabs
+function themePickFit() {
+  const p = $("themePick");
+  if (document.body.dataset.view !== "game" || p.classList.contains("open")) { if (document.body.dataset.view !== "game") p.classList.remove("tight", "open"); return; }
+  p.classList.remove("tight");
+  const a = p.getBoundingClientRect(), t = $("gTabs").getBoundingClientRect();
+  if (t.width && a.left < t.right + 8) p.classList.add("tight");
+}
+window.addEventListener("resize", themePickFit);
+$("themePick").addEventListener("click", (e) => {
+  const p = $("themePick");
+  if (p.classList.contains("tight") && !e.target.closest("select")) p.classList.toggle("open");
+});
+document.addEventListener("pointerdown", (e) => {
+  const p = $("themePick");
+  if (p.classList.contains("open") && !p.contains(e.target)) { p.classList.remove("open"); themePickFit(); }
+}, true);
+$("theme").addEventListener("change", (e) => { setTheme(e.target.value); themeDone(e); });
+$("themePal").addEventListener("change", (e) => { setTheme($("theme").value, e.target.value); themeDone(e); });
 // borderless window (the app's own window only): ⛶ next to the theme, F11 anywhere; – ❐ ✕ appear at the top right on hover
 const HOST = window.chrome && window.chrome.webview;
 function winSend(m) { try { if (HOST) HOST.postMessage("window:" + m); } catch (e) {} }
@@ -1856,7 +1980,7 @@ if (HOST) {
 } else $("winBorderless").hidden = true;
 $("winBorderless").addEventListener("click", () => winSend("borderless:toggle"));
 $("winCtl").addEventListener("click", (e) => { const b = e.target.closest("[data-win]"); if (b) winSend(b.dataset.win); });
-document.addEventListener("keydown", (e) => { if (e.key === "F11" && HOST && $("view-game").hidden) { e.preventDefault(); e.stopPropagation(); winSend("borderless:toggle"); } }, true);
+document.addEventListener("keydown", (e) => { if (e.key === "F11" && HOST) { e.preventDefault(); e.stopPropagation(); winSend("borderless:toggle"); } }, true);
 
 // views: start screen ("home") and one view per game
 function showView(name) {
@@ -1866,8 +1990,14 @@ function showView(name) {
   if (name === "rooms" && $("rmQuickBox")) $("rmQuickBox").appendChild($("plQuick"));
   else if (name === "play" && $("plSide")) $("plSide").appendChild($("plQuick"));
   if (name === "rooms" && typeof plIntrosLoad === "function") plIntrosLoad();
-  $("themePick").hidden = name !== "home";                 // the look is chosen on the main menu only
+  // the look is chosen on the main menu, and while playing in the game's top bar (next to "End & reset run")
+  if (name === "game") document.querySelector("#view-game .g-top").insertBefore($("themePick"), $("gEnd"));
+  else if ($("themePick").parentNode !== document.body) document.body.prepend($("themePick"));
+  $("themePick").hidden = name !== "home" && name !== "game";
+  document.body.dataset.view = name;
+  themePickFit();
   document.body.classList.toggle("gaming", name === "game");
+  document.body.dataset.view = name;                        // themes lay views out differently (e.g. a side rail on Play / Rooms)
   window.scrollTo(0, 0);
 }
 document.querySelectorAll("[data-view]").forEach(b => b.addEventListener("click", () => showView(b.dataset.view)));
@@ -2091,7 +2221,7 @@ const sum = (a) => a.reduce((x, y) => x + y, 0);
 const FX_STATUS = { 1: ["paralyze the target", "Paralyzes the target."], 2: ["put the target to sleep", "Puts the target to sleep."],
   3: ["freeze the target", "Freezes the target."], 4: ["burn the target", "Burns the target."],
   5: ["poison the target", "Poisons the target."], 6: ["confuse the target", "Confuses the target."],
-  7: ["infatuate the target", "Infatuates the target."], 8: ["trap the target", "Traps the target for several turns."],
+  7: ["infatuate the target", "Infatuates the target."], 8: ["trap the target", "Traps the target for 4–5 turns: it can't switch out and loses 1/8 of its max HP each turn."],
   9: ["give the target nightmares", "Gives a sleeping target nightmares."], 12: ["torment the target", "Torments the target."],
   13: ["disable the target's last move", "Disables the target's last used move."],
   14: ["make the target drowsy", "Makes the target drowsy: it falls asleep at the end of the next turn."],
@@ -2113,7 +2243,7 @@ function moveEffect(id) {
   if (inflict === 0xFFFF) out.push(`${ich || 100}% chance to paralyze, burn or freeze the target (random).`);
   else if (inflict && FX_STATUS[inflict]) {
     const [verb, sentence] = inflict === 5 && tmin === 15 ? ["badly poison the target", "Badly poisons the target."] : FX_STATUS[inflict];
-    out.push(damaging && ich && ich < 100 ? `${ich}% chance to ${verb}.` : sentence);
+    out.push(damaging && ich && ich < 100 ? `${ich}% chance to ${verb}.` : inflict === 8 && GEN() === 5 ? sentence.replace("1/8", "1/16") : sentence);
   }
   // stat changes: on the user for self-targeting status moves and "damage + user stat change" (quality 7);
   // changes with the same amount and chance are merged into one sentence
@@ -2148,7 +2278,44 @@ function moveEffect(id) {
 }
 // Effects of the moves the battle data can't explain (unique mechanics), in plain words – no flavor text.
 // Key: lower-case name without spaces / punctuation.
+const PROTECT_ROW = () => GEN() >= 6 ? "Each use in a row has 1/3 the success chance of the last." : "Each use in a row has 1/2 the success chance of the last.";
 const MOVE_TEXT = {
+  counter: "Hits back for 2× the damage of the last physical move that hit the user this turn; fails if no physical move hit it. Moves last (priority −5).",
+  mirrorcoat: "Hits back for 2× the damage of the last special move that hit the user this turn; fails if no special move hit it. Moves last (priority −5).",
+  bide: "The user waits 2 turns taking hits, then hits back for 2× the damage it took. Moves first (priority +1).",
+  beatup: "Hits once for each party Pokémon that isn't fainted and has no status (the user included); each hit's power is that Pokémon's base Attack ÷ 10 + 5.",
+  telekinesis: "The target floats for 3 turns: every move hits it (except one-hit KO moves) and Ground moves can't hit it.",
+  smackdown: "Knocks a Flying-type or Levitate target to the ground: Ground moves can hit it until it switches out. Also hits a target using Fly, Bounce or Sky Drop and cancels it.",
+  synchronoise: "Hits all Pokémon next to the user – but only those that share a type with the user.",
+  healpulse: "Restores 50% of the target's max HP (75% with Mega Launcher).",
+  floralhealing: "Restores 50% of the target's max HP, or 2/3 on Grassy Terrain.",
+  shoreup: "Restores 50% of the user's max HP, or 2/3 in a sandstorm.",
+  morningsun: "Restores 50% of the user's max HP; 2/3 in harsh sunlight, 1/4 in rain, sandstorm or hail.",
+  synthesis: "Restores 50% of the user's max HP; 2/3 in harsh sunlight, 1/4 in rain, sandstorm or hail.",
+  moonlight: "Restores 50% of the user's max HP; 2/3 in harsh sunlight, 1/4 in rain, sandstorm or hail.",
+  roost: "Restores 50% of the user's max HP. The user loses its Flying type until the end of the turn.",
+  fakeout: "Makes the target flinch. Only works on the user's first turn in battle.",
+  firstimpression: "Only works on the user's first turn in battle.",
+  throatchop: "The target can't use sound-based moves for 2 turns.",
+  coreenforcer: "Hits all opposing Pokémon. A target that already moved this turn has its Ability suppressed until it switches out.",
+  freezedry: "10% chance to freeze the target. Super effective (2×) against Water types, whatever their other type.",
+  partingshot: "Lowers the target's Attack and Sp. Atk by 1 stage, then the user switches out to a party Pokémon.",
+  rototiller: "Raises Attack and Sp. Atk by 1 stage of every Grass-type Pokémon on the field that is on the ground.",
+  magneticflux: "Raises Defense and Sp. Def by 1 stage of the user and allies with the Plus or Minus Ability.",
+  gearup: "Raises Attack and Sp. Atk by 1 stage of the user and allies with the Plus or Minus Ability.",
+  aromaticmist: "Raises an ally's Sp. Def by 1 stage.",
+  venomdrench: "Lowers Attack, Sp. Atk and Speed by 1 stage of opposing Pokémon that are poisoned; no effect on the others.",
+  geomancy: "Charges on the first turn, then raises the user's Sp. Atk, Sp. Def and Speed by 2 stages on the second (at once with a Power Herb).",
+  charge: "Raises the user's Sp. Def by 1 stage; its next Electric move (this or next turn) does double damage.",
+  captivate: "Lowers the Sp. Atk of opposing Pokémon of the opposite gender by 2 stages; no effect on the same gender or genderless.",
+  attract: "Infatuates a target of the opposite gender: each turn it has a 50% chance not to attack. Fails on the same gender or genderless.",
+  dreameater: "Only works on a sleeping target. Restores 50% of the damage dealt as HP.",
+  stormthrow: "Always lands a critical hit.", frostbreath: "Always lands a critical hit.",
+  revenge: "Double power (120) if the target hurt the user earlier this turn. Moves last (priority −4).",
+  avalanche: "Double power (120) if the target hurt the user earlier this turn. Moves last (priority −4).",
+  triplekick: "Hits up to 3 times, each harder (10, then 20, then 30 power); every hit checks accuracy and it stops at a miss.",
+  growth: "Raises the user's Attack and Sp. Atk by 1 stage (2 stages in harsh sunlight).",
+  nightmare: "A sleeping target loses 1/4 of its max HP every turn while it sleeps. Fails if it's awake.",
   smartstrike: "Never misses.",
   payday: "Scatters coins: you get 5× the user's level in money after the battle.",
   gust: "Hits a target that is using Fly, Bounce or Sky Drop, with double power.",
@@ -2210,8 +2377,8 @@ const MOVE_TEXT = {
   focusenergy: "Raises the user's critical-hit ratio by 2 stages.",
   metronome: "Uses a random move.",
   mirrormove: "Uses the target's last used move.",
-  selfdestruct: "The user faints.",
-  explosion: "The user faints.",
+  selfdestruct: "The user faints. Hits all Pokémon next to the user.",
+  explosion: "The user faints. Hits all Pokémon next to the user.",
   psychicfangs: "Breaks Reflect, Light Screen and Aurora Veil on the target's side first.",
   brickbreak: "Breaks Reflect, Light Screen and Aurora Veil on the target's side first.",
   clamp: "Traps the target for 4–5 turns; it loses 1/8 of its max HP each turn.",
@@ -2240,15 +2407,15 @@ const MOVE_TEXT = {
   flail: "More power the lower the user's HP: 20 (above 68.75%) up to 200 (below 4.17%).",
   reversal: "More power the lower the user's HP: 20 (above 68.75%) up to 200 (below 4.17%).",
   spite: "Takes 4 PP from the target's last used move.",
-  protect: "Protects the user from almost every move this turn. Using it again in a row may fail. Priority +4.",
-  detect: "Protects the user from almost every move this turn. Using it again in a row may fail. Priority +4.",
+  protect: () => "Protects the user from almost every move this turn. " + PROTECT_ROW(),
+  detect: () => "Protects the user from almost every move this turn. " + PROTECT_ROW(),
   kingsshield: "Protects the user this turn; an attacker that makes contact has its Attack lowered by 2 stages. Priority +4.",
   spikyshield: "Protects the user this turn; an attacker that makes contact loses 1/8 of its max HP. Priority +4.",
   banefulbunker: "Protects the user this turn; an attacker that makes contact is poisoned. Priority +4.",
   matblock: "First turn out only: protects the user's side from damaging moves this turn.",
   craftyshield: "Protects the user's side from status moves this turn.",
   quickguard: "Protects the user's side from priority moves this turn.",
-  wideguard: "Protects the user's side from moves that hit several Pokémon this turn.",
+  wideguard: "Protects the user's side this turn from moves that target more than one Pokémon.",
   bellydrum: "The user loses 1/2 of its max HP and maximizes its Attack (+6 stages).",
   spikes: "Sets spikes on the opposing side: Pokémon switching in lose 1/8, 1/6 or 1/4 of their max HP (1, 2 or 3 layers). Not Flying types.",
   toxicspikes: "Sets poison spikes on the opposing side: Pokémon switching in get poisoned (1 layer) or badly poisoned (2 layers).",
@@ -2263,7 +2430,7 @@ const MOVE_TEXT = {
   hail: "Hail for 5 turns (8 with Icy Rock): non-Ice Pokémon lose 1/16 of their max HP per turn.",
   raindance: "Rain for 5 turns (8 with Damp Rock): Water moves ×1.5, Fire moves ×0.5.",
   sunnyday: "Harsh sunlight for 5 turns (8 with Heat Rock): Fire moves ×1.5, Water moves ×0.5.",
-  endure: "The user survives every hit this turn with at least 1 HP. Using it again in a row may fail. Priority +4.",
+  endure: () => "The user survives every hit this turn with at least 1 HP. " + PROTECT_ROW(),
   rollout: "Attacks for 5 turns in a row, doubling in power each turn; doubled again after Defense Curl.",
   iceball: "Attacks for 5 turns in a row, doubling in power each turn; doubled again after Defense Curl.",
   falseswipe: "Always leaves the target with at least 1 HP.",
@@ -2309,8 +2476,8 @@ const MOVE_TEXT = {
   magiccoat: "Bounces status moves aimed at the user back at the attacker this turn. Priority +4.",
   recycle: "Gets back the user's last used-up held item.",
   knockoff: "Removes the target's held item for the rest of the battle; 50% more damage if it had one.",
-  eruption: "More power the more HP the user has (150 at full HP).",
-  waterspout: "More power the more HP the user has (150 at full HP).",
+  eruption: "More power the more HP the user has (150 at full HP). Hits all opposing Pokémon.",
+  waterspout: "More power the more HP the user has (150 at full HP). Hits all opposing Pokémon.",
   skillswap: "Swaps abilities with the target.",
   imprison: "Opposing Pokémon can't use moves the user also knows.",
   refresh: "Cures the user's poison, burn or paralysis.",
@@ -2359,7 +2526,7 @@ const MOVE_TEXT = {
   worryseed: "Changes the target's ability to Insomnia.",
   simplebeam: "Changes the target's ability to Simple.",
   entrainment: "Changes the target's ability to the user's.",
-  suckerpunch: "Priority +1; only works if the target is about to use a damaging move.",
+  suckerpunch: "Only works if the target is about to use a damaging move.",
   aquaring: "Restores 1/16 of the user's max HP every turn.",
   magnetrise: "The user is immune to Ground moves for 5 turns.",
   dragonpulse: "No additional effect.",
@@ -2483,7 +2650,7 @@ const MOVE_TEXT = {
 // What every ability does, with exact numbers – no flavor text. Key: lower-case name without spaces / punctuation.
 const ABILITY_TEXT = {
   stench: "10% chance to make the target flinch with damaging moves.",
-  drizzle: "Summons rain for 5 turns when it enters battle (8 with Damp Rock).",
+  drizzle: () => GEN() >= 6 ? "Summons rain for 5 turns when it enters battle (8 with Damp Rock)." : "Summons rain that lasts until the weather changes, when it enters battle.",
   speedboost: "Speed +1 stage at the end of every turn.",
   battlearmor: "Can't be hit by critical hits.", shellarmor: "Can't be hit by critical hits.",
   sturdy: "Survives a hit that would knock it out from full HP with 1 HP left. Immune to one-hit KO moves.",
@@ -2493,7 +2660,7 @@ const ABILITY_TEXT = {
   static: "30% chance to paralyze an attacker that makes contact.",
   voltabsorb: "Electric moves heal it by 1/4 of its max HP instead of doing damage.",
   waterabsorb: "Water moves heal it by 1/4 of its max HP instead of doing damage.",
-  oblivious: "Can't be infatuated or taunted; immune to Intimidate (Gen 8+).",
+  oblivious: () => GEN() >= 6 ? "Can't be infatuated or taunted." : "Can't be infatuated.",
   cloudnine: "Cancels the effects of weather while it's in battle.", airlock: "Cancels the effects of weather while it's in battle.",
   compoundeyes: "Accuracy of its moves ×1.3.",
   insomnia: "Can't fall asleep.", vitalspirit: "Can't fall asleep.",
@@ -2504,7 +2671,7 @@ const ABILITY_TEXT = {
   owntempo: "Can't be confused.",
   suctioncups: "Can't be forced to switch out (Roar, Whirlwind, Dragon Tail…).",
   intimidate: "Lowers the opposing Pokémon's Attack by 1 stage when it enters battle.",
-  shadowtag: "Opposing Pokémon can't switch out or flee (unless they also have Shadow Tag, or are Ghost type).",
+  shadowtag: () => GEN() >= 6 ? "Opposing Pokémon can't switch out or flee (unless they also have Shadow Tag, or are Ghost type)." : "Opposing Pokémon can't switch out or flee (unless they also have Shadow Tag).",
   roughskin: "An attacker that makes contact loses 1/8 of its max HP.",
   ironbarbs: "An attacker that makes contact loses 1/8 of its max HP.",
   wonderguard: "Only super-effective moves can damage it.",
@@ -2523,20 +2690,20 @@ const ABILITY_TEXT = {
   trace: "Copies an opposing Pokémon's ability when it enters battle.",
   hugepower: "Attack ×2.", purepower: "Attack ×2.",
   poisonpoint: "30% chance to poison an attacker that makes contact.",
-  innerfocus: "Can't flinch; immune to Intimidate (Gen 8+).",
+  innerfocus: "Can't flinch.",
   magmaarmor: "Can't be frozen.", waterveil: "Can't be burned.",
   magnetpull: "Steel-type opponents can't switch out or flee.",
   soundproof: "Immune to sound-based moves.",
   raindish: "Restores 1/16 of its max HP every turn in rain.",
-  sandstream: "Summons a sandstorm for 5 turns when it enters battle (8 with Smooth Rock).",
+  sandstream: () => GEN() >= 6 ? "Summons a sandstorm for 5 turns when it enters battle (8 with Smooth Rock)." : "Summons a sandstorm that lasts until the weather changes, when it enters battle.",
   pressure: "Opposing moves aimed at it use 2 PP instead of 1.",
   thickfat: "Fire and Ice moves do half damage to it.",
   earlybird: "Wakes up twice as fast.",
   flamebody: "30% chance to burn an attacker that makes contact.",
   runaway: "Can always flee from wild battles.",
-  keeneye: "Its accuracy can't be lowered.",
+  keeneye: () => GEN() >= 6 ? "Its accuracy can't be lowered, and it ignores the target's evasion boosts." : "Its accuracy can't be lowered.",
   hypercutter: "Its Attack can't be lowered by other Pokémon.",
-  pickup: "May pick up an item after a battle if it's holding nothing (10%).",
+  pickup: "10% chance after each battle to pick up an item if it holds nothing (which item depends on its level).",
   truant: "Can only act every other turn.",
   hustle: "Attack ×1.5, but physical moves have 20% lower accuracy (×0.8).",
   cutecharm: "30% chance to infatuate an attacker of the opposite gender that makes contact.",
@@ -2552,7 +2719,7 @@ const ABILITY_TEXT = {
   torrent: "Water moves ×1.5 when its HP is at 1/3 or less.",
   swarm: "Bug moves ×1.5 when its HP is at 1/3 or less.",
   rockhead: "Takes no recoil damage (except Struggle).",
-  drought: "Summons harsh sunlight for 5 turns when it enters battle (8 with Heat Rock).",
+  drought: () => GEN() >= 6 ? "Summons harsh sunlight for 5 turns when it enters battle (8 with Heat Rock)." : "Summons harsh sunlight that lasts until the weather changes, when it enters battle.",
   arenatrap: "Grounded opponents can't switch out or flee.",
   tangledfeet: "Evasion ×2 while confused.",
   motordrive: "Electric moves raise its Speed by 1 stage instead of doing damage.",
@@ -2573,7 +2740,7 @@ const ABILITY_TEXT = {
   hydration: "Cures its status condition at the end of every turn in rain.",
   solarpower: "Sp. Atk ×1.5 in harsh sunlight, but it loses 1/8 of its max HP every turn.",
   quickfeet: "Speed ×1.5 with a status condition (paralysis doesn't lower it).",
-  normalize: "All its moves become Normal type (and do 20% more damage, Gen 7).",
+  normalize: () => GEN() >= 7 ? "All its moves become Normal type and do 20% more damage." : "All its moves become Normal type.",
   sniper: "Critical hits do ×2.25 instead of ×1.5.",
   magicguard: "Only takes damage from attacks (no poison, weather, recoil, Life Orb…).",
   noguard: "Every move used by or against it always hits.",
@@ -2594,11 +2761,11 @@ const ABILITY_TEXT = {
   slowstart: "Attack and Speed are halved for its first 5 turns in battle.",
   scrappy: "Normal and Fighting moves can hit Ghost types.",
   icebody: "Restores 1/16 of its max HP every turn in hail; no hail damage.",
-  snowwarning: "Summons hail for 5 turns when it enters battle (8 with Icy Rock).",
-  honeygather: "May find Honey after a battle (no effect in battle).",
-  frisk: "Reveals the opponents' held items when it enters battle.",
+  snowwarning: () => GEN() >= 6 ? "Summons hail for 5 turns when it enters battle (8 with Icy Rock)." : "Summons hail that lasts until the weather changes, when it enters battle.",
+  honeygather: "Chance after each battle to find Honey if it holds nothing: 5% at Lv 1–10, +5% per 10 levels, up to 50% at Lv 91–100.",
+  frisk: () => GEN() >= 6 ? "Reveals the opponents' held items when it enters battle." : "Reveals one opponent's held item when it enters battle.",
   reckless: "Moves with recoil (and Jump Kick / High Jump Kick) do 20% more damage.",
-  multitype: "Arceus's type matches its held Plate.",
+  multitype: () => GEN() >= 7 ? "Arceus's type matches its held Plate or Z-Crystal." : "Arceus's type matches its held Plate.",
   flowergift: "In harsh sunlight, Attack and Sp. Def ×1.5 for it and its allies.",
   baddreams: "Sleeping opponents lose 1/8 of their max HP every turn.",
   pickpocket: "Steals the item of an attacker that makes contact, if it holds nothing.",
@@ -2611,14 +2778,14 @@ const ABILITY_TEXT = {
   cursedbody: "30% chance to disable the move that hit it.",
   healer: "30% chance each turn to cure an adjacent ally's status condition.",
   friendguard: "Allies take 25% less damage.",
-  weakarmor: "Physical hits lower its Defense by 1 stage and raise its Speed by 2 stages (1 in Gen 5–6).",
+  weakarmor: () => GEN() >= 7 ? "Physical hits lower its Defense by 1 stage and raise its Speed by 2 stages." : "Physical hits lower its Defense by 1 stage and raise its Speed by 1 stage.",
   heavymetal: "Its weight is doubled.", lightmetal: "Its weight is halved.",
   multiscale: "Takes half damage at full HP.", shadowshield: "Takes half damage at full HP (even with Mold Breaker).",
   toxicboost: "Physical moves ×1.5 when poisoned.", flareboost: "Special moves ×1.5 when burned.",
   harvest: "50% chance each turn to restore a used Berry (100% in sun).",
   telepathy: "Not hit by its allies' moves.",
   moody: "Every turn one stat rises by 2 stages and another drops by 1.",
-  overcoat: "No weather damage; immune to powder and spore moves.",
+  overcoat: () => GEN() >= 6 ? "No damage from sandstorm or hail; immune to powder and spore moves (and Effect Spore)." : "No damage from sandstorm or hail.",
   poisontouch: "30% chance to poison the target with contact moves.",
   regenerator: "Restores 1/3 of its max HP when it switches out.",
   bigpecks: "Its Defense can't be lowered by other Pokémon.",
@@ -2633,7 +2800,7 @@ const ABILITY_TEXT = {
   rattled: "Speed +1 stage when hit by a Bug, Ghost or Dark move.",
   magicbounce: "Bounces status moves back at the user.",
   sapsipper: "Grass moves raise its Attack by 1 stage instead of doing damage.",
-  prankster: "Status moves get +1 priority (they fail against Dark types, Gen 7).",
+  prankster: () => GEN() >= 7 ? "Status moves get +1 priority (they fail against Dark-type targets)." : "Status moves get +1 priority.",
   sandforce: "Rock, Ground and Steel moves ×1.3 in a sandstorm; no sandstorm damage.",
   zenmode: "Darmanitan changes to Zen Mode when its HP drops to 50% or less.",
   victorystar: "Accuracy ×1.1 for it and its allies.",
@@ -2645,20 +2812,20 @@ const ABILITY_TEXT = {
   magician: "Steals the target's held item when it hits, if it holds nothing.",
   bulletproof: "Immune to ball and bomb moves.",
   strongjaw: "Biting moves do 50% more damage.",
-  refrigerate: "Normal moves become Ice type and do 20% more damage (30% in Gen 6).",
-  pixilate: "Normal moves become Fairy type and do 20% more damage (30% in Gen 6).",
-  aerilate: "Normal moves become Flying type and do 20% more damage (30% in Gen 6).",
+  refrigerate: () => GEN() >= 7 ? "Normal moves become Ice type and do 20% more damage." : "Normal moves become Ice type and do 30% more damage.",
+  pixilate: () => GEN() >= 7 ? "Normal moves become Fairy type and do 20% more damage." : "Normal moves become Fairy type and do 30% more damage.",
+  aerilate: () => GEN() >= 7 ? "Normal moves become Flying type and do 20% more damage." : "Normal moves become Flying type and do 30% more damage.",
   galvanize: "Normal moves become Electric type and do 20% more damage.",
   sweetveil: "It and its allies can't fall asleep.",
   stancechange: "Aegislash: Blade Forme when it uses a damaging move, Shield Forme when it uses King's Shield.",
-  galewings: "Flying moves get +1 priority (Gen 7: only at full HP).",
+  galewings: () => GEN() >= 7 ? "Flying moves get +1 priority while it's at full HP." : "Flying moves get +1 priority.",
   megalauncher: "Pulse and aura moves do 50% more damage; Heal Pulse heals 75%.",
   grasspelt: "Defense ×1.5 on Grassy Terrain.",
   symbiosis: "Passes its item to an ally that just used up its own.",
   toughclaws: "Contact moves do 30% more damage.",
   gooey: "An attacker that makes contact has its Speed lowered by 1 stage.",
   tanglinghair: "An attacker that makes contact has its Speed lowered by 1 stage.",
-  parentalbond: "Damaging moves hit twice; the second hit does 25% damage (50% in Gen 6).",
+  parentalbond: () => GEN() >= 7 ? "Damaging moves hit twice; the second hit does 25% damage." : "Damaging moves hit twice; the second hit does 50% damage.",
   darkaura: "Dark moves of every Pokémon in battle do 33% more damage.",
   fairyaura: "Fairy moves of every Pokémon in battle do 33% more damage.",
   aurabreak: "Reverses Dark Aura and Fairy Aura: those moves do 25% less damage.",
@@ -2679,7 +2846,7 @@ const ABILITY_TEXT = {
   triage: "Healing moves get +3 priority.",
   schooling: "Wishiwashi: School Form (much higher stats) from level 20 while its HP is above 25%.",
   disguise: "Mimikyu: the first hit is blocked by its disguise.",
-  battlebond: "Greninja turns into Ash-Greninja after knocking out a Pokémon.",
+  battlebond: "Greninja turns into Ash-Greninja after knocking out a Pokémon; then its Water Shuriken has 20 power and always hits 3 times.",
   powerconstruct: "Zygarde turns into Complete Forme when its HP drops below 50%.",
   corrosion: "Can poison Steel and Poison types.",
   comatose: "Counts as asleep, but can still act; can't get other status conditions.",
@@ -2699,12 +2866,75 @@ const ABILITY_TEXT = {
   grassysurge: "Sets Grassy Terrain for 5 turns when it enters battle (8 with Terrain Extender).",
   neuroforce: "Super-effective moves do 25% more damage.",
 };
+// Mechanics the battle data doesn't hold, added after a move's text (weather, Fly/Dig, Minimize, two-turn moves…)
+const TWO_TURN = "Charges on the first turn and attacks on the second (at once with a Power Herb).";
+const MINI = "Double damage and never misses against a target that used Minimize.";
+const MOVE_EXTRA = {
+  razorwind: TWO_TURN, skyattack: TWO_TURN, freezeshock: TWO_TURN, iceburn: TWO_TURN,
+  thunder: "Never misses in rain; 50% accuracy in harsh sunlight. Can hit a target using Fly, Bounce or Sky Drop.",
+  hurricane: "Never misses in rain; 50% accuracy in harsh sunlight. Can hit a target using Fly, Bounce or Sky Drop.",
+  blizzard: "Never misses in hail.",
+  earthquake: "Double power against a target using Dig.",
+  twister: "Double power against a target using Fly, Bounce or Sky Drop.",
+  whirlpool: "Double power against a target using Dive.",
+  toxic: () => GEN() >= 6 ? "Never misses when used by a Poison type." : "",
+  leechseed: "Grass types can't be seeded.",
+  spore: () => GEN() >= 6 ? "Grass types aren't affected." : "", sleeppowder: () => GEN() >= 6 ? "Grass types aren't affected." : "",
+  stunspore: () => GEN() >= 6 ? "Grass types aren't affected." : "", poisonpowder: () => GEN() >= 6 ? "Grass types aren't affected." : "",
+  ragepowder: () => GEN() >= 6 ? "Grass types aren't affected." : "", cottonspore: () => GEN() >= 6 ? "Grass types aren't affected." : "",
+  minimize: "Afterwards Stomp, Body Slam, Dragon Rush, Steamroller, Heat Crash, Heavy Slam and Flying Press do double damage to the user and never miss.",
+  stomp: MINI, bodyslam: () => GEN() >= 6 ? MINI : "", dragonrush: () => GEN() >= 6 ? MINI : "", steamroller: MINI,
+  defensecurl: "Rollout and Ice Ball do double power afterwards.",
+  autotomize: "The user also gets 100 kg lighter (Low Kick and Grass Knot do less to it, Heavy Slam / Heat Crash less from it).",
+  sheercold: () => GEN() >= 7 ? "Ice types are immune; only 20% accuracy when the user isn't an Ice type." : "",
+  embargo: "Lasts 5 turns.", healblock: "Lasts 5 turns.",
+  relicsong: "Meloetta changes form (Aria ↔ Pirouette) when it uses it.",
+  darkvoid: () => GEN() >= 7 ? "Only Darkrai can use it." : "",
+};
+// sound moves go through Substitute (Gen 6 on)
+const SOUND = new Set("growl roar sing supersonic screech snore uproar hypervoice metalsound grasswhistle perishsong healbell bugbuzz chatter round echoedvoice relicsong snarl nobleroar disarmingvoice partingshot boomburst confide sparklingaria clangingscales clangoroussoulblaze".split(" "));
+function moveExtra(name, text) {
+  const k = textKey(name);
+  let x = MOVE_EXTRA[k]; if (typeof x === "function") x = x();
+  const out = [];
+  if (x && !(text || "").includes(x)) out.push(x);
+  if (SOUND.has(k) && GEN() >= 6 && !/Substitute/.test(text || "")) out.push("Sound move: goes through Substitute.");
+  return out.join(" ");
+}
 const textKey = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-const abilityText = (id) => ABILITY_TEXT[textKey(DEX.abilities[id])] || DEX.ability_desc[id] || "";
+// what an ability does outside battle (Gen 5–7)
+const LEAD = "As your first party Pokémon: ";
+const ABILITY_FIELD = {
+  synchronize: "50% chance that wild Pokémon have its nature.", static: "50% chance that a wild encounter is an Electric type (if the area has one).",
+  magnetpull: "50% chance that a wild encounter is a Steel type (if the area has one).",
+  intimidate: "wild Pokémon 5+ levels below it appear half as often.", keeneye: "wild Pokémon 5+ levels below it appear half as often.",
+  hustle: "50% chance that wild Pokémon have the highest level of the area.", pressure: "50% chance that wild Pokémon have the highest level of the area.",
+  vitalspirit: "50% chance that wild Pokémon have the highest level of the area.",
+  compoundeyes: "wild Pokémon are more likely to hold an item.", cutecharm: "2/3 chance that wild Pokémon are the opposite gender.",
+  stench: "wild Pokémon appear half as often.", whitesmoke: "wild Pokémon appear half as often.", quickfeet: "wild Pokémon appear half as often.",
+  infiltrator: "wild Pokémon appear half as often.", arenatrap: "wild Pokémon appear twice as often.", noguard: "wild Pokémon appear twice as often.",
+  illuminate: "wild Pokémon appear twice as often.",
+  sandveil: "wild Pokémon appear half as often in a sandstorm.", snowcloak: "wild Pokémon appear half as often in hail.",
+  stickyhold: "fish bite more often.", suctioncups: "fish bite more often.",
+};
+const ABILITY_PARTY = { flamebody: "In your party: Eggs hatch twice as fast.", magmaarmor: "In your party: Eggs hatch twice as fast." };
+function abilityText(id) {
+  const k = textKey(DEX.abilities[id]);
+  let t = ABILITY_TEXT[k];
+  if (typeof t === "function") t = t();
+  t = t || DEX.ability_desc[id] || "";
+  if (ABILITY_FIELD[k]) t += " " + LEAD + ABILITY_FIELD[k];
+  if (ABILITY_PARTY[k]) t += " " + ABILITY_PARTY[k];
+  return t;
+}
 function moveDetail(id) {
   const mv = DEX.moves[id] || [];
   const prio = mv[6] ? ` · Priority ${mv[6] > 0 ? "+" : ""}${mv[6]}` : "";
-  let fx = MOVE_TEXT[textKey(mv[0])] || moveEffect(id);
+  let fx = MOVE_TEXT[textKey(mv[0])];
+  if (typeof fx === "function") fx = fx();
+  fx = fx || moveEffect(id);
+  const extra = moveExtra(mv[0], fx || DEX.move_desc[id]);
+  if (extra) fx = ((fx || DEX.move_desc[id] || "").replace(/^No additional effect\.$/, "") + " " + extra).trim();
   if (fx && mv[6]) fx = fx.replace(/\s*\(priority [^)]*\)/i, "").replace(/\s*Priority [+−-]?\d+\./, "");   // shown after it anyway
   return esc(fx || DEX.move_desc[id] || "No description.") + (prio ? `<span style="color:var(--accent2)">${prio}</span>` : "");
 }
@@ -2712,6 +2942,12 @@ function moveDetail(id) {
 // Items: exact numbers for the common battle items; other items keep the game's own text
 const GEN = () => (DEX.count <= 649 ? 5 : DEX.count <= 721 ? 6 : 7);
 const ITEM_FX = {
+  griseousorb: "When held by Giratina: Dragon- and Ghost-type moves do 20% more damage (×1.2), and it takes its Origin Forme.",
+  adamantorb: "When held by Dialga: Dragon- and Steel-type moves do 20% more damage (×1.2).",
+  lustrousorb: "When held by Palkia: Dragon- and Water-type moves do 20% more damage (×1.2).",
+  deepseatooth: "When held by Clamperl: its Sp. Atk is doubled.",
+  deepseascale: "When held by Clamperl: its Sp. Def is doubled.",
+  metalcoat: "When held: Steel-type moves do 20% more damage (×1.2).",
   kingsrock: "When held: damaging moves have a 10% chance to make the target flinch.",
   razorfang: "When held: damaging moves have a 10% chance to make the target flinch.",
   quickclaw: "When held: 20% chance to move first within its priority bracket.",
@@ -2753,19 +2989,250 @@ function evoItemNote(id) {
   const pairs = [];
   Object.entries(DEX.evos || {}).forEach(([from, list]) => list.forEach(([m, v, to]) => {
     if (v !== id || ![6, 8, 17, 18, 19, 20, 42].includes(m) || !DEX.mons[+from] || !DEX.mons[to]) return;
-    if (!pairs.some(p => p[0] === +from && p[1] === to)) pairs.push([+from, to, m]);
+    const had = pairs.find(p => p[0] === +from && p[1] === to);
+    if (!had) pairs.push([+from, to, m, m === 42]);
+    else if (had[2] === 42 && m === 8) { had[2] = 8; had[3] = true; }   // USUM: Alolan form normally, Kanto form in Ultra Space
+    else if (m === 42) had[3] = true;
   }));
+  const ultra = (p) => p[3] && p[2] === 8 ? " (Alolan form; the Kanto form if used in Ultra Space)" : "";
   // one Pokémon, or a few for items that aren't evolution stones (e.g. Metal Coat: Onix and Scyther)
-  if (!pairs.length || (pairs.length > 1 && (pairs.length > 3 || / Stone$/.test(DEX.items[id] || "")))) return "";
   const how = (m) => m === 6 ? "when traded while holding it" : m === 19 ? "when it levels up holding it during the day"
             : m === 20 ? "when it levels up holding it at night" : m === 42 ? "when used on it in Ultra Space"
             : m === 17 ? "when used on it (male only)" : m === 18 ? "when used on it (female only)" : "when used on it";
+  if (!pairs.length) return "";
+  if (pairs.length > 3) {                                    // stones etc.: a short list
+    const methods = [...new Set(pairs.map(p => p[2]))];
+    const tail = methods.length === 1 ? ` (${how(methods[0]).replace("used on it", "used on them").replace("it levels up holding it", "they level up holding it")})` : "";
+    return "Evolves " + pairs.map((p) => `${DEX.mons[p[0]][0]} → ${DEX.mons[p[1]][0]}` + ultra(p) + (methods.length > 1 && p[2] !== 8 ? ` (${how(p[2])})` : "")).join(", ") + tail + ".";
+  }
   const same = pairs.every(p => p[2] === pairs[0][2]);        // one method for all: say it once, at the end
-  const one = ([from, to, m]) => `${DEX.mons[from][0]} into ${DEX.mons[to][0]}` + (same ? "" : " " + how(m));
+  const one = (p) => `${DEX.mons[p[0]][0]} into ${DEX.mons[p[1]][0]}` + ultra(p) + (same ? "" : " " + how(p[2]));
   const parts = pairs.map(one);
   const list = parts.length > 1 ? parts.slice(0, -1).join(", ") + " and " + parts[parts.length - 1] : parts[0];
   return "Evolves " + list + (same ? " " + (pairs.length > 1 ? how(pairs[0][2]).replace("it levels up holding it", "they level up holding it").replace("used on it", "used on them") : how(pairs[0][2])) : "") + ".";
 }
+// Items: what each one does, without the flavor. A pair [Gen 5/6, Gen 7] where the numbers changed; null = keep the game's text.
+const g7 = (a, b) => () => GEN() >= 7 ? b : a, g6 = (a, b) => () => GEN() >= 6 ? b : a;
+const SELL = "Only for selling.";
+const BERRYPINCH = (stat) => `When held: ${stat} +1 stage once its HP drops to 1/4 or less (1/2 with Gluttony). Used up.`;
+const CONFUSE_BERRY = (flavor) => g7(`When held: restores 1/8 of its max HP once its HP drops to 1/2 or less; confuses it if it dislikes ${flavor} food. Used up.`,
+                                     `When held: restores 1/2 of its max HP once its HP drops to 1/4 or less; confuses it if it dislikes ${flavor} food. Used up.`);
+const RESIST = (t) => `When held: halves the damage of one super-effective ${t}-type move. Used up.`;
+const VITAMIN = (s) => `+10 ${s} EVs (only while that stat has fewer than 100 EVs).`;
+const WING = (s) => `+1 ${s} EV.`;
+const EVBERRY = (s) => `−10 ${s} EVs and raises friendship.`;
+const MEGA = (p) => `Lets ${p} Mega Evolve in battle (with a Key Stone / Mega Ring).`;
+const ZTYPE = (t) => `With a Z-Ring: turns one ${t}-type move into its ${t}-type Z-Move, once per battle.`;
+const ZMON = (p, mv) => `With a Z-Ring: turns ${p}'s ${mv} into its exclusive Z-Move, once per battle.`;
+const FOSSIL = (p) => `Can be revived into ${p} at a fossil lab.`;
+const MEMORY = (t) => `When held by Silvally: it becomes ${t} type, and so does Multi-Attack.`;
+const DRIVE = (t) => `When held by Genesect: Techno Blast becomes ${t} type.`;
+const STATUSHEAL = "Cures all status conditions and confusion.";
+const XITEM = (s) => g7(`+1 ${s} stage in battle (until it switches out).`, `+2 ${s} stages in battle (until it switches out).`);
+const ITEM_TEXT = {
+  none: "",
+  potion: "Restores 20 HP.", superpotion: g7("Restores 50 HP.", "Restores 60 HP."), hyperpotion: g7("Restores 200 HP.", "Restores 120 HP."),
+  maxpotion: "Fully restores HP.", fullrestore: "Fully restores HP and cures all status conditions and confusion.",
+  antidote: "Cures poison.", burnheal: "Cures a burn.", iceheal: "Cures freezing.", awakening: "Wakes it up.", paralyzeheal: "Cures paralysis.",
+  fullheal: STATUSHEAL, revive: "Revives a fainted Pokémon with half its max HP.", maxrevive: "Revives a fainted Pokémon with full HP.",
+  freshwater: g7("Restores 50 HP.", "Restores 30 HP."), sodapop: g7("Restores 60 HP.", "Restores 50 HP."), lemonade: g7("Restores 80 HP.", "Restores 70 HP."),
+  moomoomilk: "Restores 100 HP.", energypowder: g7("Restores 50 HP (lowers friendship).", "Restores 60 HP (lowers friendship)."),
+  energyroot: g7("Restores 200 HP (lowers friendship).", "Restores 120 HP (lowers friendship)."),
+  healpowder: "Cures all status conditions (lowers friendship).", revivalherb: "Revives a fainted Pokémon with full HP (lowers friendship).",
+  ether: "Restores 10 PP of one move.", maxether: "Fully restores the PP of one move.", elixir: "Restores 10 PP of every move.", maxelixir: "Fully restores the PP of every move.",
+  lavacookie: STATUSHEAL, oldgateau: STATUSHEAL, casteliacone: STATUSHEAL, lumiosegalette: STATUSHEAL, shaloursable: STATUSHEAL, bigmalasada: STATUSHEAL,
+  ragecandybar: g7("Restores 20 HP.", STATUSHEAL), secretpotion: "Fully heals one Pokémon.",
+  berryjuice: "Restores 20 HP. When held: restores 20 HP once its HP drops to 1/2 or less. Used up.",
+  sweetheart: "Restores 20 HP.", sacredash: "Revives every fainted Pokémon in the party with full HP.",
+  hpup: VITAMIN("HP"), protein: VITAMIN("Attack"), iron: VITAMIN("Defense"), carbos: VITAMIN("Speed"), calcium: VITAMIN("Sp. Atk"), zinc: VITAMIN("Sp. Def"),
+  rarecandy: "Raises its level by 1.", ppup: "Raises one move's max PP by 1/5 of its base PP (up to 3 times).", ppmax: "Raises one move's max PP to the maximum (base PP × 1.6).",
+  guardspec: "In battle: the user's side can't have its stats lowered for 5 turns.",
+  direhit: g7("In battle: critical-hit ratio +1 stage (until it switches out).", "In battle: critical-hit ratio +2 stages (until it switches out)."),
+  xattack: XITEM("Attack"), xdefense: XITEM("Defense"), xdefend: XITEM("Defense"), xspeed: XITEM("Speed"), xaccuracy: XITEM("accuracy"),
+  xspatk: XITEM("Sp. Atk"), xspecial: XITEM("Sp. Atk"), xspdef: XITEM("Sp. Def"),
+  pokdoll: "Flee from any wild battle.", fluffytail: "Flee from any wild battle.", poktoy: "Flee from any wild battle.",
+  blueflute: g7(SELL, "Wakes up a sleeping Pokémon."), yellowflute: g7(SELL, "Cures confusion."), redflute: g7(SELL, "Cures infatuation."),
+  blackflute: g7(SELL, "Makes wild encounters with strong Pokémon more likely where you use it."), whiteflute: g7(SELL, "Makes wild encounters with weak Pokémon more likely where you use it."),
+  pokflute: "Wakes up all sleeping Pokémon.",
+  shoalsalt: SELL, shoalshell: SELL, redshard: "Trade it to a move tutor.", blueshard: "Trade it to a move tutor.", yellowshard: "Trade it to a move tutor.", greenshard: "Trade it to a move tutor.",
+  repel: "Wild Pokémon with a lower level than your first party Pokémon don't appear for 100 steps.",
+  superrepel: "Wild Pokémon with a lower level than your first party Pokémon don't appear for 200 steps.",
+  maxrepel: "Wild Pokémon with a lower level than your first party Pokémon don't appear for 250 steps.",
+  escaperope: "Takes you back to the entrance of a cave or dungeon.",
+  tinymushroom: SELL, bigmushroom: SELL, balmmushroom: SELL, pearl: SELL, bigpearl: SELL, pearlstring: SELL, stardust: SELL, starpiece: SELL,
+  nugget: SELL, bignugget: SELL, cometshard: SELL, rarebone: SELL, slowpoketail: SELL, reliccopper: SELL, relicsilver: SELL, relicgold: SELL,
+  relicvase: SELL, relicband: SELL, relicstatue: SELL, reliccrown: SELL, prettywing: SELL, commonstone: SELL, intriguingstone: SELL,
+  heartscale: "Trade it to the Move Reminder to relearn a move.",
+  honey: "Use it in tall grass to start a wild battle.",
+  growthmulch: g7(SELL, "No effect."), dampmulch: g7(SELL, "No effect."), stablemulch: g7(SELL, "No effect."), gooeymulch: g7(SELL, "No effect."),
+  richmulch: "No effect.", surprisemulch: "No effect.", boostmulch: "No effect.", amazemulch: "No effect.",
+  rootfossil: FOSSIL("Lileep"), clawfossil: FOSSIL("Anorith"), helixfossil: FOSSIL("Omanyte"), domefossil: FOSSIL("Kabuto"), oldamber: FOSSIL("Aerodactyl"),
+  armorfossil: FOSSIL("Shieldon"), skullfossil: FOSSIL("Cranidos"), coverfossil: FOSSIL("Tirtouga"), plumefossil: FOSSIL("Archen"),
+  jawfossil: FOSSIL("Tyrunt"), sailfossil: FOSSIL("Amaura"),
+  oddkeystone: "Story item (Spiritomb at the Hallowed Tower).",
+  dousedrive: DRIVE("Water"), shockdrive: DRIVE("Electric"), burndrive: DRIVE("Fire"), chilldrive: DRIVE("Ice"),
+  greetmail: "Mail.", favoredmail: "Mail.", rsvpmail: "Mail.", thanksmail: "Mail.", inquirymail: "Mail.", likemail: "Mail.", replymail: "Mail.",
+  bridgemails: "Mail.", bridgemaild: "Mail.", bridgemailt: "Mail.", bridgemailv: "Mail.", bridgemailm: "Mail.",
+  cheriberry: "When held: cures paralysis. Used up.", chestoberry: "When held: wakes it up. Used up.", pechaberry: "When held: cures poison. Used up.",
+  rawstberry: "When held: cures a burn. Used up.", aspearberry: "When held: cures freezing. Used up.", persimberry: "When held: cures confusion. Used up.",
+  leppaberry: "When held: restores 10 PP to a move that runs out of PP. Used up.",
+  figyberry: CONFUSE_BERRY("spicy"), wikiberry: CONFUSE_BERRY("dry"), magoberry: CONFUSE_BERRY("sweet"), aguavberry: CONFUSE_BERRY("bitter"), iapapaberry: CONFUSE_BERRY("sour"),
+  razzberry: "No battle effect.", blukberry: "No battle effect.", nanabberry: "No battle effect.", wepearberry: "No battle effect.", pinapberry: "No battle effect.",
+  cornnberry: "No battle effect.", magostberry: "No battle effect.", rabutaberry: "No battle effect.", nomelberry: "No battle effect.", spelonberry: "No battle effect.",
+  pamtreberry: "No battle effect.", watmelberry: "No battle effect.", durinberry: "No battle effect.", belueberry: "No battle effect.",
+  pomegberry: EVBERRY("HP"), kelpsyberry: EVBERRY("Attack"), qualotberry: EVBERRY("Defense"), hondewberry: EVBERRY("Sp. Atk"), grepaberry: EVBERRY("Sp. Def"), tamatoberry: EVBERRY("Speed"),
+  occaberry: RESIST("Fire"), passhoberry: RESIST("Water"), wacanberry: RESIST("Electric"), rindoberry: RESIST("Grass"), yacheberry: RESIST("Ice"),
+  chopleberry: RESIST("Fighting"), kebiaberry: RESIST("Poison"), shucaberry: RESIST("Ground"), cobaberry: RESIST("Flying"), payapaberry: RESIST("Psychic"),
+  tangaberry: RESIST("Bug"), chartiberry: RESIST("Rock"), kasibberry: RESIST("Ghost"), habanberry: RESIST("Dragon"), colburberry: RESIST("Dark"),
+  babiriberry: RESIST("Steel"), roseliberry: RESIST("Fairy"), chilanberry: "When held: halves the damage of one Normal-type move. Used up.",
+  liechiberry: BERRYPINCH("Attack"), ganlonberry: BERRYPINCH("Defense"), salacberry: BERRYPINCH("Speed"), petayaberry: BERRYPINCH("Sp. Atk"), apicotberry: BERRYPINCH("Sp. Def"),
+  lansatberry: "When held: critical-hit ratio +2 stages once its HP drops to 1/4 or less. Used up.",
+  starfberry: "When held: a random stat +2 stages once its HP drops to 1/4 or less. Used up.",
+  enigmaberry: "When held: restores 1/4 of its max HP when hit by a super-effective move. Used up.",
+  micleberry: "When held: its next move has 20% higher accuracy once its HP drops to 1/4 or less. Used up.",
+  custapberry: "When held: moves first within its priority bracket once, when its HP is 1/4 or less. Used up.",
+  jabocaberry: "When held: an attacker that hits it with a physical move loses 1/8 of its max HP. Used up.",
+  rowapberry: "When held: an attacker that hits it with a special move loses 1/8 of its max HP. Used up.",
+  keeberry: "When held: Defense +1 stage when hit by a physical move. Used up.", marangaberry: "When held: Sp. Def +1 stage when hit by a special move. Used up.",
+  whiteherb: "When held: restores its lowered stats once. Used up.",
+  machobrace: "When held: doubles the EVs it gains, but halves its Speed.",
+  expshare: g6("When held: gets a share of the Exp. Points without battling (split with the battler).", "When on: every party Pokémon that didn't battle gets 50% of the Exp. Points."),
+  soothebell: "When held: friendship rises 1.5× faster.",
+  mentalherb: "When held: cures infatuation, Taunt, Encore, Torment, Disable and Heal Block once. Used up.",
+  silverpowder: "When held: Bug-type moves do 20% more damage (×1.2).", blackglasses: "When held: Dark-type moves do 20% more damage (×1.2).",
+  twistedspoon: "When held: Psychic-type moves do 20% more damage (×1.2).",
+  hardstone: "When held: Rock-type moves do 20% more damage (×1.2).", miracleseed: "When held: Grass-type moves do 20% more damage (×1.2).",
+  blackbelt: "When held: Fighting-type moves do 20% more damage (×1.2).", mysticwater: "When held: Water-type moves do 20% more damage (×1.2).",
+  poisonbarb: "When held: Poison-type moves do 20% more damage (×1.2).", nevermeltice: "When held: Ice-type moves do 20% more damage (×1.2).",
+  dragonfang: "When held: Dragon-type moves do 20% more damage (×1.2).",
+  amuletcoin: "When held: doubles the prize money if it took part in the battle.", luckincense: "When held: doubles the prize money if it took part in the battle.",
+  cleansetag: "When held by the first party Pokémon: wild Pokémon appear 1/3 less often.", pureincense: "When held by the first party Pokémon: wild Pokémon appear 1/3 less often.",
+  smokeball: "When held: always flees from wild battles.",
+  everstone: "When held: it can't evolve. In breeding, the parent holding it passes on its nature.",
+  luckyegg: "When held: 50% more Exp. Points (×1.5).",
+  lightball: "When held by Pikachu: Attack and Sp. Atk ×2.", thickclub: "When held by Cubone or Marowak: Attack ×2.",
+  luckypunch: "When held by Chansey: critical-hit ratio +2 stages.", stick: "When held by Farfetch'd: critical-hit ratio +2 stages.",
+  metalpowder: "When held by Ditto (not transformed): Defense ×2.", quickpowder: "When held by Ditto (not transformed): Speed ×2.",
+  redscarf: ["A certain Pokémon reacts with it.", "Contests only."], bluescarf: "Contests only.", pinkscarf: "Contests only.", greenscarf: "Contests only.", yellowscarf: "Contests only.",
+  powerherb: "When held: a two-turn move (Solar Beam, Fly…) happens at once. Used up.",
+  ironball: "When held: Speed halved, and Ground moves can hit it even if it's a Flying type or has Levitate.",
+  laggingtail: "When held: it moves last within its priority bracket.", fullincense: "When held: it moves last within its priority bracket.",
+  destinyknot: g6("When held: if it becomes infatuated, the attacker does too.", "When held: if it becomes infatuated, the attacker does too. In breeding: passes on 5 of the parents' IVs instead of 3."),
+  icyrock: "When held: its Hail lasts 8 turns instead of 5.", smoothrock: "When held: its Sandstorm lasts 8 turns instead of 5.",
+  heatrock: "When held: its Sunny Day lasts 8 turns instead of 5.", damprock: "When held: its Rain Dance lasts 8 turns instead of 5.",
+  gripclaw: "When held: its binding moves (Bind, Wrap, Fire Spin…) last 7 turns.",
+  powerbracer: g7("When held: +4 Attack EVs per battle; Speed halved.", "When held: +8 Attack EVs per battle; Speed halved."),
+  powerbelt: g7("When held: +4 Defense EVs per battle; Speed halved.", "When held: +8 Defense EVs per battle; Speed halved."),
+  powerlens: g7("When held: +4 Sp. Atk EVs per battle; Speed halved.", "When held: +8 Sp. Atk EVs per battle; Speed halved."),
+  powerband: g7("When held: +4 Sp. Def EVs per battle; Speed halved.", "When held: +8 Sp. Def EVs per battle; Speed halved."),
+  poweranklet: g7("When held: +4 Speed EVs per battle; Speed halved.", "When held: +8 Speed EVs per battle; Speed halved."),
+  powerweight: g7("When held: +4 HP EVs per battle; Speed halved.", "When held: +8 HP EVs per battle; Speed halved."),
+  shedshell: "When held: it can always switch out, even when trapped.",
+  tm: null, hm: null,
+  explorerkit: "Key item.", lootsack: "Key item.", rulebook: "Key item.", pokradar: "Finds hidden Pokémon in tall grass (charges as you walk).",
+  pointcard: "Shows your Battle Points.", journal: "Key item.", sealcase: "Key item.", fashioncase: "Key item.", sealbag: "Key item.", palpad: "Key item.",
+  workskey: "Story item.", oldcharm: "Story item.", galactickey: "Story item.", redchain: "Story item.", townmap: "Shows the map and where you are.",
+  vsseeker: "Lets Trainers you've beaten battle you again (charges as you walk).", coincase: "Holds Game Corner coins (up to 50,000).",
+  oldrod: "Fish for wild Pokémon in water.", goodrod: "Fish for wild Pokémon in water.", superrod: "Fish for wild Pokémon in water.", fishingrod: "Fish for wild Pokémon at fishing spots.",
+  sprayduck: "Waters Berries.", sprinklotad: "Waters Berries.", wailmerpail: "Waters Berries.", squirtbottle: "Waters Berries.",
+  poffincase: "Key item.", bike: "Ride faster than running.", bicycle: "Ride faster than running.", machbike: "Ride fast.", acrobike: "Ride and do tricks (wheelies, hops).",
+  suitekey: "Story item.", oaksletter: "Story item.", lunarwing: "Story item (wakes the boy in Canalave City).", membercard: "Story item.",
+  azureflute: "Event item (Arceus).", ssticket: "Lets you board the ferry.", contestpass: "Contests only.", magmastone: "Story item (Heatran).",
+  parcel: "Story item.", coupon: "Story item.", storagekey: "Story item.", vsrecorder: "Records battles.",
+  gracidea: "Changes Shaymin to its Sky Forme (daytime).", secretkey: "Story item.", apricornbox: "Holds Apricorns.", unownreport: "Key item.",
+  berrypots: "Grow Berries anywhere.", dowsingmachine: "Finds hidden items.", bluecard: "Key item.", clearbell: "Story item (Suicune).",
+  cardkey: "Story item.", basementkey: "Story item.", redscale: "Story item (a move tutor trades it).", lostitem: "Story item.",
+  pass: "Ride the Magnet Train.", machinepart: "Story item.", silverwing: "Story item (Lugia).", rainbowwing: "Story item (Ho-Oh).", mysteryegg: "Story item.",
+  redapricorn: "Have it made into a Level Ball.", blueapricorn: "Have it made into a Lure Ball.", bluapricorn: "Have it made into a Lure Ball.",
+  yellowapricorn: "Have it made into a Moon Ball.", ylwapricorn: "Have it made into a Moon Ball.", greenapricorn: "Have it made into a Friend Ball.",
+  grnapricorn: "Have it made into a Friend Ball.", pinkapricorn: "Have it made into a Love Ball.", pnkapricorn: "Have it made into a Love Ball.",
+  whiteapricorn: "Have it made into a Fast Ball.", whtapricorn: "Have it made into a Fast Ball.", blackapricorn: "Have it made into a Heavy Ball.", blkapricorn: "Have it made into a Heavy Ball.",
+  photoalbum: "Key item.", gbsounds: "Plays old game music.", tidalbell: "Story item (Lugia).", datacard: "Key item.",
+  jadeorb: "Story item (Rayquaza).", lockcapsule: "Story item.", enigmastone: "Story item (Latias / Latios).",
+  redorb: "When held by Groudon: Primal Reversion.", blueorb: "When held by Kyogre: Primal Reversion.",
+  floatstone: "When held: its weight is halved.",
+  redcard: "When held: an attacker that hits it is forced to switch out. Used up.",
+  ringtarget: "When held: it loses its type immunities (e.g. a Ghost type can be hit by Normal moves).",
+  bindingband: g6("When held: its binding moves take 1/8 of the target's max HP per turn instead of 1/16.", "When held: its binding moves take 1/6 of the target's max HP per turn instead of 1/8."),
+  absorbbulb: "When held: Sp. Atk +1 stage when hit by a Water-type move. Used up.", cellbattery: "When held: Attack +1 stage when hit by an Electric-type move. Used up.",
+  luminousmoss: "When held: Sp. Def +1 stage when hit by a Water-type move. Used up.", snowball: "When held: Attack +1 stage when hit by an Ice-type move. Used up.",
+  ejectbutton: "When held: it switches out after being hit by an attack. Used up.",
+  healthwing: WING("HP"), musclewing: WING("Attack"), resistwing: WING("Defense"), geniuswing: WING("Sp. Atk"), cleverwing: WING("Sp. Def"), swiftwing: WING("Speed"),
+  libertypass: "Event item (Victini).", passorb: "Used for Pass Powers.", propcase: "Key item.", dragonskull: "Story item.",
+  abilityurge: "In battle: makes an ally's Ability activate.", itemdrop: "In battle: makes an ally drop its held item.",
+  itemurge: "In battle: makes an ally use its held item.", reseturge: "In battle: resets an ally's stat changes.",
+  lightstone: "Story item (Reshiram).", darkstone: "Story item (Zekrom).", xtransceiver: "Key item.", gram: "Story item.", medalbox: "Key item.",
+  dnasplicers: "Fuses Kyurem with Reshiram or Zekrom, or splits them again.", permit: "Lets you enter the Nature Preserve.",
+  ovalcharm: "Eggs are found at the Day Care / Nursery more often.", shinycharm: "Shiny Pokémon are 3× more likely.",
+  plasmacard: "Story item.", grubbyhanky: "Story item.", colressmachine: "Story item.", droppeditem: "Story item.",
+  revealglass: "Changes Tornadus, Thundurus and Landorus between Incarnate and Therian Forme.",
+  holocaster: "Key item.", profsletter: "Story item.", rollerskates: "Skate around.", abilitycapsule: "Switches a Pokémon to its other regular Ability (not its Hidden Ability).",
+  safetygoggles: "When held: no damage from sandstorm and hail, and immune to powder moves and Effect Spore.",
+  gengarite: MEGA("Gengar"), gardevoirite: MEGA("Gardevoir"), ampharosite: MEGA("Ampharos"), venusaurite: MEGA("Venusaur"),
+  charizarditex: MEGA("Charizard (X)"), charizarditey: MEGA("Charizard (Y)"), blastoisinite: MEGA("Blastoise"),
+  mewtwonitex: MEGA("Mewtwo (X)"), mewtwonitey: MEGA("Mewtwo (Y)"), blazikenite: MEGA("Blaziken"), medichamite: MEGA("Medicham"),
+  houndoominite: MEGA("Houndoom"), aggronite: MEGA("Aggron"), banettite: MEGA("Banette"), tyranitarite: MEGA("Tyranitar"),
+  scizorite: MEGA("Scizor"), pinsirite: MEGA("Pinsir"), aerodactylite: MEGA("Aerodactyl"), lucarionite: MEGA("Lucario"),
+  abomasite: MEGA("Abomasnow"), kangaskhanite: MEGA("Kangaskhan"), gyaradosite: MEGA("Gyarados"), absolite: MEGA("Absol"),
+  alakazite: MEGA("Alakazam"), heracronite: MEGA("Heracross"), mawilite: MEGA("Mawile"), manectite: MEGA("Manectric"),
+  garchompite: MEGA("Garchomp"), latiasite: MEGA("Latias"), latiosite: MEGA("Latios"), swampertite: MEGA("Swampert"),
+  sceptilite: MEGA("Sceptile"), sablenite: MEGA("Sableye"), altarianite: MEGA("Altaria"), galladite: MEGA("Gallade"),
+  audinite: MEGA("Audino"), metagrossite: MEGA("Metagross"), sharpedonite: MEGA("Sharpedo"), slowbronite: MEGA("Slowbro"),
+  steelixite: MEGA("Steelix"), pidgeotite: MEGA("Pidgeot"), glalitite: MEGA("Glalie"), diancite: MEGA("Diancie"),
+  cameruptite: MEGA("Camerupt"), lopunnite: MEGA("Lopunny"), salamencite: MEGA("Salamence"), beedrillite: MEGA("Beedrill"),
+  megaring: "Lets your Pokémon Mega Evolve.", megacharm: "Lets your Pokémon Mega Evolve.", megaglove: "Lets your Pokémon Mega Evolve.",
+  megabracelet: "Lets your Pokémon Mega Evolve.", megapendant: "Lets your Pokémon Mega Evolve.", megaglasses: "Lets your Pokémon Mega Evolve.",
+  megaanchor: "Lets your Pokémon Mega Evolve.", megastickpin: "Lets your Pokémon Mega Evolve.", megatiara: "Lets your Pokémon Mega Evolve.",
+  megaanklet: "Lets your Pokémon Mega Evolve.", megacuff: "Lets your Pokémon Mega Evolve.", keystone: "Lets your Pokémon Mega Evolve.",
+  powerplantpass: "Story item.", discountcoupon: "Cheaper clothes in a boutique.", elevatorkey: "Story item.",
+  tmvpass: "Ride the TMV.", honorofkalos: "Key item.", adventurerules: "Key item.", strangesouvenir: "Key item.",
+  lenscase: "Change contact lenses.", makeupbag: "Change makeup.", traveltrunk: "Change clothes anywhere.",
+  lookerticket: "Story item.", devonparts: "Story item.", sootsack: "Collects volcanic ash.", pokblockkit: "Contests only.", letter: "Story item.",
+  eonticket: "Event item (Latias / Latios).", scanner: "Story item.", gogoggles: "Lets you walk through sandstorms.", meteorite: "Story item.",
+  keytoroom: "Story item.", devonscope: "Reveals hidden Kecleon.", devonscubagear: "Lets you use Dive.", contestcostume: "Contests only.",
+  magmasuit: "Story item.", aquasuit: "Story item.", pairoftickets: "Story item.", prisonbottle: "Changes Hoopa to Hoopa Unbound.",
+  meteoriteshard: "Story item.", eonflute: "Lets you fly on Latias / Latios.",
+  normaliumz: ZTYPE("Normal"), firiumz: ZTYPE("Fire"), wateriumz: ZTYPE("Water"), electriumz: ZTYPE("Electric"), grassiumz: ZTYPE("Grass"),
+  iciumz: ZTYPE("Ice"), fightiniumz: ZTYPE("Fighting"), poisoniumz: ZTYPE("Poison"), groundiumz: ZTYPE("Ground"), flyiniumz: ZTYPE("Flying"),
+  psychiumz: ZTYPE("Psychic"), buginiumz: ZTYPE("Bug"), rockiumz: ZTYPE("Rock"), ghostiumz: ZTYPE("Ghost"), dragoniumz: ZTYPE("Dragon"),
+  darkiniumz: ZTYPE("Dark"), steeliumz: ZTYPE("Steel"), fairiumz: ZTYPE("Fairy"),
+  pikaniumz: ZMON("Pikachu", "Volt Tackle"), decidiumz: ZMON("Decidueye", "Spirit Shackle"), inciniumz: ZMON("Incineroar", "Darkest Lariat"),
+  primariumz: ZMON("Primarina", "Sparkling Aria"), tapuniumz: ZMON("a Tapu", "Nature's Madness"), marshadiumz: ZMON("Marshadow", "Spectral Thief"),
+  aloraichiumz: ZMON("Alolan Raichu", "Thunderbolt"), snorliumz: ZMON("Snorlax", "Giga Impact"), eeviumz: ZMON("Eevee", "Last Resort"),
+  mewniumz: ZMON("Mew", "Psychic"), pikashuniumz: ZMON("Pikachu in a cap", "Thunderbolt"), solganiumz: ZMON("Solgaleo", "Sunsteel Strike"),
+  lunaliumz: ZMON("Lunala", "Moongeist Beam"), mimikiumz: ZMON("Mimikyu", "Play Rough"), lycaniumz: ZMON("Lycanroc", "Stone Edge"),
+  kommoniumz: ZMON("Kommo-o", "Clanging Scales"),
+  ultranecroziumz: "With a Z-Ring: lets Dusk Mane or Dawn Wings Necrozma turn into Ultra Necrozma in battle, and turns its Photon Geyser into its Z-Move.",
+  bottlecap: "Trade it to max one IV of a Lv 100 Pokémon (Hyper Training).", goldbottlecap: "Trade it to max all IVs of a Lv 100 Pokémon (Hyper Training).",
+  zring: "Lets your Pokémon use Z-Moves.", zpowerring: "Lets your Pokémon use Z-Moves.",
+  foragebag: "Story item.", professorsmask: "Story item.", festivalticket: "Festival Plaza item.", sparklingstone: "Story item.",
+  adrenalineorb: "When held: Speed +1 stage when Intimidated. Used up. In a wild battle: makes the wild Pokémon call for help more often.",
+  zygardecube: "Stores Zygarde Cores and Cells; changes Zygarde's form and teaches it moves.",
+  ridepager: "Calls your Ride Pokémon.",
+  rednectar: "Changes Oricorio to Baile Style.", yellownectar: "Changes Oricorio to Pom-Pom Style.",
+  pinknectar: "Changes Oricorio to Pa'u Style.", purplenectar: "Changes Oricorio to Sensu Style.",
+  sunflute: "Story item.", moonflute: "Story item.", enigmaticcard: "Story item.",
+  terrainextender: "When held: terrain it sets lasts 8 turns instead of 5.",
+  protectivepads: "When held: no effects from making contact (Rocky Helmet, Static, Rough Skin…).",
+  electricseed: "When held: Defense +1 stage on Electric Terrain. Used up.", psychicseed: "When held: Sp. Def +1 stage on Psychic Terrain. Used up.",
+  mistyseed: "When held: Sp. Def +1 stage on Misty Terrain. Used up.", grassyseed: "When held: Defense +1 stage on Grassy Terrain. Used up.",
+  fightingmemory: MEMORY("Fighting"), flyingmemory: MEMORY("Flying"), poisonmemory: MEMORY("Poison"), groundmemory: MEMORY("Ground"),
+  rockmemory: MEMORY("Rock"), bugmemory: MEMORY("Bug"), ghostmemory: MEMORY("Ghost"), steelmemory: MEMORY("Steel"), firememory: MEMORY("Fire"),
+  watermemory: MEMORY("Water"), grassmemory: MEMORY("Grass"), electricmemory: MEMORY("Electric"), psychicmemory: MEMORY("Psychic"),
+  icememory: MEMORY("Ice"), dragonmemory: MEMORY("Dragon"), darkmemory: MEMORY("Dark"), fairymemory: MEMORY("Fairy"),
+  pinkpetal: "Story item.", orangepetal: "Story item.", bluepetal: "Story item.", redpetal: "Story item.", greenpetal: "Story item.",
+  yellowpetal: "Story item.", purplepetal: "Story item.", rainbowflower: "Story item.", surgebadge: "Key item.",
+  nsolarizer: "Fuses Necrozma with Solgaleo (Dusk Mane), or splits them again.", nlunarizer: "Fuses Necrozma with Lunala (Dawn Wings), or splits them again.",
+  ilimasnormaliumz: "Story item.", leftpokball: "Story item.",
+  rotohatch: "Rotom Power: Eggs hatch faster for a while.", rotobargain: "Rotom Power: half price at Poké Marts for a while.",
+  rotoprizemoney: "Rotom Power: triple prize money for a while.", rotoexppoints: "Rotom Power: more Exp. Points for a while.",
+  rotofriendship: "Rotom Power: friendship grows faster for a while.", rotoencounter: "Rotom Power: more high-level wild Pokémon for a while.",
+  rotostealth: "Rotom Power: no wild encounters for a while.", rotohprestore: "Rotom Power: fully restores your battling Pokémon's HP.",
+  rotopprestore: "Rotom Power: fully restores your battling Pokémon's PP.", rotoboost: "Rotom Power: raises all stats of your battling Pokémon by 1 stage.",
+  rotocatch: "Rotom Power: much higher catch chance for a while.",
+  icestone: [null, "Evolves Alolan Sandshrew into Alolan Sandslash and Alolan Vulpix into Alolan Ninetales when used on them."],
+  linkcable: [null, "Evolves trade-evolution Pokémon when used on them."], oldseamap: "Event item (Mew).",
+};
 function itemText(id) {
   const evo = evoItemNote(id);
   if (!evo) return itemTextBase(id);
@@ -2774,6 +3241,8 @@ function itemText(id) {
 }
 function itemTextBase(id) {
   const name = DEX.items[id] || "", key = name.toLowerCase().replace(/[^a-z]/g, "");
+  if (key === "souldew") return GEN() >= 7 ? "When held by Latias or Latios: Psychic- and Dragon-type moves do 20% more damage (×1.2)."
+                                        : "When held by Latias or Latios: Sp. Atk and Sp. Def ×1.5.";
   if (ITEM_FX[key]) return ITEM_FX[key];
   const ball = ballText(name);
   if (ball) return ball;
@@ -2781,8 +3250,17 @@ function itemTextBase(id) {
   const type = (t.match(/([A-Z][a-z]+)-type/) || [])[1];
   if (/Gem$/.test(name) && type)
     return `When held: its first ${type}-type move does ${GEN() === 5 ? "50% more damage (×1.5)" : "30% more damage (×1.3)"}. Used up.`;
-  if (type && /(boosts|powers up|raises|strengthens) the power of/i.test(t) && /held/i.test(t))
+  if (/ Plate$/.test(name) && type)
+    return `When held: ${type}-type moves do 20% more damage (×1.2). Arceus holding it becomes ${type} type, and so does its Judgment.`;
+  if (type && /(boosts|powers up|raises|strengthens) the power of/i.test(t) && /held/i.test(t) && !/ and [A-Z][a-z]+-type|- and /.test(t))
     return `When held: ${type}-type moves do 20% more damage (×1.2).`;
+  const tm = /^[TH]M\s?\d+$/i.test(name) && (DEX.tms || []).find(([l]) => l.replace(/\s/g, "").toUpperCase() === name.replace(/\s/g, "").toUpperCase());
+  if (tm && DEX.moves[tm[1]]) return `Teaches ${DEX.moves[tm[1]][0]}.`;
+  if (/^HM\s?\d+$/i.test(name) && !tm) return "Not used in this game.";
+  let x = ITEM_TEXT[key];
+  if (Array.isArray(x)) x = GEN() >= 7 ? x[1] : x[0];
+  if (typeof x === "function") x = x();
+  if (x != null) return x;
   return t;
 }
 const abilityDetails = (id, label = "") =>
@@ -3139,6 +3617,31 @@ function renderDex() {
       ${rows || `<tr><td colspan="7" class="empty">None</td></tr>`}</table></div>`}`;
 }
 
+// every move tutor and everything it teaches, without picking a Pokémon first (where, cost; click a move for what it does)
+function renderTutors() {
+  const page = $("dexPage"), q = $("dexSearch").value.trim().toLowerCase();
+  page.className = "card";
+  const typeQ = DEX.types.findIndex(t => t.toLowerCase() === q);
+  const list = [];
+  (DEX.tutors || []).forEach(([loc, ids, costs, currency, places]) => {
+    const groups = new Map();
+    ids.forEach((id, j) => {
+      const mv = DEX.moves[id];
+      if (!mv || (q && !(typeQ >= 0 ? mv[1] === typeQ : mv[0].toLowerCase().includes(q)))) return;
+      const c = costs && costs[j] ? costs[j] : 0;
+      const cost = c ? (currency === "BP" ? `${c} BP` : `${c} ${currency}${c > 1 ? "s" : ""}`) : currency === "Free" ? "Free" : currency || "";
+      const place = places && places[j] ? places[j] : loc;
+      if (!groups.has(place)) groups.set(place, []);
+      groups.get(place).push([cost, id]);
+    });
+    groups.forEach((rows, place) => list.push([`${place} · ${rows.length}`, null], ...rows));
+  });
+  const n = list.filter(x => x[1] !== null).length;
+  page.innerHTML = `<p class="hint" style="margin:0 0 8px">${n} tutor move${n === 1 ? "" : "s"}${q ? " matching" : ""} · click one for what it does.</p>
+    <div class="dex-moves"><table class="moves"><tr><th>Cost</th><th>Move</th><th>Type</th><th>Cat.</th><th>Pow</th><th>Acc</th><th>PP</th></tr>
+    ${moveRows(list, new Set()) || `<tr><td colspan="7" class="empty">${DEX.tutors && DEX.tutors.length ? "No tutor move matches." : "This game has no move tutors."}</td></tr>`}</table></div>`;
+}
+
 function showMon(index, member = null) {
   dexState.index = index; dexState.member = member;
   document.querySelectorAll(".mon").forEach(b => b.classList.toggle("sel", !!member && b.dataset.key === member.key));
@@ -3167,7 +3670,7 @@ $("dexPage").addEventListener("click", (e) => {
 let dexMode = "mon";
 const PLACEHOLDERS = { mon: "Search a Pokémon – e.g. Mewtwo", move: "Search a move – e.g. Psystrike, or a type like Fire",
                        ability: "Search an ability – e.g. Pressure", item: "Search an item – e.g. Leftovers",
-                       types: "Type chart of this game", shops: "Search an item – which of your unlocked shops sells it?",
+                       types: "Type chart of this game", tutors: "Search a tutor move – e.g. Drain Punch, or a type like Fire", shops: "Search an item – which of your unlocked shops sells it?",
                        builder: "Add any Pokémon to the team builder – type a name, press Enter" };
 function setMode(mode) {
   if (mode === dexMode) return;
@@ -3332,15 +3835,22 @@ function builderMember(p) {
            nick: p.nick, level: p.level, from: String(p.key || "").startsWith("pc-") ? "PC" : "team" };
 }
 function builderTeam() {
+  if (lpOn()) return lpMine();                            // a SoulLink run: my plan, made of my linked Pokémon
   const saved = builderSaved[builderKey()];
   return saved ? saved.map(m => ({ ...m, moves: m.moves || [] })) : team.map(builderMember);   // nothing picked: your team
 }
 function saveBuilder(list) {
+  if (lpOn()) { lpSave(list); renderBuilder(); return; }
   builderSaved[builderKey()] = list.filter(Boolean).slice(0, 6);
   try { localStorage.setItem("weshonator-builder", JSON.stringify(builderSaved)); } catch (e) {}
   renderBuilder();
 }
 function builderAdd(member, at = -1) {
+  if (lpOn()) {                                           // only linked Pokémon go into a plan
+    const pid = memberPid(member), pr = pid && LP.pairs.find(x => String(x.a.id) === pid);
+    if (!pr) { lpNote("Only linked Pokémon can go in the plan – link it first (Links tab)."); return; }
+    member = { ...member, key: "pick-" + pr.a.id, pick: String(pr.a.id) };
+  }
   const list = builderTeam();
   const dup = member.key ? list.findIndex(m => m.key === member.key) : -1;
   if (dup >= 0) list.splice(dup, 1);
@@ -3378,6 +3888,109 @@ function heldItemNames() {                              // items worth holding, 
   });
   return (DEX._held = [...set].sort());
 }
+// ---- linked team builder (SoulLink runs): two plans, mine and my partner's. A plan is up to 6 of that player's linked
+// Pokémon; the partner side follows the links, so either plan shows both teams we'd end up with. Mine is edited here
+// and goes to the partner through the tray (/linkplan); theirs comes back the same way and is read-only.
+const LP = { run: null, data: null, pairs: [], view: "mine", json: "", saving: null, note: "" };
+const lpOn = () => !!(LP.data && LP.data.linked && LP.run === dexRun && dexRun);
+const memberPid = (p) => p.pid != null ? String(p.pid) : String(p.key || "").startsWith("pc-") ? String(p.key).slice(3) : String(p.key || "").startsWith("pick-") ? String(p.key).slice(5) : "";
+function lpNote(t) { LP.note = t; renderBuilder(); setTimeout(() => { if (LP.note === t) { LP.note = ""; if (dexMode === "builder") renderBuilder(); } }, 4000); }
+async function lpPull() {
+  if (!SYNC || !dexRun) return;                         // lpOn() also checks the run
+  try {
+    const run = dexRun, text = await (await fetch(syncUrl("/linkplan", "&run=" + encodeURIComponent(run)), { cache: "no-store" })).text();
+    if (run !== dexRun || (text === LP.json && LP.run === run)) return;
+    LP.json = text; LP.run = run; LP.data = JSON.parse(text);
+    lpModel();
+    if (dexMode === "builder" && !document.activeElement?.closest(".bslot")) renderBuilder();
+    if (dexMode !== "builder") renderTeam(lastTeamInfo);
+  } catch (e) {}
+}
+function lpModel() {
+  const d = LP.data || {}, me = d.me || {};
+  const r = { mine: [...(me.picks || []).map(x => ({ ...x, extra: false })), ...(me.extras || []).map(x => ({ ...x, extra: true }))],
+              links: (me.links || []).map(l => ({ a: l.A ?? l.a, b: l.B ?? l.b, on: l.On ?? l.on, at: l.At ?? l.at })), partner: d.partner || null };
+  LP.pairs = d.linked ? lkModel(r).pairs.filter(x => !x.a.fled && !x.b.fled) : [];
+}
+// a plan slot → a builder member; side "me": my Pokémon, "them": the partner's
+function lpMember(pick, det, side) {
+  const own = side === "me" ? [...team, ...pcMembers].find(p => memberPid(p) === String(pick.id)) : ((LP.data.partner || {}).team || []).find(p => p.pid != null && String(p.pid) === String(pick.id));
+  const base = own && DEX.mons[own.species] ? builderMember({ ...own, key: own.key || "pt" + pick.id }) : null;
+  const index = base ? base.index : pick.species;
+  if (!DEX.mons[index]) return null;
+  return { key: (side === "me" ? "pick-" : "their-") + pick.id, pick: String(pick.id), species: pick.species, index,
+    ability: (det && det.ability) || (base && base.ability) || DEX.mons[index][3].find(Boolean) || "",
+    moves: (det && det.moves && det.moves.length ? det.moves : base ? base.moves : []).slice(0, 4), item: (det && det.item != null ? det.item : base ? base.item : ""),
+    nick: pick.nick || (base && base.nick), level: (base && base.level) || pick.level, from: side === "me" ? "linked" : "partner", dead: pick.dead };
+}
+// my plan: my side + what the partner gets with it
+function lpMine() {
+  const slots = ((LP.data || {}).plan || {}).slots || [];
+  return slots.map(sl => { const pr = LP.pairs.find(x => String(x.a.id) === String(sl.a)); return pr ? lpMember(pr.a, sl, "me") : null; }).filter(Boolean);
+}
+const lpLinkedOf = (m, side) => { const pr = LP.pairs.find(x => String((side === "me" ? x.a : x.b).id) === m.pick); return pr ? lpMember(side === "me" ? pr.b : pr.a, null, side === "me" ? "them" : "me") : null; };
+function lpTheirs() {
+  const slots = (((LP.data || {}).partner || {}).plan || {}).slots || [];
+  return slots.map(sl => { const pr = LP.pairs.find(x => String(x.b.id) === String(sl.a)); return pr ? lpMember(pr.b, sl, "them") : null; }).filter(Boolean);
+}
+function lpSave(list) {
+  const slots = list.filter(Boolean).slice(0, 6).map(m => ({ a: m.pick, ability: m.ability, moves: (m.moves || []).filter(Boolean), item: m.item || "" }));
+  LP.data.plan = { slots, at: Date.now() };
+  clearTimeout(LP.saving);
+  LP.saving = setTimeout(() => fetch(syncUrl("/linkplan", "&run=" + encodeURIComponent(LP.run)), { method: "POST", body: JSON.stringify({ slots }),
+    headers: { "Content-Type": "text/plain" } }).catch(() => {}), 400);
+}
+const lpAgo = (t) => { if (!t) return "never"; const m = (Date.now() - t) / 60000; return m < 1 ? "just now" : m < 60 ? Math.round(m) + " min ago" : m < 2880 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " days ago"; };
+// defence + offence tiles for one team
+function teamTiles(list, title) {
+  const name = (m) => esc(m.nick || DEX.mons[m.index][0]);
+  const defs = list.map(memberDefense), chart = typeChart(), atks = list.map(memberAttackTypes);
+  const defTiles = DEX.types.map((t, a) => {
+    const weak = list.filter((m, k) => defs[k][a] > 1).length, res = list.filter((m, k) => defs[k][a] < 1).length;
+    const cls = weak > res ? (weak >= 3 && !res ? "neg2" : "neg") : res > weak ? "pos" : "";
+    return `<div class="tile ${cls}" title="${esc(list.map((m, k) => `${name(m)}: ${defs[k][a]}×`).join("\\n"))}">${typeChip(a)}<span><b class="w ${weak ? "" : "z"}">${weak}</b><b class="r ${res ? "" : "z"}">${res}</b></span></div>`;
+  }).join("");
+  const offTiles = DEX.types.map((t, d) => {
+    const hit = list.filter((m, k) => atks[k].types.some(a => chart[a] && chart[a][d] >= 2));
+    return `<div class="tile ${hit.length ? (hit.length >= 2 ? "pos" : "") : "neg"}" title="${esc(hit.map(name).join(", ") || "nobody")}">${typeChip(d)}<span><b class="${hit.length ? "r" : "w"}">${hit.length}</b></span></div>`;
+  }).join("");
+  return `<div class="bpanel"><p class="step">${title} · defence <span class="where">weak · resist</span></p><div class="tiles">${defTiles}</div>
+    <p class="step" style="margin-top:8px">${title} · offence <span class="where">super effective</span></p><div class="tiles">${offTiles}</div></div>`;
+}
+function lpMini(m, label) {
+  if (!m) return `<div class="lp-mini empty">no link</div>`;
+  const mon = DEX.mons[m.index] || DEX.mons[m.species];
+  return `<div class="lp-mini ${m.dead ? "dead" : ""}"><small>${label}</small>${monIcon(m.species)}<b>${esc(m.nick || mon[0])}</b>${m.level ? `<span class="meta">Lv ${m.level}</span>` : ""}
+    <span class="lp-t">${[...new Set(mon[2])].map(typeChip).join("")}</span>${m.moves && m.moves.length ? `<span class="lp-mv">${m.moves.filter(x => DEX.moves[x]).map(x => esc(DEX.moves[x][0])).join(" · ")}</span>` : ""}</div>`;
+}
+function renderLinkedBuilder(page) {
+  const d = LP.data, pname = esc((d.partner && d.partner.name) || "Partner"), mineView = LP.view === "mine";
+  const list = mineView ? lpMine() : lpTheirs();
+  const other = list.map(m => lpLinkedOf(m, mineView ? "me" : "them"));
+  const meTeam = mineView ? list : other.filter(Boolean), themTeam = mineView ? other.filter(Boolean) : list;
+  const inPlan = new Set(lpMine().map(m => m.pick));
+  const pairChips = LP.pairs.filter(x => !inPlan.has(String(x.a.id)) && !x.a.dead && !x.b.dead).map(x => `<button class="lp-pair" data-lpadd="${esc(String(x.a.id))}"
+      title="Add to my plan">${monIcon(x.a.species)}<span>${esc(x.a.nick || lkName(x.a.species))}</span><i>🔗</i>${monIcon(x.b.species)}<span>${esc(x.b.nick || lkName(x.b.species))}</span></button>`).join("");
+  const at = mineView ? ((d.plan || {}).at) : (((d.partner || {}).plan || {}).at);
+  const slots = [0, 1, 2, 3, 4, 5].map(k => {
+    const m = list[k];
+    if (!m) return mineView ? `<div class="bslot empty" data-drop="${k}"><span>Click a linked pair above, or drop one of your Pokémon here</span></div>` : "";
+    const card = mineView ? bSlotHtml(m, k) : `<div class="bslot ro">${lpMini(m, pname)}${m.ability ? `<small class="meta">${esc(m.ability)}${m.item ? " · " + esc(m.item) : ""}</small>` : ""}</div>`;
+    return `<div class="lp-slot">${card}<div class="lp-link">🔗 ${lpMini(other[k], mineView ? pname + " gets" : "You'd use")}</div></div>`;
+  }).join("");
+  page.innerHTML = `<div class="bgrid"><div class="bleft">
+      <div class="lp-top"><div class="seg lp-seg"><button data-lpview="mine" class="${mineView ? "sel" : ""}">My plan</button><button data-lpview="theirs" class="${mineView ? "" : "sel"}">${pname}'s plan</button></div>
+        <span class="hint">${mineView ? `${pname} sees this · saved ${lpAgo(at)}` : (d.partner && d.partner.plan ? `updated ${lpAgo(at)} · read-only` : `${pname} hasn't built a plan yet`)}</span>
+        ${mineView && list.length ? `<button data-bact="clear" style="margin-left:auto">Clear</button>` : ""}</div>
+      ${LP.note ? `<p class="lp-note">${esc(LP.note)}</p>` : ""}
+      ${mineView ? (pairChips ? `<p class="step" style="margin:6px 0 4px">Linked pairs · click to add</p><div class="lp-pairs">${pairChips}</div>`
+                              : LP.pairs.length ? "" : `<p class="hint">No linked pairs yet – they appear here once you both have Pokémon on the same routes (or link them by hand).</p>`) : ""}
+      <div class="lp-slots">${slots || `<p class="hint">Nothing in this plan yet.</p>`}</div>
+    </div><div class="bright">
+      ${teamTiles(meTeam, "Your team")}${teamTiles(themTeam, pname + "'s team")}
+      <p class="hint">Either plan shows both teams: the linked Pokémon of the other side come along automatically.</p>
+    </div></div>`;
+}
 function renderBuilder() {
   const page = $("dexPage");
   page.className = "card builder";
@@ -3386,11 +3999,20 @@ function renderBuilder() {
     $("dexHeld").innerHTML = heldItemNames().map(n => `<option value="${esc(n)}">`).join("");
     $("dexHeld").dataset.game = DEX.game;
   }
+  page.classList.toggle("linked", lpOn());
+  if (lpOn()) { renderLinkedBuilder(page); return; }
   const list = builderTeam();
   const name = (m) => esc(m.nick || DEX.mons[m.index][0]);
   const slots = [0, 1, 2, 3, 4, 5].map(k => {
     const m = list[k];
     if (!m) return `<div class="bslot empty" data-drop="${k}"><span>Drop a Pokémon here</span></div>`;
+    return bSlotHtml(m, k);
+  }).join("");
+  renderBuilderRest(page, list, name, slots);
+}
+function bSlotHtml(m, k) {
+  const name = (x) => esc(x.nick || DEX.mons[x.index][0]);
+  {
     const mon = DEX.mons[m.index] || DEX.mons[m.species];
     const abil = [...new Set([m.ability, ...mon[3]].filter(Boolean))];
     const learn = [...learnable(m.index), ...m.moves].filter((x, i, a) => x && DEX.moves[x] && a.indexOf(x) === i)
@@ -3408,7 +4030,9 @@ function renderBuilder() {
         <label>Item</label><input class="bsel" data-f="item" data-slot="${k}" list="dexHeld" value="${esc(m.item || "")}" placeholder="none" spellcheck="false">
         <label class="full">Moves</label><div class="bmoves">${[0, 1, 2, 3].map(moveSel).join("")}</div>
       </div></div>`;
-  }).join("");
+  }
+}
+function renderBuilderRest(page, list, name, slots) {
   // defence / offence per type
   const defs = list.map(memberDefense), chart = typeChart(), atks = list.map(memberAttackTypes);
   const defTiles = DEX.types.map((t, a) => {
@@ -3460,6 +4084,18 @@ function renderBuilder() {
     </div>`;
 }
 $("dexPage").addEventListener("click", (e) => {
+  if (dexMode !== "builder") return;
+  const v = e.target.closest("[data-lpview]");
+  if (v) { LP.view = v.dataset.lpview; renderBuilder(); return; }
+  const ad = e.target.closest("[data-lpadd]");
+  if (ad) {
+    const pr = LP.pairs.find(x => String(x.a.id) === ad.dataset.lpadd), list = lpMine();
+    if (!pr || list.length >= 6) { if (list.length >= 6) lpNote("The plan is full – remove one first."); return; }
+    const m = lpMember(pr.a, null, "me"); if (m) saveBuilder([...list, m]);
+    return;
+  }
+});
+$("dexPage").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-bact]");
   if (!b || dexMode !== "builder") return;
   const list = builderTeam(), act = b.dataset.bact;
@@ -3498,6 +4134,7 @@ $("dexPage").addEventListener("drop", (e) => {
 function renderList() {
   if (dexMode === "types") { renderTypes(); return; }
   if (dexMode === "shops") { renderShops(); return; }
+  if (dexMode === "tutors") { renderTutors(); return; }
   if (dexMode === "builder") { renderBuilder(); return; }
   const q = $("dexSearch").value.trim().toLowerCase();
   const page = $("dexPage");
@@ -3649,7 +4286,11 @@ function renderTeam(info) {
   team = (info && Array.isArray(info.party)) ? info.party : [];
   $("teamHint").hidden = team.length > 0;
   $("teamWhere").textContent = info && info.location ? "· " + info.location : "";
-  $("team").innerHTML = team.map(p => monCard(p)).join("");
+  const lpName = esc((LP.data && LP.data.partner && LP.data.partner.name) || "Partner");
+  $("team").innerHTML = team.map(p => {                    // SoulLink: each Pokémon with the partner's linked one
+    const pr = lpOn() && p.pid != null && LP.pairs.find(x => String(x.a.id) === String(p.pid));
+    return pr ? `<div class="lp-tpair">${monCard(p)}<div class="lp-link">🔗 ${lpMini(lpMember(pr.b, null, "them"), lpName)}</div></div>` : monCard(p);
+  }).join("");
   $("dragNote").hidden = !(team.length || pcMembers.length);
   renderBattle(info && info.fight);
   if (dexMode === "builder" && !document.activeElement?.closest(".bslot")) renderBuilder();
@@ -3777,17 +4418,86 @@ document.addEventListener("mouseup", (e) => {
 });
 window.addEventListener("load", () => navSoon());
 
-// ---- what you're fighting right now (souldew writes species + level + wild/trainer while a battle runs) ----
-const battleKind = {};                                   // "species-level" -> your own choice of wild / trainer
+// ---- what you're fighting right now: the built-in game reads it live (wild / trainer / totem, which trainer from the ROM's
+// trainer data, every opponent, their set moves), souldew writes species + level + wild/trainer. The battle helper shows
+// the opponent's types and moves and what hits what between it and my team; story fights (rival, trials, kahunas,
+// villains, the League) can hide it.
+let BH_STORY = true;                                         // hide the helper in story fights
+try { BH_STORY = localStorage.getItem("weshonator-bh-story") !== "0"; } catch (e) {}
+const BH = { pick: null, peek: null };                       // the opponent picked by hand ("key"), a story fight shown anyway
+const bhKey = (f) => (f.trainer || f.kind || "") + ":" + (f.foes || []).map(x => x.species + "/" + x.level).join(",");
+function bhIndex(sp, form) {                                  // DEX index of a species in a form
+  const list = DEX.forms[sp] || [];
+  return form && list[form - 1] && DEX.mons[list[form - 1]] ? list[form - 1] : sp;
+}
+function bhLevelMoves(idx, lv) {                              // the last 4 level-up moves it knows at this level (wild + default trainer sets)
+  const l = (DEX.mons[idx] || [])[4] || [], out = [];
+  for (let k = 0; k + 1 < l.length; k += 2) if (l[k] <= (lv || 100) && !out.includes(l[k + 1])) { out.push(l[k + 1]); if (out.length > 4) out.shift(); }
+  return out;
+}
+const bhDamaging = (id) => DEX.moves[id] && DEX.moves[id][2] > 0 && DEX.moves[id][3] !== 0;
+function bhMult(atkType, types) { const m = typeChart(); return [...new Set(types)].reduce((x, d) => x * (m[atkType] && m[atkType][d] !== undefined ? m[atkType][d] : 1), 1); }
+const bhX = (v) => v >= 4 ? "4×" : v >= 2 ? "2×" : v === 0 ? "0×" : v < 1 ? "½×" : "1×";
+// the helper itself, compact; team = my party (species, form, level, hp, moves, name/nick)
+function battleHelp(f, team) {
+  if (!f || !f.species || !DEX || !DEX.mons[f.species]) return "";
+  const key = bhKey(f), foes = f.foes && f.foes.length ? f.foes : [f];
+  if (BH.pick && BH.pick.key !== key) BH.pick = null;
+  const cur = (BH.pick && foes.find(x => x.id === BH.pick.id)) || foes.find(x => x.id === f.out) || f;
+  const idx = bhIndex(cur.species, cur.form), m = DEX.mons[idx] || DEX.mons[cur.species], types = [...new Set(m[2])];
+  const kind = f.kind === "totem" ? "Totem" : f.kind === "wild" ? "Wild" : (f.trainer || "Trainer");
+  const head = `<div class="bh-head">${monIcon(cur.species)}<b>${esc(m[0])}</b><span class="meta">Lv ${cur.level || "?"}</span>
+      <span class="bh-kind ${f.kind || ""}">${esc(kind)}</span>${f.story ? `<span class="bh-story">Story</span>` : ""}
+      ${cur.maxHp ? `<span class="bh-hp">${hpBar(cur.hp, cur.maxHp)}</span>` : ""}</div>`;
+  const opt = `<label class="bh-opt"><input type="checkbox" data-bhstory ${BH_STORY ? "checked" : ""}> Hide in story fights</label>`;
+  if (f.story && BH_STORY && BH.peek !== key)
+    return `<div class="bh">${head}<div class="bh-off">Helper off <button class="linkish" data-bhpeek>Show</button>${opt}</div></div>`;
+  const foeRow = foes.length > 1 ? `<div class="bh-foes">${foes.map(x => `<button class="${x === cur ? "sel" : ""} ${x.hp === 0 ? "fainted" : ""}" data-bhfoe="${x.id}"
+      title="${esc((DEX.mons[x.species] || [""])[0])} Lv ${x.level}">${monIcon(x.species)}</button>`).join("")}</div>` : "";
+  const setMoves = (cur.moves || []).filter(Boolean), moves = setMoves.length ? setMoves : bhLevelMoves(idx, cur.level);
+  // its types, then every attacking type by multiplier
+  const mult = defenseOf(types), by = (f2) => mult.map((v, t) => (f2(v) ? t : -1)).filter(t => t >= 0);
+  const grp = (cls, label, list) => list.length ? `<div class="bh-def ${cls}"><b>${label}</b>${list.map(typeChip).join("")}</div>` : "";
+  const def = grp("x4", "4×", by(v => v >= 4)) + grp("x2", "2×", by(v => v === 2)) + grp("xh", "½", by(v => v === 0.5)) + grp("xq", "¼", by(v => v > 0 && v <= 0.25)) + grp("x0", "0", by(v => v === 0));
+  const mv = (id) => { const d = DEX.moves[id]; if (!d) return "";
+    return `<span class="bh-mv" title="${d[2] === 0 ? "status" : (d[2] === 1 ? "physical" : "special")}">${typeChip(d[1])}${esc(d[0])}${d[2] > 0 && d[3] > 1 ? `<i>${d[3]}</i>` : ""}</span>`; };
+  // what hits what between it and my team (types only)
+  const mine = (team || []).filter(p => p && p.species > 0 && !p.egg);
+  const hits = [], hurt = [];
+  const row = (p, v, id) => `<div class="bh-mon ${p.hp === 0 ? "fainted" : ""}" title="${esc(DEX.moves[id][0])}">${monIcon(p.species)}<span>${esc(p.nick || p.name || (DEX.mons[p.species] || [""])[0])}</span><b class="x${v >= 4 ? 4 : 2}">${v >= 4 ? 4 : 2}×</b><small>${esc(DEX.moves[id][0])}</small></div>`;
+  mine.forEach(p => {
+    const pTypes = (DEX.mons[bhIndex(p.species, p.form)] || DEX.mons[p.species] || [, , []])[2];
+    let best = 0, bm = 0, worst = 0, wm = 0;
+    (p.moves || []).filter(bhDamaging).forEach(id => { const v = bhMult(DEX.moves[id][1], types); if (v > best) { best = v; bm = id; } });
+    moves.filter(bhDamaging).forEach(id => { const v = bhMult(DEX.moves[id][1], pTypes); if (v > worst) { worst = v; wm = id; } });
+    if (best >= 2) hits.push([best, row(p, best, bm)]);
+    if (worst >= 2) hurt.push([worst, row(p, worst, wm)]);
+  });
+  const col = (label, l) => l.length ? `<div><p class="bh-h">${label}</p>${l.sort((x, y) => y[0] - x[0]).map(x => x[1]).join("")}</div>` : "";
+  const cols = col("You hit it", hits) + col("It hits you", hurt);
+  return `<div class="bh">${head}${foeRow}
+    <div class="bh-types">${types.map(typeChip).join("")}</div>
+    <div class="bh-defs">${def}</div>
+    <p class="bh-h">Moves${setMoves.length ? "" : ` <span class="meta">Lv ${cur.level || "?"}</span>`}</p>
+    <div class="bh-mvs">${moves.map(mv).join("") || `<span class="meta">—</span>`}</div>
+    ${cols ? `<div class="bh-cols">${cols}</div>` : ""}
+    ${f.story ? opt : ""}</div>`;
+}
+function bhClick(e, redraw) {
+  const t = e.target;
+  if (t.closest("[data-bhstory]")) { BH_STORY = t.closest("[data-bhstory]").checked; try { localStorage.setItem("weshonator-bh-story", BH_STORY ? "1" : "0"); } catch (x) {} redraw(); return true; }
+  const fb = t.closest("[data-bhfoe]"), host = t.closest("[data-bhkey]");
+  if (fb && host) { BH.pick = { key: host.dataset.bhkey, id: +fb.dataset.bhfoe }; redraw(); return true; }
+  if (t.closest("[data-bhpeek]") && host) { BH.peek = host.dataset.bhkey; redraw(); return true; }
+  return false;
+}
 function renderBattle(fight) {
   const el = $("battle");
   if (!fight || !fight.species || !DEX.mons[fight.species]) { el.hidden = true; el.innerHTML = ""; return; }
-  const sp = fight.species, lv = fight.level || 0, m = DEX.mons[sp], id = sp + "-" + lv;
-  const kind = battleKind[id] || (fight.kind === "wild" ? "wild" : "trainer");
-  const mult = defenseOf(m[2]);
-  const weak = mult.map((v, t) => (v >= 2 ? t : -1)).filter(t => t >= 0);
+  const sp = fight.species, lv = fight.level || 0, m = DEX.mons[sp];
+  const kind = fight.kind === "trainer" ? "trainer" : "wild";
   let catchPart = "";
-  if (kind === "wild" && m[7] !== undefined) {
+  if (fight.kind === "wild" && m[7] !== undefined && !(fight.story && BH_STORY && BH.peek !== bhKey(fight))) {
     const rate = m[7], g = GEN();
     const has = (n) => DEX.items.includes(n) && (g >= 7 || !["Level Ball", "Lure Ball", "Moon Ball", "Love Ball", "Fast Ball", "Heavy Ball", "Friend Ball", "Beast Ball"].includes(n));
     let nest = lv ? Math.max(1, Math.floor((41 - lv) / 10)) : 1;   // Nest Ball at this wild level
@@ -3802,26 +4512,17 @@ function renderBattle(fight) {
       ${specials.map(([n, x, w]) => row(`${n} <span class="meta">${w}</span>`, x)).join("")}</table>`;
   }
   el.hidden = false;
+  el.dataset.bhkey = bhKey(fight);
   el.innerHTML = `<p class="step" style="margin:0 0 6px">Now battling</p>
-    <div class="bhead">${spriteHtml(sp)}<div><b>${esc(m[0])}</b> <span class="meta">Lv ${lv || "?"}</span>
-      <div>${[...new Set(m[2])].map(typeChip).join(" ")}</div></div></div>
-    <div class="kind"><button data-kind="wild" class="${kind === "wild" ? "sel" : ""}">Wild</button><button data-kind="trainer"
-      class="${kind === "trainer" ? "sel" : ""}">Trainer</button></div>
-    ${weak.length ? `<div class="weak"><b>Weak</b> ${weak.map(t => typeChip(t) + (mult[t] >= 4 ? " 4×" : "")).join(" ")}</div>` : ""}
+    ${battleHelp({ ...fight, kind: fight.kind || kind }, team)}
     ${catchPart}
     <button class="switch" data-openmon="${sp}" style="margin-top:6px">Open in Pokédex ›</button>`;
-  el.dataset.id = id;
-  el.dataset.auto = fight.kind === "wild" ? "wild" : "trainer";
 }
 $("battle").addEventListener("click", (e) => {
+  if (bhClick(e, () => renderBattle(lastTeamInfo && lastTeamInfo.fight))) { e.stopPropagation(); return; }
   const b = e.target.closest("button");
   if (!b) return;
   e.stopPropagation();
-  const el = $("battle");
-  if (b.dataset.kind) {
-    if (b.dataset.kind === el.dataset.auto) delete battleKind[el.dataset.id]; else battleKind[el.dataset.id] = b.dataset.kind;
-    renderBattle(lastTeamInfo && lastTeamInfo.fight);
-  }
   if (b.dataset.openmon) { setMode("mon"); showMon(+b.dataset.openmon); window.scrollTo(0, 0); }
 });
 
@@ -3836,6 +4537,7 @@ async function teamPull() {
     teamJson = text;
     renderTeam(JSON.parse(text));
   } catch (e) {}
+  finally { lpPull(); }
 }
 
 // game picker: the built-in Volt White 2 Redux data, or any of your souldew runs (read from that run's game file
@@ -4113,12 +4815,18 @@ function gameTabsPlace() {
   if (!m.width || !$("gCanvas").width) return;
   const half = t.offsetWidth / 2, x = m.left + gameDuoWidth() + 10 + 290 / 2 - top.left;    // the Partner tab's middle pane, in every tab
   const title = $("gStatus").textContent ? $("gStatus") : $("gTitle"), minX = title.getBoundingClientRect().right - top.left + 10 + half;   // never over the title
-  t.style.left = Math.max(half, minX, Math.min(top.width - half - $("gEnd").offsetWidth - 10, x)) + "px";
+  const pick = $("themePick").classList.contains("tight") ? 48 : 0;                      // the folded 🎨 theme button
+  t.style.left = Math.max(half, minX, Math.min(top.width - half - $("gEnd").offsetWidth - pick - 10, x)) + "px";
+  themePickFit();
 }
 window.addEventListener("resize", () => requestAnimationFrame(gameTabsPlace));
 if (window.ResizeObserver) new ResizeObserver(() => requestAnimationFrame(gameTabsPlace)).observe($("gPane"));
 $("gVol").addEventListener("input", (e) => gameSend({ t: "volume", v: +e.target.value }));
-$("gFull").addEventListener("click", () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); setTimeout(gameFit, 300); });
+// ⛶ in the game: the app's borderless window (no title bar, the taskbar stays); full screen only in a plain browser
+$("gFull").addEventListener("click", () => {
+  if (HOST) { winSend("borderless:toggle"); setTimeout(gameFit, 300); return; }
+  if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); setTimeout(gameFit, 300);
+});
 $("gQuick").addEventListener("click", () => gameSend({ t: "savestate", slot: "quick" }));
 // pop-ups above the bar: one at a time, closed by clicking anywhere else
 function gamePop(id) {
@@ -4219,7 +4927,11 @@ function gameNote(m) {
     document.querySelectorAll("#gMenu [data-gcore]").forEach(b => b.classList.toggle("sel",
       (b.dataset.gcore === "melonds_screen_layout1" && b.dataset.v === m.layout) || (b.dataset.gcore === "melonds_show_cursor" && b.dataset.v === m.cursor)));
   }
-  if (m.t === "run") { G.run = m; gameRenderRun(); }
+  if (m.t === "run") {
+    const fj = JSON.stringify(m.fight || null), moved = fj !== G.fightJson;
+    G.fightJson = fj; G.run = m; gameRenderRun();
+    if (moved && G.pane === "dex") { teamJson = ""; teamPull(); }      // the Pokédex's battle box follows the battle right away
+  }
   if (m.t === "party") {
     // the Pokédex's team and PC, live from the game (souldew isn't running)
     teamJson = "";
@@ -4280,7 +4992,8 @@ function partnerLine(p) {
   return `<div class="gr-partner"><span class="gr-dot ${on ? "on" : ""}"></span><b>${esc(p.name || "Partner")}</b><span class="hint">${seen}</span></div>`;
 }
 // the area you're in: is its first encounter still open – for you, and for your partner?
-function encounterChip(pick, placeName) {
+function encounterChip(pick, other) {    // other: the linked side's pick on the same route – if that one's gone, this route is closed too
+  if (!pick && other && (other.fled || other.dead)) return `<span class="chip dead">Closed · linked one ${other.fled ? "got away" : "died"}</span>`;
   if (!pick) return `<span class="chip open">First encounter open</span>`;
   const n = esc(pick.nick || "");
   if (pick.fled) return `<span class="chip dead">Used · got away</span>`;
@@ -4291,8 +5004,8 @@ function hereBlock(r) {
   const mine = (r.mine || []).find(x => !x.extra && x.place === id), theirs = p ? (p.picks || []).find(x => x.place === id) : null;
   const pname = esc(p && p.name || "Partner");
   return `<div class="here"><small>You are here</small><b>${esc(r.place || "…")}</b>${r.inBattle ? ` <span class="gr-badge">BATTLE</span>` : ""}</div>
-    ${id >= 0 ? `<div class="who" style="--pc:var(--me)"><span class="pname">You</span>${encounterChip(mine)}</div>
-    ${p ? `<div class="who" style="--pc:var(--them)"><span class="pname">${pname}</span>${encounterChip(theirs)}</div>` : ""}` : ""}`;
+    ${id >= 0 ? `<div class="who" style="--pc:var(--me)"><span class="pname">You</span>${encounterChip(mine, theirs)}</div>
+    ${p ? `<div class="who" style="--pc:var(--them)"><span class="pname">${pname}</span>${encounterChip(theirs, mine)}</div>` : ""}` : ""}`;
 }
 // ---- Links: every route (filled ones, or all of them), my Pokémon ↔ the partner's. Same route = linked; links can
 // also be drawn by hand (drag from the dot on your card onto theirs) – the newest choice per pair wins, both players'.
@@ -4494,8 +5207,8 @@ function lkAsk(r) {
   if (!q || q.id === LK.answered) { box.hidden = true; return; }
   if (lkTaken(r).has(lkRoot(q.species))) { LK.answered = q.id; gameSend({ t: "runedit", op: "dismiss" }); box.hidden = true; return; }   // a dupe: doesn't count
   box.hidden = false;
-  box.innerHTML = `<b>${esc(lkName(q.species) || "The Pokémon")} got away on ${esc(q.name)}</b><span class="hint">Was that your encounter for this route?</span>
-    <div class="row2"><button data-lkask="yes" class="primary">Yes – route used</button><button data-lkask="no">No, it didn't count</button></div>`;
+  box.innerHTML = `<div><b>${esc(lkName(q.species) || "The Pokémon")} ${q.fainted ? "fainted" : "got away"} on ${esc(q.name)}</b><span class="hint">Your encounter for this route?</span>
+    <div class="row2"><button data-lkask="yes" class="primary">Yes – route used</button><button data-lkask="no">No, didn't count</button></div></div>`;
   box.dataset.id = q.id; box.dataset.place = q.place; box.dataset.species = q.species;
 }
 // ---- menus (a Pokémon of mine, a route) ----
@@ -4521,6 +5234,7 @@ function lkSpecies(name) {
 document.addEventListener("click", (e) => {
   const t = e.target;
   if (LK.menu && !LK.menu.contains(t) && !t.closest("[data-lkmon],[data-lkroute]")) lkMenuClose();
+  if (t.closest(".bh-box") && bhClick(e, gameRenderPartner)) return;
   const fb = t.closest("[data-lkfilter]");
   if (fb) { LK.filter = fb.dataset.lkfilter; localStorage.setItem("lkFilter", LK.filter); gameRenderRun(); return; }
   if (t.closest("[data-lkstart]")) return gameSend({ t: "runedit", op: "started", on: true });
@@ -4639,12 +5353,15 @@ function gameRenderPartner() {
       || `<p class="hint">—</p>`;
   const ago = p ? (Date.now() - (p.at || 0)) / 60000 : 0, on = p && p.playing && ago < 1.5;
   const seen = !p ? "not linked" : on ? "playing" : "last seen " + (ago < 60 ? Math.max(1, Math.round(ago)) + " min" : ago < 2880 ? Math.round(ago / 60) + " h" : Math.round(ago / 1440) + " days") + " ago";
-  $("gPartner").innerHTML = `${hereBlock(r)}
-    <div class="duo-head" style="margin-top:8px">
-      <div class="me"><small>You</small><b>${esc(r.place || "…")}</b></div>
-      <div class="them"><small><span class="gr-dot ${on ? "on" : ""}" style="display:inline-block;margin-right:5px"></span>${pname} · ${seen}</small><b>${esc(p && p.place || "—")}</b>${p && p.inBattle ? `<span class="gr-badge">BATTLE</span>` : ""}</div>
-    </div>
-    ${lkFoe(r)}${lkFights(r)}
+  // compact: level cap on top, then one small card for where we both are and this route's encounter on each side
+  const id = r.placeId, mine = (r.mine || []).find(x => !x.extra && x.place === id), theirs = p ? (p.picks || []).find(x => x.place === id) : null;
+  $("gPartner").innerHTML = `${lkFights(r)}
+    <div class="pt-here"><div class="pt-place"><b>${esc(r.place || "…")}</b>${r.inBattle ? `<span class="gr-badge">BATTLE</span>` : ""}</div>
+      <div class="pt-row" style="--pc:var(--me)"><span class="pname">You</span>${id >= 0 ? encounterChip(mine, theirs) : ""}</div>
+      ${p ? `<div class="pt-row" style="--pc:var(--them)"><span class="pname"><span class="gr-dot ${on ? "on" : ""}"></span>${pname}</span>${id >= 0 ? encounterChip(theirs, mine) : ""}
+        <small class="pt-seen">${on ? esc(p.place || "") : seen}${p.inBattle ? " · battle" : ""}</small></div>` : ""}</div>
+    ${lkFoe(r)}
+    ${r.fight ? `<div class="bh-box" data-bhkey="${esc(bhKey(r.fight))}">${battleHelp(r.fight, r.team)}</div>` : ""}
     <div class="duo-teams"><div class="gr-team">${teamCol(r.team, true)}</div><div class="gr-team">${teamCol(p && p.team, false)}</div></div>`;
   $("gPartnerScreen").innerHTML = p
     ? `${(p.team || [])[0] && p.team[0].species ? monIcon(p.team[0].species) : ""}<b style="color:#eceef1;font-size:15px">${pname}</b>
@@ -5633,8 +6350,29 @@ function runCard(r) {
     <div class="pr-acts">${runActs(r)}</div><div class="link-box" id="link-${esc(r.id)}" hidden></div></div>`;
 }
 const playOnly = (runs) => (runs || []).filter(r => !r.room);         // a room's runs live in the Rooms tab
+// a run's progress (from /runs): the lead and team for the Pokémon themes. Sprites: PokeAPI by number, Showdown by name (starters)
+const monSprite = (sp) => sp > 0 && sp <= 1025 ? `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${sp}.png` : "";
+const monSpriteByName = (n) => `https://play.pokemonshowdown.com/sprites/gen5/${String(n).toLowerCase().replace(/[^a-z0-9]/g, "")}.png`;
+function runTeam(r) { return (r.team || []).filter(m => !m.egg && m.species > 0); }
+function runLead(r) {                                     // { src, name, level, fainted } or null
+  const t = runTeam(r), m = t.find(x => x.hp > 0) || t[0];
+  if (m) return { src: monSprite(m.species), name: m.nick || (DEX && DEX.mons && DEX.mons[m.species] ? DEX.mons[m.species][0] : ""), level: m.level, fainted: !(m.hp > 0), species: m.species };
+  if (r.rando && (r.starters || []).length && pt("starters")) return { src: monSpriteByName(r.starters[0]), name: r.starters[0], starter: true };
+  return null;
+}
+function runAlive(r) { return typeof r.caught === "number" ? Math.max(0, r.caught - (r.dead || 0)) : null; }
+function runStatus(r) {                                   // live / new / busy / failed – one word for the layouts
+  const st = runState(r);
+  return st.busy ? "busy" : st.failed ? "failed" : !r.hasSave ? "new" : "live";
+}
+function themeRerender() {                                // a new theme draws the run list its own way
+  if ($("playRuns") && PLAY.runs) { const w = $("playRuns").querySelector(".se-warn"); $("playRuns").innerHTML = (w ? w.outerHTML : "") + playRender(playOnly(PLAY.runs), PLAY.cores); }
+  if (typeof rmRender === "function" && typeof FR !== "undefined" && FR.st) try { rmRender(); } catch (e) {}
+}
 function playRender(runs, cores) {
   if (!runs.length) return `<p class="hint">No runs yet – start one with ＋ New run.</p>`;
+  const L = curLayout();
+  if (L && L.play) try { return L.play(runs, cores); } catch (e) { console.error("theme layout", e); }
   const last = runs[0], games = [];
   runs.forEach(r => { let g = games.find(x => x.game === r.game); if (!g) games.push(g = { game: r.game, runs: [], lib: r.lib, intro: r.intro, art: r }); g.runs.push(r); if (!g.intro && r.intro) g.intro = r.intro; });
   const live = runs.filter(r => r.hasSave).length, sl = runs.filter(r => r.mode === "soullink").length;
@@ -5781,7 +6519,7 @@ function rmRender() {
   if (missing.length) { missing.forEach(id => PLAY.rmTried.add(id)); setTimeout(playLoad, 600); }
   const themNow = partner.playing ? (runs.find(x => x.them && x.them.st && x.them.st.playing) || {}).them : null;
   const live = partner.playing ? ` · ▶ playing${themNow && themNow.st.place ? " · " + esc(themNow.st.place) : ""}` : "";
-  const trainer = (who, side, sub) => `<div class="rh-tr ${side}" style="--pc:${side === "me" ? "#4dd0ff" : "#ff7ac6"}"><div class="rh-av">${trainerPic(who.trainer, who.avatar, side === "me" ? "mid flip" : "mid")}</div>
+  const trainer = (who, side, sub) => `<div class="rh-tr ${side}" style="--pc:${side === "me" ? "var(--me-c, #4dd0ff)" : "var(--them-c, #ff7ac6)"}"><div class="rh-av">${trainerPic(who.trainer, who.avatar, side === "me" ? "mid flip" : "mid")}</div>
       <div class="rh-who"><b>${esc(who.name)}</b><small>${sub}</small></div></div>`;
   const free = Array.from({ length: ROOM_MAX - 2 }, () => `<i title="Free spot – up to ${ROOM_MAX} trainers later"></i>`).join("");
   // the partner's new run, waiting for me: one clear button
@@ -5795,7 +6533,7 @@ function rmRender() {
       <div class="rm-acts"><button class="rm-big btn-go" style="--gc:#3ddc97" data-rm="build">＋ Build my run</button><button data-rm="skip" title="Don't build this run now (you can still build it from its card)">Skip this run</button></div>
       <p class="hint">If you're playing, your game is saved and closed first.</p></div>`;
   }
-  const lobby = `<div class="rh-lobby">${trainer(s.me, "me", "You")}
+  const lobby = `<div class="rh-lobby" data-them="${esc(partner.name || "Partner")}">${trainer(s.me, "me", "You")}
       <div class="rh-mid"><span class="kick">SoulLink room · 2 / ${ROOM_MAX} trainers</span><h2>${esc(r.name)}</h2><div class="rh-free">${free}</div>
         <div class="rm-acts"><button class="btn-go" style="--gc:#3ddc97" data-rm="newrun" title="Pick the game and settings – ${esc(partner.name)} builds the same with one click">＋ New run together</button>
           <button data-rm="rename" data-name="${esc(r.name)}" title="Give this room a new name – ${esc(partner.name)} sees it too">✏ Rename</button>
@@ -5826,7 +6564,7 @@ function rmRunCard(x, partner, newest) {
   const art = run ? runArt(run) : `<div class="pr-art">${esc(gameShort(gameName || "?"))}</div>`;
   const tags = run ? runTags(run) : `<span class="tag ${me && me.gone ? "bad" : "new"}">${me && me.gone ? "🗑 Your run deleted" : "Not built yet"}</span>`;
   const half = (side, h, who) => {
-    const pc = side === "me" ? "#4dd0ff" : "#ff7ac6", label = side === "me" ? "You" : esc(who.name || "Partner");
+    const pc = side === "me" ? "var(--me-c, #4dd0ff)" : "var(--them-c, #ff7ac6)", label = side === "me" ? "You" : esc(who.name || "Partner");
     const head = `<div class="who">${trainerPic(who.trainer, who.avatar, "mini")}<b>${label}</b></div>`;
     if (!h) return `<div class="rh-half none" style="--pc:${pc}">${head}<span class="hint">${side === "me" ? "You haven't built this one" : "Hasn't built this one"}</span></div>`;
     if (h.gone) return `<div class="rh-half gone" style="--pc:${pc}">${head}<span class="tag bad">🗑 Deleted</span>
@@ -6306,8 +7044,20 @@ function seStats(m) {
 function seFromSave(p) {
   return { raw: p.raw, ext: p.ext || null, egg: p.egg, wasParty: !!p.ext, edited: false, fresh: false,
     f: { species: p.species, form: p.form, nick: p.nick, nicknamed: p.nicknamed, exp: p.exp, ability: p.ability, abilityNum: p.abilityNum,
-         nature: p.nature, item: p.item, moves: p.moves.slice(), ivs: p.ivs.slice(), evs: p.evs.slice(), friendship: p.friendship, shiny: p.shiny } };
+         nature: p.nature, item: p.item, moves: p.moves.slice(), ivs: p.ivs.slice(), evs: p.evs.slice(), friendship: p.friendship, shiny: p.shiny,
+         gender: p.gender, ball: p.ball, ppUps: (p.ppUps || [0, 0, 0, 0]).slice(), pokerus: p.pokerus || 0, metLevel: p.metLevel } };
 }
+// item names for the save editor: items that share a name (DNA Splicers fuse / split, N-Solarizer…) get their number,
+// so each one can be picked; placeholder names ("???", empty) aren't offered
+function seItemNames() {
+  if (DEX._seItems) return DEX._seItems;
+  const count = {}; DEX.items.forEach((n, k) => { if (k && n) count[n] = (count[n] || 0) + 1; });
+  const label = DEX.items.map((n, k) => (!k || !n || n === "???" ? "" : count[n] > 1 ? `${n} (#${k})` : n));
+  const byName = {}; label.forEach((n, k) => { if (n) byName[n.toLowerCase()] = k; });
+  return (DEX._seItems = { label, byName });
+}
+const seItemLabel = (id) => seItemNames().label[id] || DEX.items[id] || "#" + id;
+function seItemId(name) { const q = String(name || "").trim().toLowerCase(); if (!q) return 0; const id = seItemNames().byName[q]; return id > 0 ? id : -1; }
 function seSetStatus(t) { $("seStatus").textContent = t; }
 function seUpdateBar() {
   const dirty = seDirty();
@@ -6390,14 +7140,20 @@ function seEditorHtml() {
   const curAb = DEX.abilities[f.ability];
   const abSlot = abil.findIndex(([n, k]) => n === curAb && [1, 2, 4][k] === (f.abilityNum || 1));
   const abOpts = abil.map(([n, k]) => `<option value="${k}" ${k === (abSlot >= 0 ? abil[abSlot][1] : -1) ? "selected" : ""}>${esc(n)}${k === 2 ? " (hidden)" : ""}</option>`).join("")
-    + (abSlot < 0 ? `<option value="cur" selected>${esc(curAb || "?")} (current)</option>` : "");
+    + `<optgroup label="Any ability">${DEX.abilities.map((n, a) => a && n && n !== "—" ? `<option value="any:${a}" ${abSlot < 0 && a === f.ability ? "selected" : ""}>${esc(n)}</option>` : "").join("")}</optgroup>`;
+  const BALLS = ["", "Master Ball", "Ultra Ball", "Great Ball", "Poké Ball", "Safari Ball", "Net Ball", "Dive Ball", "Nest Ball", "Repeat Ball", "Timer Ball",
+    "Luxury Ball", "Premier Ball", "Dusk Ball", "Heal Ball", "Quick Ball", "Cherish Ball", "Fast Ball", "Level Ball", "Lure Ball", "Heavy Ball", "Love Ball",
+    "Friend Ball", "Moon Ball", "Sport Ball", "Dream Ball", "Beast Ball"].slice(0, seGen() === 5 ? 26 : 27);
+  const ballOpts = BALLS.map((n, k) => k ? `<option value="${k}" ${k === f.ball ? "selected" : ""}>${n}</option>` : "").join("");
+  const genderOpts = [["Male", 0], ["Female", 1], ["Genderless", 2]].map(([n, v]) => `<option value="${v}" ${v === f.gender ? "selected" : ""}>${n}</option>`).join("");
+  const pkr = f.pokerus || 0, pkrVal = !pkr ? 0 : (pkr & 15) ? 1 : 2;
   const forms = DEX.forms[f.species] || [];
   const formOpts = forms.length ? `<option value="0">Normal</option>` + forms.map((fi, k) => `<option value="${k + 1}" ${f.form === k + 1 ? "selected" : ""}>${esc(formLabel(fi, f.species))}</option>`).join("") : "";
   const natOpts = DEX.natures.map((n, k) => `<option value="${k}" ${k === f.nature ? "selected" : ""}>${esc(natureText(k).text)}</option>`).join("");
   const mvName = (id) => (id && DEX.moves[id] ? DEX.moves[id][0] : "");
   const st = seStats(m) || [0, 0, 0, 0, 0, 0];
-  const statRows = STAT_NAMES.map((s, k) => `<span>${s}</span><input type="number" min="0" max="31" data-iv="${k}" value="${f.ivs[k]}">
-    <input type="number" min="0" max="252" step="4" data-ev="${k}" value="${f.evs[k]}"><b style="text-align:right">${st[k]}</b>`).join("");
+  const statRows = STAT_NAMES.map((s, k) => `<span>${s}</span><span class="se-num"><input type="number" min="0" max="31" data-iv="${k}" value="${f.ivs[k]}"><button data-ivmax="${k}" title="IV 31">31</button></span>
+    <span class="se-num"><input type="number" min="0" max="255" step="4" data-ev="${k}" value="${f.evs[k]}"><button data-evmax="${k}" title="EV 252">Max</button><button data-evzero="${k}" title="EV 0">0</button></span><b style="text-align:right">${st[k]}</b>`).join("");
   return `<div class="se-head">${monIcon(f.species).replace('class="micon"', 'class="micon" style="width:72px;height:72px;margin:0"')}
       <div><h3 style="margin:0">${esc(f.nick || seSpeciesName(f.species))}</h3><span class="hint">${esc(mon[0])} · Lv ${seLevel(m)} · ${[...new Set(mon[2])].map(typeChip).join(" ")}</span></div></div>
     <div class="se-form">
@@ -6407,14 +7163,20 @@ function seEditorHtml() {
       <label>Level</label><input type="number" id="seLv" min="1" max="100" value="${seLevel(m)}">
       <label>Nature</label><select id="seNat">${natOpts}</select>
       <label>Ability</label><select id="seAb">${abOpts}</select>
-      <label>Held item</label><input type="text" id="seItem" list="seItems" value="${esc(f.item ? DEX.items[f.item] || "" : "")}" placeholder="none">
-      <label>Moves</label><div class="se-moves">${[0, 1, 2, 3].map(k => `<input type="text" list="seMovesList" data-mv="${k}" value="${esc(mvName(f.moves[k]))}" placeholder="—">`).join("")}</div>
+      <label>Held item</label><input type="text" id="seItem" list="seItems" value="${esc(f.item ? seItemLabel(f.item) : "")}" placeholder="none">
+      <label>Moves</label><div class="se-moves">${[0, 1, 2, 3].map(k => `<span class="se-mv"><input type="text" list="seMovesList" data-mv="${k}" value="${esc(mvName(f.moves[k]))}" placeholder="—">
+        <select data-ppup="${k}" title="PP Ups" ${f.moves[k] ? "" : "disabled"}>${[0, 1, 2, 3].map(u => `<option value="${u}" ${u === (f.ppUps || [])[k] ? "selected" : ""}>${u ? "+" + u : "PP"}</option>`).join("")}</select></span>`).join("")}</div>
       <label>Friendship</label><input type="number" id="seFr" min="0" max="255" value="${f.friendship}">
       <label>Shiny</label><label style="color:var(--text)"><input type="checkbox" id="seShiny" ${f.shiny ? "checked" : ""}> shiny</label>
+      ${f.gender !== undefined ? `<label>Gender</label><select id="seGender">${genderOpts}</select>` : ""}
+      ${f.ball !== undefined ? `<label>Ball</label><select id="seBall">${ballOpts}</select>` : ""}
+      <label>Pokérus</label><select id="sePkr"><option value="0" ${pkrVal === 0 ? "selected" : ""}>None</option><option value="1" ${pkrVal === 1 ? "selected" : ""}>Infected</option><option value="2" ${pkrVal === 2 ? "selected" : ""}>Cured (keeps the EV boost)</option></select>
+      ${f.metLevel !== undefined ? `<label>Met at Lv</label><input type="number" id="seMet" min="0" max="100" value="${f.metLevel}">` : ""}
     </div>
-    <p class="step" style="margin:14px 0 6px">IVs · EVs · stats <span class="where">EVs ${f.evs.reduce((a, b) => a + b, 0)} / 510</span></p>
-    <div class="se-stats"><span></span><span class="h">IV (0–31)</span><span class="h">EV (0–252)</span><span class="h" style="text-align:right">Stat</span>${statRows}</div>
-    <div class="se-actions"><button id="seMaxIv">All IVs 31</button><button id="seZeroEv">Clear EVs</button><button id="seHeal">Max friendship</button></div>
+    <p class="step" style="margin:14px 0 6px">IVs · EVs · stats <span class="where">EVs ${f.evs.reduce((a, b) => a + b, 0)} total · no limits</span></p>
+    <div class="se-stats"><span></span><span class="h">IV (0–31)</span><span class="h">EV (0–255)</span><span class="h" style="text-align:right">Stat</span>${statRows}</div>
+    <div class="se-actions"><button id="seMaxIv">All IVs 31</button><button id="seMaxEv">All EVs 252</button><button id="seZeroEv">Clear EVs</button>
+      <button id="seMaxPp">All PP Ups +3</button><button id="seHeal">Max friendship</button></div>
     ${seActionsHtml()}`;
 }
 function seActionsHtml() {
@@ -6424,14 +7186,14 @@ function seActionsHtml() {
 function seRenderBag() {
   const pk = SE.bag[SE.pocket] || SE.bag[0];
   const chips = SE.bag.map((p, k) => `<button data-pocket="${k}" class="${k === SE.pocket ? "sel" : ""}">${esc(p.name)} <span class="meta">${p.items.length}</span></button>`).join("");
-  const rows = pk.items.map(([id, n], k) => `<tr><td>${itemIcon(DEX.items[id] || "")}${esc(DEX.items[id] || "#" + id)}</td>
+  const rows = pk.items.map(([id, n], k) => `<tr><td>${itemIcon(DEX.items[id] || "")}${esc(seItemLabel(id))}</td>
       <td><input type="number" min="1" max="${pk.max}" value="${n}" data-bagn="${k}"></td><td><button data-bagdel="${k}">✕</button></td></tr>`).join("");
-  const legal = pk.legal.filter(id => DEX.items[id] && !pk.items.some(x => x[0] === id));
+  const legal = pk.legal.filter(id => seItemNames().label[id] && !pk.items.some(x => x[0] === id));
   $("sePage").innerHTML = `<div class="chips tabs" style="margin-top:0">${chips}</div>
     <table class="moves se-bag"><tr><th>Item</th><th>Count (max ${pk.max})</th><th></th></tr>${rows || `<tr><td colspan="3" class="hint">Empty pocket.</td></tr>`}</table>
     <div class="se-add"><input id="seBagNew" list="seBagLegal" placeholder="Add an item to ${esc(pk.name)}…" style="min-width:260px">
       <input id="seBagCount" type="number" min="1" max="${pk.max}" value="${pk.max}" style="width:80px"><button id="seBagAdd">Add</button></div>
-    <datalist id="seBagLegal">${legal.map(id => `<option value="${esc(DEX.items[id])}">`).join("")}</datalist>
+    <datalist id="seBagLegal">${legal.map(id => `<option value="${esc(seItemLabel(id))}">`).join("")}</datalist>
     <p class="hint" style="margin-top:8px">${pk.items.length} of ${pk.slots} slots used. Only items that belong in this pocket can be added.</p>`;
 }
 function seRenderTrainer() {
@@ -6487,12 +7249,12 @@ $("sePage").addEventListener("change", (e) => {
   else if (t.id === "seLv") f.exp = expFor(DEX.mons[f.species][9] || 0, Math.max(1, Math.min(100, +t.value | 0)));
   else if (t.id === "seNat") f.nature = +t.value;
   else if (t.id === "seAb") {
-    if (t.value === "cur") return;
-    const k = +t.value, name = DEX.mons[seIndex(m)][3][k];
-    f.ability = DEX.abilities.indexOf(name); f.abilityNum = [1, 2, 4][k];
+    if (t.value.startsWith("any:")) { f.ability = +t.value.slice(4); f.abilityNum = f.abilityNum || 1; }
+    else { const k = +t.value, name = DEX.mons[seIndex(m)][3][k];
+      f.ability = DEX.abilities.indexOf(name); f.abilityNum = [1, 2, 4][k]; }
   } else if (t.id === "seItem") {
-    const id = seFindByName(DEX.items, t.value);
-    if (id < 0) { t.value = f.item ? DEX.items[f.item] : ""; return; }
+    const id = seItemId(t.value);
+    if (id < 0) { t.value = f.item ? seItemLabel(f.item) : ""; return; }
     f.item = id;
   } else if (t.dataset.mv !== undefined) {
     const id = seFindByName(DEX.moves, t.value);
@@ -6501,10 +7263,14 @@ $("sePage").addEventListener("change", (e) => {
     const kept = f.moves.filter(x => x); f.moves = [...kept, 0, 0, 0, 0].slice(0, 4);   // no gaps between moves
   } else if (t.id === "seFr") f.friendship = Math.max(0, Math.min(255, +t.value | 0));
   else if (t.id === "seShiny") f.shiny = t.checked;
+  else if (t.id === "seGender") f.gender = +t.value;
+  else if (t.id === "seBall") f.ball = +t.value;
+  else if (t.id === "sePkr") f.pokerus = +t.value === 0 ? 0 : +t.value === 1 ? 0x13 : 0x10;      // strain 1, 3 days left / cured
+  else if (t.id === "seMet") f.metLevel = Math.max(0, Math.min(100, +t.value | 0));
+  else if (t.dataset.ppup !== undefined) { f.ppUps = (f.ppUps || [0, 0, 0, 0]).slice(); f.ppUps[+t.dataset.ppup] = +t.value; }
   else if (t.dataset.iv !== undefined) f.ivs[+t.dataset.iv] = Math.max(0, Math.min(31, +t.value | 0));
   else if (t.dataset.ev !== undefined) {
-    const k = +t.dataset.ev, others = f.evs.reduce((a, b, i) => a + (i === k ? 0 : b), 0);
-    f.evs[k] = Math.max(0, Math.min(252, 510 - others, +t.value | 0));
+    f.evs[+t.dataset.ev] = Math.max(0, Math.min(255, +t.value | 0));
   } else return;
   seTouch(m); seRefreshEditor();
 });
@@ -6514,7 +7280,7 @@ $("sePage").addEventListener("click", (e) => {
   if (b.dataset.pocket !== undefined) { SE.pocket = +b.dataset.pocket; seRenderBag(); return; }
   if (b.dataset.bagdel !== undefined) { SE.bag[SE.pocket].items.splice(+b.dataset.bagdel, 1); SE.bagDirty = true; seRenderBag(); seUpdateBar(); return; }
   if (b.id === "seBagAdd") {
-    const pk = SE.bag[SE.pocket], id = seFindByName(DEX.items, $("seBagNew").value);
+    const pk = SE.bag[SE.pocket], id = seItemId($("seBagNew").value);
     if (id <= 0 || !pk.legal.includes(id)) { $("seBagNew").value = ""; $("seBagNew").placeholder = "That item doesn't go in this pocket"; return; }
     if (pk.items.length >= pk.slots) return;
     const n = Math.max(1, Math.min(pk.max, +$("seBagCount").value | 0));
@@ -6549,6 +7315,11 @@ $("sePage").addEventListener("click", (e) => {
   }
   if (m.egg) return;
   if (b.id === "seMaxIv") m.f.ivs = [31, 31, 31, 31, 31, 31];
+  else if (b.id === "seMaxEv") m.f.evs = [252, 252, 252, 252, 252, 252];
+  else if (b.id === "seMaxPp") m.f.ppUps = m.f.moves.map(x => (x ? 3 : 0));
+  else if (b.dataset.evmax !== undefined) { m.f.evs = m.f.evs.slice(); m.f.evs[+b.dataset.evmax] = 252; }
+  else if (b.dataset.evzero !== undefined) { m.f.evs = m.f.evs.slice(); m.f.evs[+b.dataset.evzero] = 0; }
+  else if (b.dataset.ivmax !== undefined) { m.f.ivs = m.f.ivs.slice(); m.f.ivs[+b.dataset.ivmax] = 31; }
   else if (b.id === "seZeroEv") m.f.evs = [0, 0, 0, 0, 0, 0];
   else if (b.id === "seHeal") m.f.friendship = 255;
   else return;
@@ -6640,7 +7411,7 @@ function seLists() {
   let dl = $("seLists");
   if (!dl) { dl = document.createElement("div"); dl.id = "seLists"; dl.hidden = true; document.body.appendChild(dl); }
   dl.innerHTML = `<datalist id="seMovesList">${DEX.moves.map((m, k) => (k && m && m[0] && !m[0].startsWith("-") ? `<option value="${esc(m[0])}">` : "")).join("")}</datalist>
-    <datalist id="seItems">${[...new Set(DEX.items.filter((x, k) => k && x && x !== "???"))].map(x => `<option value="${esc(x)}">`).join("")}</datalist>`;
+    <datalist id="seItems">${seItemNames().label.filter(Boolean).map(x => `<option value="${esc(x)}">`).join("")}</datalist>`;
 }
 document.querySelectorAll('[data-view="saveed"]').forEach(b => b.addEventListener("click", () => setTimeout(() => { seLists(); if (!SE.run) seLoadRuns(); }, 0)));
 // is souldew open? (checked every few seconds while the editor is shown)
@@ -6692,5 +7463,6 @@ $("go").addEventListener("click", () => {
 $("dlRom").addEventListener("click", () => lastRom && download(lastRom, lastBase + ".nds"));
 $("dlSpoiler").addEventListener("click", () => lastSpoiler && download(lastSpoiler, lastBase.replace(" - randomized ", " - spoiler ") + ".txt"));
 </script>
+<!--THEMES_JS-->
 </body>
 </html>

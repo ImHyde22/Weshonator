@@ -104,7 +104,21 @@ static class SoulLink
 
     // ---------------------------------------------------------------- links (persisted)
     public static List<LinkInfo> Links { get { lock (Lock) return links.ToList(); } }
-    static void SaveLinks() { try { File.WriteAllText(FileLinks, Json.Serialize(links)); } catch (Exception e) { Log.Write("soullink save: " + e.Message); } }
+    // written through a .tmp; the previous good file stays as soullink.json.bak
+    static void SaveLinks()
+    {
+        try
+        {
+            string f = FileLinks;
+            if (ReadLinks(f) != null) File.Copy(f, f + ".bak", true);
+            File.WriteAllText(f + ".tmp", Json.Serialize(links)); File.Copy(f + ".tmp", f, true); File.Delete(f + ".tmp");
+        }
+        catch (Exception e) { Log.Write("soullink save: " + e.Message); }
+    }
+    static List<LinkInfo> ReadLinks(string f)
+    {
+        try { return File.Exists(f) ? Json.Deserialize<List<LinkInfo>>(File.ReadAllText(f)) : null; } catch { return null; }
+    }
     public static LinkInfo LinkFor(string run) { lock (Lock) return links.FirstOrDefault(l => l.Run == run); }
 
     public static LinkInfo Create(string run, string name)
@@ -227,12 +241,49 @@ static class SoulLink
     public static string RunFile(string run) { return Path.Combine(Folder, run + ".json"); }
     public static string LiveFile(string run) { return Path.Combine(Folder, run + ".live.json"); }
     public static string PartnerFile(string run) { return Path.Combine(Folder, run + ".partner.json"); }
+    public static string PlanFile(string run) { return Path.Combine(Folder, run + ".plan.json"); }
+
+    // ---- the linked team builder: my plan (a team of my linked Pokémon – the partner gets the ones linked to them) goes
+    // out with my side of the run; the partner's comes in with theirs. View: my side, the partner's side, my plan.
+    public static string PlanView(string run)
+    {
+        LinkInfo l = LinkFor(run);
+        Dictionary<string, object> d = new Dictionary<string, object> { { "linked", l != null } };
+        if (l == null) return Json.Serialize(d);
+        try { string me = MyState(l); if (me != null) d["me"] = Json.Deserialize<Dictionary<string, object>>(me); } catch { }
+        try { if (File.Exists(PartnerFile(run))) d["partner"] = Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(PartnerFile(run))); } catch { }
+        try { if (File.Exists(PlanFile(run))) d["plan"] = Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(PlanFile(run))); } catch { }
+        d["slot"] = l.Slot; d["name"] = l.Name;
+        return Json.Serialize(d);
+    }
+    public static string SavePlan(string run, string body)
+    {
+        try
+        {
+            if (LinkFor(run) == null) return Json.Serialize(new Dictionary<string, object> { { "error", "not a SoulLink run" } });
+            Dictionary<string, object> plan = Json.Deserialize<Dictionary<string, object>>(body);
+            System.Collections.ArrayList slots = plan.ContainsKey("slots") ? plan["slots"] as System.Collections.ArrayList : null;
+            if (slots == null || slots.Count > 6) return Json.Serialize(new Dictionary<string, object> { { "error", "bad plan" } });
+            plan["at"] = Now();
+            File.WriteAllText(PlanFile(run), Json.Serialize(plan));
+            ThreadPool.QueueUserWorkItem(delegate { try { Tick(); } catch { } });     // out to the partner right away
+            return Json.Serialize(new Dictionary<string, object> { { "ok", true }, { "at", plan["at"] } });
+        }
+        catch (Exception e) { return Json.Serialize(new Dictionary<string, object> { { "error", e.Message } }); }
+    }
 
     // ---------------------------------------------------------------- start: connect to every relay, publish / receive
     public static void Start()
     {
-        try { if (File.Exists(FileLinks)) links = Json.Deserialize<List<LinkInfo>>(File.ReadAllText(FileLinks)) ?? new List<LinkInfo>(); }
-        catch (Exception e) { Log.Write("soullink links unreadable: " + e.Message); }
+        // never start empty while a real list exists: a broken soullink.json comes back from its backup (and is kept aside)
+        List<LinkInfo> got = ReadLinks(FileLinks);
+        if (got == null && File.Exists(FileLinks))
+        {
+            Log.Write("soullink: soullink.json unreadable" + (File.Exists(FileLinks + ".bak") ? " – restored from soullink.json.bak" : ""));
+            try { File.Copy(FileLinks, FileLinks + ".broken-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"), true); } catch { }
+            got = ReadLinks(FileLinks + ".bak");
+        }
+        links = got ?? new List<LinkInfo>();
         string id = "wesh-" + Guid.NewGuid().ToString("N").Substring(0, 12);
         Friends.Init();                                        // my profile first: the relays' last will says "offline" for me
         foreach (string[] r in Relays)
@@ -310,6 +361,7 @@ static class SoulLink
             s["extras"] = extras;                               // dupes, gifts on a used route, added by hand
             foreach (string k in new[] { "Links", "Beaten", "Started" }) if (run.ContainsKey(k)) s[k.ToLowerInvariant()] = run[k];
         }
+        try { if (File.Exists(PlanFile(l.Run))) s["plan"] = Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(PlanFile(l.Run))); } catch { }
         if (File.Exists(LiveFile(l.Run)))
         {
             Dictionary<string, object> live = Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(LiveFile(l.Run)));
@@ -344,7 +396,7 @@ static class SoulLink
                 Dictionary<string, object> m = o as Dictionary<string, object>;
                 if (m == null) continue;
                 Dictionary<string, object> t = new Dictionary<string, object>();
-                foreach (string k in new[] { "species", "level", "hp", "maxHp", "egg", "nick" }) if (m.ContainsKey(k)) t[k] = m[k];
+                foreach (string k in new[] { "species", "level", "hp", "maxHp", "egg", "nick", "pid", "form", "moves" }) if (m.ContainsKey(k)) t[k] = m[k];
                 team.Add(t);
             }
         d["team"] = team;

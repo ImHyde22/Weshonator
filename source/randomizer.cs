@@ -120,8 +120,8 @@ static partial class Watcher
     {
         Directory.CreateDirectory(LibDir);
         File.WriteAllText(LibFile + ".tmp", Json.Serialize(l), new UTF8Encoding(false));
-        if (File.Exists(LibFile)) File.Delete(LibFile);
-        File.Move(LibFile + ".tmp", LibFile);
+        File.Copy(LibFile + ".tmp", LibFile, true);             // never a moment without the file
+        File.Delete(LibFile + ".tmp");
     }
     static Dictionary<string, object> LibGet(string id) { return LibLoad().FirstOrDefault(g => (g["id"] as string) == id); }
     static string LibPath(Dictionary<string, object> g) { return Path.Combine(LibDir, (string)g["file"]); }
@@ -250,8 +250,8 @@ static partial class Watcher
     {
         string p = Path.Combine(dir, "run.json");
         File.WriteAllText(p + ".tmp", Json.Serialize(run), new UTF8Encoding(false));
-        if (File.Exists(p)) File.Delete(p);
-        File.Move(p + ".tmp", p);
+        File.Copy(p + ".tmp", p, true);                         // never a moment without the file
+        File.Delete(p + ".tmp");
     }
 
     // POST body: { game, name, mode: "solo"|"soullink", seed (optional), upr: {UPR setting: value}, tweaks: [..], extras: {friendship, fastEggs} }
@@ -389,7 +389,8 @@ static partial class Watcher
             if (rando == null) return Err("This run wasn't made by the randomizer.");
             if (Playing(runId)) return Err("Quit the game first.");
             if (Played(runId)) return Err("This run has a save already – use “Same settings again” for a fresh run.");
-            if (building.ContainsKey(runId)) return Err("It's still building.");
+            bool busy; lock (building) busy = building.ContainsKey(runId);
+            if (busy) return Err("It's still building.");
             long seed;
             rando["seed"] = (long.TryParse(seedText, out seed) ? seed : NewSeed()).ToString();
             run["build"] = "building";
@@ -428,7 +429,7 @@ static partial class Watcher
                 StringBuilder props = new StringBuilder("# Weshonator → UPR ZX settings\n");
                 Dictionary<string, object> upr = Get(rando, "upr") as Dictionary<string, object> ?? new Dictionary<string, object>();
                 foreach (KeyValuePair<string, object> kv in upr)
-                    if (Regex.IsMatch(kv.Key, "^[A-Za-z0-9]+$"))
+                    if (Regex.IsMatch(kv.Key, "^[A-Za-z0-9]+$") && !(Convert.ToString(kv.Value, System.Globalization.CultureInfo.InvariantCulture) ?? "").Any(ch => ch == '\r' || ch == '\n'))
                         props.Append(kv.Key).Append('=').Append(kv.Value is bool ? ((bool)kv.Value ? "true" : "false") : Convert.ToString(kv.Value, System.Globalization.CultureInfo.InvariantCulture)).Append('\n');
                 object[] tw = Get(rando, "tweaks") as object[] ?? (Get(rando, "tweaks") as System.Collections.ArrayList ?? new System.Collections.ArrayList()).ToArray();
                 props.Append("@miscTweaks=").Append(string.Join(",", tw.Select(t => Convert.ToString(t)).Where(t => Regex.IsMatch(t, "^[A-Z0-9_]+$")))).Append('\n');

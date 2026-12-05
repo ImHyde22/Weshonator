@@ -143,8 +143,10 @@ static class SaveEditor
             { "nature", g5 ? d[0x41] : d[0x1C] }, { "item", BitConverter.ToUInt16(d, 0x0A) },
             { "moves", Enumerable.Range(0, 4).Select(k => (int)BitConverter.ToUInt16(d, mvAt + 2 * k)).ToArray() },
             { "ivs", Showdown(ivs) }, { "evs", Showdown(Enumerable.Range(0, 6).Select(k => (int)d[evAt + k]).ToArray()) },
-            { "friendship", g5 ? d[0x14] : d[0xCA] }, { "shiny", xor < (l.Gen == 7 ? 16 : 8) },
-            { "gender", ((g5 ? d[0x40] : d[0x1D]) >> 1) & 3 }, { "ball", g5 ? d[0x83] : d[0xDC] } };
+            { "friendship", g5 ? d[0x14] : d[0xCA] }, { "shiny", xor < (l.Gen >= 6 ? 16 : 8) },
+            { "gender", ((g5 ? d[0x40] : d[0x1D]) >> 1) & 3 }, { "ball", g5 ? d[0x83] : d[0xDC] },
+            { "ppUps", Enumerable.Range(0, 4).Select(k => (int)d[(g5 ? 0x34 : 0x66) + k]).ToArray() },
+            { "pokerus", (int)d[g5 ? 0x82 : 0x2B] }, { "metLevel", d[g5 ? 0x84 : 0xDD] & 0x7F } };
     }
 
     // ---------------------------------------------------------------- writing
@@ -307,11 +309,28 @@ static class SaveEditor
                 else if (moves[k] != old) { d[ppAt + k] = (byte)pp[k]; d[ppUpAt + k] = 0; }
             }
             int[] ivs = FromShowdown(Ints(f["ivs"], 6)), evs = FromShowdown(Ints(f["evs"], 6));
-            if (evs.Sum() > 510 || evs.Any(x => x < 0 || x > 252)) throw new InvalidDataException("EVs: at most 252 each and 510 in total");
+            // no legality rules: any EVs up to what the byte holds
             uint newIv = iv & 0xC0000000;
             for (int k = 0; k < 6; k++) newIv |= (uint)Math.Max(0, Math.Min(31, ivs[k])) << (5 * k);
             int evAt = g5 ? 0x18 : 0x1E;
-            for (int k = 0; k < 6; k++) d[evAt + k] = (byte)evs[k];
+            for (int k = 0; k < 6; k++) d[evAt + k] = (byte)Math.Max(0, Math.Min(255, evs[k]));
+            // optional extras (older pages don't send them): gender, ball, PP Ups (PP refilled to match), Pokérus, met level
+            if (f.ContainsKey("gender")) d[formAt] = (byte)((d[formAt] & ~6) | ((Convert.ToInt32(f["gender"]) & 3) << 1));
+            if (f.ContainsKey("ball")) d[g5 ? 0x83 : 0xDC] = (byte)Math.Max(1, Math.Min(g5 ? 25 : 26, Convert.ToInt32(f["ball"])));
+            if (f.ContainsKey("ppUps"))
+            {
+                int[] ups = Ints(f["ppUps"], 4);
+                for (int k = 0; k < 4; k++)
+                {
+                    if (moves[k] == 0) continue;
+                    int u = Math.Max(0, Math.Min(3, ups[k]));
+                    if (u == d[ppUpAt + k] && moves[k] == BitConverter.ToUInt16(raw, mvAt + 2 * k)) continue;
+                    d[ppUpAt + k] = (byte)u;
+                    d[ppAt + k] = (byte)(pp[k] + pp[k] * u / 5);
+                }
+            }
+            if (f.ContainsKey("pokerus")) d[g5 ? 0x82 : 0x2B] = (byte)Convert.ToInt32(f["pokerus"]);
+            if (f.ContainsKey("metLevel")) { int at = g5 ? 0x84 : 0xDD; d[at] = (byte)((d[at] & 0x80) | Math.Max(0, Math.Min(100, Convert.ToInt32(f["metLevel"])))); }
             // nickname: set the name; "nicknamed" only when it differs from the species name
             bool nicknamed = Convert.ToBoolean(f["nicknamed"]);
             WriteString(d, g5 ? 0x48 : 0x40, g5 ? 22 : 26, (string)f["nick"], g5 ? 10 : 12, g5 ? 0xFFFF : 0);
@@ -320,7 +339,7 @@ static class SaveEditor
             // shiny: change only the PID's upper half, so gender and nature-by-PID stay the same
             int pidAt = g5 ? 0 : 0x18;
             uint pid = BitConverter.ToUInt32(d, pidAt);
-            int limit = l.Gen == 7 ? 16 : 8;
+            int limit = l.Gen >= 6 ? 16 : 8;
             bool isShiny = ((int)((pid >> 16) ^ (pid & 0xFFFF)) ^ tid ^ sid) < limit, want = Convert.ToBoolean(f["shiny"]);
             if (want != isShiny)
             {

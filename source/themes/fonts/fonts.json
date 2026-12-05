@@ -1,0 +1,170 @@
+[
+ {
+  "family": "Barlow",
+  "style": "normal",
+  "weight": "400",
+  "file": "Barlow-normal-400.woff2"
+ },
+ {
+  "family": "Barlow",
+  "style": "normal",
+  "weight": "500",
+  "file": "Barlow-normal-500.woff2"
+ },
+ {
+  "family": "Barlow",
+  "style": "normal",
+  "weight": "600",
+  "file": "Barlow-normal-600.woff2"
+ },
+ {
+  "family": "Barlow",
+  "style": "normal",
+  "weight": "700",
+  "file": "Barlow-normal-700.woff2"
+ },
+ {
+  "family": "Barlow Condensed",
+  "style": "italic",
+  "weight": "700",
+  "file": "BarlowCondensed-italic-700.woff2"
+ },
+ {
+  "family": "Barlow Condensed",
+  "style": "normal",
+  "weight": "600",
+  "file": "BarlowCondensed-normal-600.woff2"
+ },
+ {
+  "family": "Barlow Condensed",
+  "style": "normal",
+  "weight": "700",
+  "file": "BarlowCondensed-normal-700.woff2"
+ },
+ {
+  "family": "Chakra Petch",
+  "style": "normal",
+  "weight": "500",
+  "file": "ChakraPetch-normal-500.woff2"
+ },
+ {
+  "family": "Chakra Petch",
+  "style": "normal",
+  "weight": "600",
+  "file": "ChakraPetch-normal-600.woff2"
+ },
+ {
+  "family": "Chakra Petch",
+  "style": "normal",
+  "weight": "700",
+  "file": "ChakraPetch-normal-700.woff2"
+ },
+ {
+  "family": "Fredoka",
+  "style": "normal",
+  "weight": "400 600",
+  "file": "Fredoka-normal-400-600.woff2"
+ },
+ {
+  "family": "Outfit",
+  "style": "normal",
+  "weight": "400 700",
+  "file": "Outfit-normal-400-700.woff2"
+ },
+ {
+  "family": "Pixelify Sans",
+  "style": "normal",
+  "weight": "400 600",
+  "file": "PixelifySans-normal-400-600.woff2"
+ },
+ {
+  "family": "Architects Daughter",
+  "style": "normal",
+  "weight": "400",
+  "file": "ArchitectsDaughter-normal-400.woff2"
+ },
+ {
+  "family": "Bricolage Grotesque",
+  "style": "normal",
+  "weight": "400 800",
+  "file": "BricolageGrotesque-normal-400-800.woff2"
+ },
+ {
+  "family": "IBM Plex Sans Condensed",
+  "style": "normal",
+  "weight": "400",
+  "file": "IBMPlexSansCondensed-normal-400.woff2"
+ },
+ {
+  "family": "IBM Plex Sans Condensed",
+  "style": "normal",
+  "weight": "500",
+  "file": "IBMPlexSansCondensed-normal-500.woff2"
+ },
+ {
+  "family": "IBM Plex Sans Condensed",
+  "style": "normal",
+  "weight": "600",
+  "file": "IBMPlexSansCondensed-normal-600.woff2"
+ },
+ {
+  "family": "IBM Plex Sans Condensed",
+  "style": "normal",
+  "weight": "700",
+  "file": "IBMPlexSansCondensed-normal-700.woff2"
+ },
+ {
+  "family": "Inter Tight",
+  "style": "normal",
+  "weight": "400 900",
+  "file": "InterTight-normal-400-900.woff2"
+ },
+ {
+  "family": "Overpass",
+  "style": "normal",
+  "weight": "400 900",
+  "file": "Overpass-normal-400-900.woff2"
+ },
+ {
+  "family": "Overpass Mono",
+  "style": "normal",
+  "weight": "500 700",
+  "file": "OverpassMono-normal-500-700.woff2"
+ },
+ {
+  "family": "Saira",
+  "style": "normal",
+  "weight": "400 700",
+  "file": "Saira-normal-400-700.woff2"
+ },
+ {
+  "family": "Saira Condensed",
+  "style": "normal",
+  "weight": "500",
+  "file": "SairaCondensed-normal-500.woff2"
+ },
+ {
+  "family": "Saira Condensed",
+  "style": "normal",
+  "weight": "600",
+  "file": "SairaCondensed-normal-600.woff2"
+ },
+ {
+  "family": "Saira Condensed",
+  "style": "normal",
+  "weight": "700",
+  "file": "SairaCondensed-normal-700.woff2"
+ },
+ {
+  "family": "Saira Condensed",
+  "style": "normal",
+  "weight": "800",
+  "file": "SairaCondensed-normal-800.woff2"
+ },
+ {
+  "family": "Work Sans",
+  "style": "normal",
+  "weight": "400 600",
+  "file": "WorkSans-normal-400-600.woff2"
+ }
+]

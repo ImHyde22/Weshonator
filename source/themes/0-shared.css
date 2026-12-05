@@ -1,0 +1,91 @@
+/* Shared by the four Pokémon layouts (html[data-poke]): each theme file sets its palette as tokens
+     --bg --surf --surf2 --ink --dim --line --acc --acc2 --accInk --fh (headings) --fb (body) --r (corner) --rb (button corner)
+   and this file maps them onto the app's own variables, swaps the app's fixed colours for the palette, and draws the
+   parts every layout uses (lead sprite, team strip, HP bar, status chip). Light palettes also get html[data-light]. */
+[data-poke] {
+  --ok: #3fbf68; --warn: #eda71c; --bad: #e5484d; --accInk: #fff;
+  --panel: var(--surf); --panel2: var(--surf2); --text: var(--ink); --muted: var(--dim);
+  --accent: var(--acc); --accent2: var(--acc2); --accent-ink: var(--accInk); --titlebar: var(--top, var(--surf));
+  --radius: var(--r); --font: var(--fb); --bg-image: none; --card-shadow: none; --card-blur: none;
+  --glow: color-mix(in srgb, var(--acc) 30%, transparent); --drop-over: color-mix(in srgb, var(--acc2) 14%, var(--surf2));
+  --track: color-mix(in srgb, var(--ink) 14%, transparent);
+  --main-width: 760px;
+}
+[data-poke][data-light] { color-scheme: light; }
+[data-poke][data-light] select option, [data-poke][data-light] #themePick option { background: #fff; color: #1d2330; }
+[data-poke][data-light] ::-webkit-scrollbar-thumb { background: rgba(0,0,0,.18); background-clip: padding-box; border: 2px solid transparent; }
+[data-poke][data-light] ::-webkit-scrollbar-thumb:hover { background: rgba(0,0,0,.3); background-clip: padding-box; }
+[data-poke] body { background: var(--bg); color: var(--ink); font-family: var(--fb); }
+[data-poke] h1, [data-poke] h2, [data-poke] h3, [data-poke] .brand h1, [data-poke] .pl-tabs button, [data-poke] .rm-roomtabs button,
+[data-poke] .g-tabs button, [data-poke] #gTitle, [data-poke] .step { font-family: var(--fh); }
+[data-poke] button, [data-poke] input, [data-poke] select { font-family: var(--fb); }
+[data-poke] button { border-radius: var(--rb); }
+[data-poke] .card, [data-poke] .game { border-radius: var(--r); }
+[data-poke] .bolt { background: var(--acc); color: var(--accInk); box-shadow: none; }
+[data-poke] .brand h1 em { color: var(--acc); }
+[data-poke] input[type=text], [data-poke] select, [data-poke] textarea { background: var(--surf2); color: var(--ink); border-color: var(--line); }
+[data-poke] #themePick { background: var(--surf); border-color: var(--line); color: var(--ink); }
+[data-poke] #themePick select { background: transparent; color: var(--ink); }
+[data-poke] #themePick select + select { border-left: 1px solid var(--line); padding-left: 6px; }
+
+/* the app's own fixed colours → the palette */
+[data-poke] .btn-go { background: var(--acc) !important; color: var(--accInk) !important; }
+[data-poke] .btn-restart { color: var(--warn) !important; border-color: color-mix(in srgb, var(--warn) 45%, transparent) !important; }
+[data-poke] .pl-tabs button.sel, [data-poke] .pl-tabs button[data-view="rooms"].sel { box-shadow: inset 0 -3px 0 var(--acc); }
+[data-poke] .pl-tabs .pl-last { background: var(--acc) !important; border-color: var(--acc) !important; color: var(--accInk) !important; }
+[data-poke] .pl-tabs .pl-last small { color: inherit; opacity: .8; }
+[data-poke] .pl-badge { background: var(--acc); color: var(--accInk); box-shadow: 0 0 0 3px var(--bg); }
+[data-poke] .pl-act { --pc: var(--acc2); } [data-poke] .pl-act.new { --pc: var(--acc); } [data-poke] .pl-act.join { --pc: var(--acc2); } [data-poke] .pl-act.file { --pc: var(--dim); }
+[data-poke] .pl-act.open, [data-poke] .pl-act.join.open { box-shadow: 0 0 0 3px color-mix(in srgb, var(--acc) 30%, transparent); }
+[data-poke] .pl-tog input:checked { background: var(--acc); }
+[data-poke] .pl-intro { color: var(--acc2); background: color-mix(in srgb, var(--acc2) 12%, transparent); border-color: color-mix(in srgb, var(--acc2) 40%, transparent); }
+[data-poke] .nr-intro { background: color-mix(in srgb, var(--acc2) 10%, transparent); border-color: color-mix(in srgb, var(--acc2) 35%, transparent); }
+[data-poke] .tag.ok { --tc: var(--ok); } [data-poke] .tag.sl { --tc: var(--acc); } [data-poke] .tag.solo, [data-poke] .tag.new { --tc: var(--acc2); }
+[data-poke] .tag.busy { --tc: var(--warn); } [data-poke] .tag.bad { --tc: var(--bad); } [data-poke] .tag.seed, [data-poke] .tag.sd { --tc: var(--dim); }
+[data-poke][data-light] .tag.ok { --tc: #1f8a4c; } [data-poke][data-light] .tag.busy { --tc: #a86a00; }
+[data-poke] .rm-roomtabs button.sel, [data-poke] .tr-grid button.sel { border-color: var(--acc) !important; background: color-mix(in srgb, var(--acc) 14%, var(--surf2)) !important; }
+[data-poke] .rm-lobby { border-color: var(--line); }
+[data-poke] .rm-banner, [data-poke] .rh-lobby { background: linear-gradient(120deg, var(--acc2), color-mix(in srgb, var(--acc2) 55%, var(--acc)) 60%, var(--acc)); border-color: transparent; }
+[data-poke] .rm-stage { background: var(--surf2); }
+[data-poke] .rm-next .kick, [data-poke] .rm-step i, [data-poke] .rm-how b { color: var(--acc); }
+[data-poke] .rm-step i, [data-poke] .rm-how b { background: color-mix(in srgb, var(--acc) 18%, transparent); }
+[data-poke] .rm-next.plan { background: linear-gradient(120deg, color-mix(in srgb, var(--acc) 12%, var(--surf)), var(--surf) 70%); }
+[data-poke] .rm-next.plan .kick { color: var(--acc); } [data-poke] .rh-plan { border-color: color-mix(in srgb, var(--acc) 40%, var(--line)); }
+[data-poke] .rh-half.live .where, [data-poke] .rm-bubble.live, [data-poke] .ok-dot { color: var(--ok); }
+[data-poke] .dot.on { background: var(--ok); box-shadow: none; }
+[data-poke] .lk-route { color: var(--acc); } [data-poke] .lk-route.empty { color: var(--dim); }
+[data-poke] .lk-card small.linked, [data-poke] .gr-pair .linked { color: var(--warn); }
+[data-poke] #view-game { --me: var(--acc); --them: var(--acc2); }
+[data-poke] .g-tabs button.sel { background: var(--acc); color: var(--accInk); }
+[data-poke] .g-bar .g-speed.turbo { background: var(--acc2); color: var(--surf); }
+[data-poke] #gEnd { color: var(--warn); }
+[data-poke] .g-pop { background: var(--surf) !important; border: 1px solid var(--line); }
+[data-poke] .se-warn { border-radius: var(--rb); }
+[data-poke][data-light] .mstat b { background: color-mix(in srgb, var(--ink) 8%, transparent); border-color: var(--line); }
+[data-poke][data-light] .mstat.pow { --mc: #c23b3b; } [data-poke][data-light] .mstat.acc { --mc: #1d6fb8; } [data-poke][data-light] .mstat.pp { --mc: #2f8a3a; }
+[data-poke][data-light] .game .badge { color: #10131c; }
+
+/* Pokédex / Save editor in the tabs: the Pokémon layouts make the tabs their main menu */
+[data-poke] .pl-x { display: flex !important; }
+
+/* parts the layouts share (drawn by themes/*.js) */
+[data-poke] .pk-spr { image-rendering: pixelated; display: block; flex: none; }
+[data-poke] .pk-spr.ko, [data-poke] .pk-ko .pk-spr { filter: grayscale(1); opacity: .45; }
+[data-poke] .pk-team { display: flex; align-items: center; }
+[data-poke] .pk-hp { height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
+[data-poke] .pk-hp b { display: block; height: 100%; border-radius: 3px; background: var(--ok); }
+[data-poke] .pk-hp b.y { background: var(--warn); } [data-poke] .pk-hp b.r { background: var(--bad); }
+[data-poke] .pk-chip { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 12px; font: 600 13px/1 var(--fb);
+  background: var(--surf2); color: var(--dim); white-space: nowrap; }
+[data-poke] .pk-chip::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+[data-poke] .pk-chip.live { color: var(--ok); } [data-poke] .pk-chip.new { color: var(--acc2); } [data-poke] .pk-chip.busy { color: var(--warn); } [data-poke] .pk-chip.failed { color: var(--bad); }
+[data-poke][data-light] .pk-chip.live { color: #1f8a4c; } [data-poke][data-light] .pk-chip.busy { color: #a86a00; }
+[data-poke] .pk-ball { width: 56px; height: 56px; border-radius: 50%; position: relative; flex: none;
+  background: linear-gradient(var(--acc) 0 46%, var(--ink) 46% 54%, var(--surf) 54%); box-shadow: inset 0 0 0 3px var(--ink); }
+[data-poke] .pk-ball::after { content: ""; position: absolute; inset: 37%; border-radius: 50%; background: var(--surf); box-shadow: 0 0 0 3px var(--ink); }
+[data-poke] .pk-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+[data-poke] .pk-acts button { height: 36px; padding: 0 14px; display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+[data-poke] .pk-acts .btn-go { order: -1; font-weight: 700; padding: 0 22px; border: 0 !important; }
+[data-poke] .pk-acts .btn-go:disabled { opacity: .5; }
+[data-poke] .pr-art { background: color-mix(in srgb, var(--acc2) 20%, var(--surf2)); color: var(--acc2); }
+@media (prefers-reduced-motion: reduce) { [data-poke] * { transition: none !important; animation: none !important; } }

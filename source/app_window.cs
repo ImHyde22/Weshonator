@@ -220,8 +220,10 @@ class AppForm : Form
             try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(uri) { UseShellExecute = true }); } catch { }
     }
 
-    // borderless window: no frame, over the whole screen of the monitor it's on (like a game's "borderless window");
-    // kept for next time. The page shows its own – and ✕ then (and F11 switches).
+    // borderless window: no frame and no title bar, filling the monitor's work area – a window, not full screen: the taskbar
+    // stays (an auto-hidden one still pops up on the mouse, so the window keeps 1 px free at the bottom: a window covering
+    // the whole monitor counts as full screen for Windows and the taskbar wouldn't come up). Kept for next time. The page
+    // shows its own – and ✕ then (and F11 switches).
     void Borderless(bool on)
     {
         if (on == borderless) { Tell(); return; }
@@ -232,7 +234,9 @@ class AppForm : Form
             {
                 maxBeforeBorderless = WindowState == FormWindowState.Maximized;
                 beforeBorderless = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
-                Rectangle scr = Screen.FromControl(this).Bounds;
+                Screen sc = Screen.FromControl(this);
+                Rectangle scr = sc.WorkingArea;
+                if (scr == sc.Bounds) scr.Height -= 1;
                 WindowState = FormWindowState.Normal;
                 FormBorderStyle = FormBorderStyle.None;
                 Bounds = scr;

@@ -6,6 +6,7 @@ r"""Builds the app from app_template.html + the encounter table and species list
 
     python build_app.py              build both
     python build_app.py --release    also prepare release\ for GitHub (bump APP_VERSION first!)
+    python build_app.py --html       only the page (for dev/preview.html)
 
 The .exe is compiled with the C# compiler that ships with Windows (.NET Framework 4); if it
 isn't found, only the .html is built.
@@ -33,7 +34,7 @@ from vw2_species import NAMES, LEGENDARY
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP_NAME = "Weshonator 3000"
-APP_VERSION = "1.31.0"
+APP_VERSION = "1.32.0"
 REPO = "ImHyde22/Weshonator"
 RELEASE_DIR = os.path.join(HERE, "release")
 RELEASE_ASSET = "Weshonator-3000.exe"                     # no spaces: GitHub would rename it
@@ -142,17 +143,41 @@ def trainer_sprites():
     return out
 
 
+THEMES_DIR = os.path.join(HERE, "themes")
+
+
+def theme_parts():
+    """The Pokémon themes: themes/fonts (bundled OFL fonts, offline) + one CSS and one JS file per theme, put into the page."""
+    css = []
+    with open(os.path.join(THEMES_DIR, "fonts", "fonts.json"), encoding="utf-8") as f:
+        for ft in json.load(f):
+            with open(os.path.join(THEMES_DIR, "fonts", ft["file"]), "rb") as g:
+                b64 = base64.b64encode(g.read()).decode()
+            css.append(f"@font-face{{font-family:'{ft['family']}';font-style:{ft['style']};font-weight:{ft['weight']};font-display:swap;"
+                       f"src:url(data:font/woff2;base64,{b64}) format('woff2')}}")
+    for p in sorted(glob.glob(os.path.join(THEMES_DIR, "*.css"))):
+        with open(p, encoding="utf-8") as f:
+            css.append(f"/* themes/{os.path.basename(p)} */\n" + f.read())
+    js = []
+    for p in sorted(glob.glob(os.path.join(THEMES_DIR, "*.js"))):      # one <script> each: an error in one theme can't stop the others
+        with open(p, encoding="utf-8") as f:
+            js.append(f"<script>/* themes/{os.path.basename(p)} */\n" + f.read().replace("</script", "<\\/script") + "\n</script>")
+    return "<style>\n" + "\n".join(css) + "\n</style>", "\n".join(js)
+
+
 def build_html(icon_uri, data, dex):
     with open(os.path.join(HERE, "app_template.html"), encoding="utf-8") as f:
         html = f.read()
     # (data comes from app_data(): offsets are [script member, offset in member, species]; dex from vw2_dex)
-    for placeholder in ("/*DATA*/null", "/*DEX*/null", "%%ICON%%", "%%VERSION%%"):
+    for placeholder in ("/*DATA*/null", "/*DEX*/null", "%%ICON%%", "%%VERSION%%", "<!--THEMES_CSS-->", "<!--THEMES_JS-->"):
         if placeholder not in html:
             raise SystemExit(f"placeholder {placeholder} missing in app_template.html")
     html = (html.replace("/*DATA*/null", json.dumps(data, separators=(",", ":")))
                 .replace("/*DEX*/null", json.dumps(dex, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/"))
                 .replace("%%ICON%%", icon_uri).replace("%%VERSION%%", APP_VERSION)
                 .replace("/*TRAINERS*/null", json.dumps(trainer_sprites(), separators=(",", ":"))))
+    tcss, tjs = theme_parts()
+    html = html.replace("<!--THEMES_CSS-->", tcss, 1).replace("<!--THEMES_JS-->", tjs, 1)
     with open(OUT_HTML, "w", encoding="utf-8") as f:
         f.write(html)
     print(f"Wrote {OUT_HTML} ({len(html) // 1024} KB, {len(ENCOUNTERS)} encounters)")
@@ -232,6 +257,8 @@ if __name__ == "__main__":
     with open(CLEAN_ROM, "rb") as f:
         dex = dex_data(f.read())
     build_html(make_icon(), data, dex)
+    if "--html" in sys.argv:                                # page only (for dev/preview.html), no exe
+        sys.exit(0)
     build_exe()
     if "--release" in sys.argv:
         make_release()
