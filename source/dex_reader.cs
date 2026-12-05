@@ -72,7 +72,7 @@ static class DexReader
     }
     static readonly object CacheLock = new object();
     public static readonly string[] Supported = { "pokemon-black", "pokemon-white", "pokemon-black-2", "pokemon-white-2",
-        "pokemon-x", "pokemon-y", "pokemon-sun", "pokemon-moon", "pokemon-ultra-sun", "pokemon-ultra-moon" };
+        "pokemon-x", "pokemon-y", "pokemon-omega-ruby", "pokemon-alpha-sapphire", "pokemon-sun", "pokemon-moon", "pokemon-ultra-sun", "pokemon-ultra-moon" };
 
     // ---------------------------------------------------------------------------------------------
     // mods: a LayeredFS folder (code.bin + romfs\…) whose files replace the game's – a randomized run (null = none)
@@ -106,7 +106,7 @@ static class DexReader
 
     // Gen 5 names for the live reader: place names (index = met location), zone id -> place name index (zone headers
     // a/0/1/2, 48 bytes per zone, name at +0x1A), species names. Text file 89 (B/W) / 109 (B2/W2) of a/0/0/2.
-    public class Gen5Names { public string Code; public string[] Places, Species; public int[] ZonePlace; public byte[] ZoneTable; public int[] Routes; public string RouteInfo;
+    public class Gen5Names { public string Code; public ulong Program; public string[] Places, Species; public int[] ZonePlace; public byte[] ZoneTable; public int[] Routes; public string RouteInfo;
         public Dictionary<int, HashSet<int>> Wild = new Dictionary<int, HashSet<int>>();   // Gen 7: place → species in its wild tables
         public List<Trainer7> Trainers = new List<Trainer7>();   // Gen 7: every trainer (to tell from a battle's opponents who it is)
         public List<int[]> Totems = new List<int[]>();           // Gen 7: the totem fights (+ Nihilego, Necrozma): species, form, level, 4 moves
@@ -117,8 +117,12 @@ static class DexReader
     // story characters who are plain "Pokémon Trainer"s. Route trainers (and trial guides) aren't
     static readonly HashSet<string> StoryClasses = new HashSet<string> { "Island Kahuna", "Captain", "Team Skull", "Team Skull Boss",
         "Team Skull Admin", "Aether President", "Aether Branch Chief", "Aether Foundation", "Elite Four", "Champion", "Ultra Recon Squad",
-        "Team Aqua", "Team Galactic", "Team Magma", "Team Plasma", "Team Flare", "Team Rainbow Rocket", "Kantonian Gym", "Pokémon Professor" };
-    static readonly HashSet<string> StoryNames = new HashSet<string> { "Hau", "Gladion", "Sina", "Dexio", "Hapu", "Ryuki", "Lillie", "Guzma", "Plumeria", "Lusamine", "Faba", "Kukui" };
+        "Team Aqua", "Team Galactic", "Team Magma", "Team Plasma", "Team Flare", "Team Rainbow Rocket", "Kantonian Gym", "Pokémon Professor",
+        "Leader", "Successor", "Team Flare Boss",                                                    // these three: X / Y
+        "Leaders", "Aqua Leader", "Magma Leader", "Aqua Admin", "Magma Admin", "Lorekeeper", "Sootopolitan" };   // Omega Ruby / Alpha Sapphire
+    static readonly HashSet<string> StoryNames = new HashSet<string> { "Hau", "Gladion", "Sina", "Dexio", "Hapu", "Ryuki", "Lillie", "Guzma", "Plumeria", "Lusamine", "Faba", "Kukui",
+        "Shauna", "Tierno", "Trevor", "Serena", "Calem", "Sycamore", "AZ",
+        "Brendan", "May", "Wally", "Steven", "Zinnia", "Maxie", "Archie" };                           // the last seven: Omega Ruby / Alpha Sapphire
 
     // trainers: class + team per trainer (as UPR's gen7_offsets: data a/1/0/5 + 6 S/M, a/1/0/6 + 7 US/UM; 0x20 bytes per
     // Pokémon: level +0x0E, species +0x10, form +0x12, moves +0x18); the aura statics (a/1/5/5 / a/1/5/9 file 1, 0x38
@@ -166,7 +170,85 @@ static class DexReader
             n.ZonePlace = new int[zones.Length / 48];
             for (int z = 0; z < n.ZonePlace.Length; z++) n.ZonePlace[z] = zones[z * 48 + 0x1A];
             n.Species = Text.Find(texts.Select(DecodeText5)).Species ?? new string[0];
+            try { Routes5(nds, b2w2, n); } catch (Exception e) { n.RouteInfo = "no wild areas: " + e.Message; }
+            try { Trainers5(nds, texts, b2w2, n); } catch (Exception e) { n.RouteInfo += "; no trainers: " + e.Message; }
             return n;
+        }
+    }
+
+    // the run's game for a Gen 5 ROM: "Black / White" or "Black 2 / White 2" – the run tracker's gifts / legendaries and the
+    // page's fights and level caps are for those. A ROM hack on the same game code (Volt White 2 Redux…) with other trainer
+    // levels gets " (ROM hack)" so none of them shows wrong: the vanilla games' champions are Alder Lv 77 (B/W) and Iris
+    // Lv 59 (B2/W2, Normal mode), checked in White and White 2 (Volt White 2 Redux: Iris Lv 75).
+    public static string Gen5Game(Gen5Names n)
+    {
+        bool b2w2 = n.Code.StartsWith("IRE") || n.Code.StartsWith("IRD");
+        string g = b2w2 ? "Black 2 / White 2" : "Black / White";
+        if (n.Trainers.Count == 0) return g;
+        // Blaze Black 2 / Volt White 2 Redux: Red, Blue and Hilbert are trainers there (not in the games themselves)
+        Func<string, bool> has = name => n.Trainers.Any(t => t.Name == name && t.ClassName == "Pokémon Trainer");
+        if (b2w2 && has("Red") && has("Blue") && has("Hilbert")) return RunTracker.ReduxGame;
+        bool vanilla = n.Trainers.Any(t => t.ClassName == "Champion" && t.Team.Max(m => m[2]) == (b2w2 ? 59 : 77));
+        return vanilla ? g : g + " (ROM hack)";
+    }
+
+    // Gen 5 wild areas: a zone header's encounter file is its byte +0x14 (0xFF: none; the byte after it holds other bits in
+    // Black 2 / White 2) in a/1/2/6 (B/W) / a/1/2/7 (B2/W2). A file is one season (232 bytes) or four: 8 bytes of rates, then
+    // 56 slots of { u16 species | form << 11, u8 min, u8 max } (grass, dark grass, rustling grass, surfing, ripples, fishing,
+    // ripples). The places in zone order (roughly the story's; the page sorts them by its own list), as Gen 7's Routes7.
+    // Checked against White and White 2: every file is used, Route 1 has Lillipup / Patrat, the Relic Castle Sandile / Yamask.
+    static void Routes5(NdsFile nds, bool b2w2, Gen5Names n)
+    {
+        List<byte[]> enc = Narc(nds.File(b2w2 ? "a/1/2/7" : "a/1/2/6"));
+        List<int> places = new List<int>();
+        for (int z = 0; z < n.ZonePlace.Length; z++)
+        {
+            int w = n.ZoneTable[z * 48 + 0x14];
+            if (w == 0xFF || w >= enc.Count || enc[w].Length < 232) continue;
+            int pl = n.ZonePlace[z];
+            HashSet<int> set;
+            if (!n.Wild.TryGetValue(pl, out set)) n.Wild[pl] = set = new HashSet<int>();
+            byte[] e = enc[w];
+            for (int s = 0; s + 232 <= e.Length; s += 232)
+                for (int k = 0; k < 56; k++) { int sp = BitConverter.ToUInt16(e, s + 8 + 4 * k) & 0x7FF; if (sp > 0 && sp <= 649) set.Add(sp); }
+            // (one entry per name: Black 2 / White 2 have two "Victory Road" places)
+            if (set.Count > 0 && !places.Contains(pl) && !places.Any(x => n.Places[x] == n.Places[pl])) places.Add(pl);
+        }
+        n.Routes = places.ToArray();
+        n.RouteInfo = (b2w2 ? "B2/W2" : "B/W") + " encounter files " + enc.Count + ", wild places " + places.Count;
+    }
+
+    // Gen 5 trainers (UPR's Gen5RomHandler): a/0/9/2 + a/0/9/3 (B/W), a/0/9/1 + a/0/9/2 (B2/W2). Data: u8 flags (1 = set moves,
+    // 2 = held items), u8 class, u8 battle type, u8 count; Pokémon: u8 difficulty, u8 gender/ability, u8 level, u8 –,
+    // u16 species, u16 form, [u16 item], [4 x u16 moves]. Names text 190 / 382 (packed), classes 191 / 383 of a/0/0/2
+    // ("⒆⒇ Trainer" = Pokémon Trainer). Checked in White and White 2 (Chili, Cheren, the Elite Four, Hugh = "Rival").
+    static readonly HashSet<string> StoryNames5 = new HashSet<string> { "Cheren", "Bianca", "N", "Rival", "Colress", "Rood", "Alder", "Cynthia", "Lance", "Blue", "Red",
+        "Chili", "Cress", "Cilan", "Hugh" };
+    static void Trainers5(NdsFile nds, List<byte[]> texts, bool b2w2, Gen5Names n)
+    {
+        List<byte[]> trd = Narc(nds.File(b2w2 ? "a/0/9/1" : "a/0/9/2")), trp = Narc(nds.File(b2w2 ? "a/0/9/2" : "a/0/9/3"));
+        int nt = b2w2 ? 382 : 190;
+        string[] names = texts.Count > nt + 1 ? DecodeText5(texts[nt]) : null, classes = texts.Count > nt + 1 ? DecodeText5(texts[nt + 1]) : null;
+        for (int i = 1; i < trd.Count && i < trp.Count; i++)
+        {
+            byte[] d = trd[i], p = trp[i];
+            if (d.Length < 4) continue;
+            Trainer7 t = new Trainer7 { Id = i, Class = d[1] };
+            t.Name = names != null && i < names.Length ? names[i] : "";
+            t.ClassName = classes != null && t.Class < classes.Length ? classes[t.Class].Replace("⒆⒇", "Pokémon").Replace("⑭", "").Replace("⑮", "").Trim() : "";
+            t.Story = StoryClasses.Contains(t.ClassName) || (t.ClassName == "Pokémon Trainer" && StoryNames5.Contains(t.Name));
+            if (t.ClassName == "Pokémon Trainer" && t.Name == "Rival") t.Name = "Hugh";
+            int o = 0;
+            for (int k = 0; k < d[3] && o + 8 <= p.Length; k++)
+            {
+                int lv = p[o + 2], sp = BitConverter.ToUInt16(p, o + 4), form = BitConverter.ToUInt16(p, o + 6);
+                o += 8;
+                if ((d[0] & 2) != 0) o += 2;
+                int[] mv = new int[4];
+                if ((d[0] & 1) != 0 && o + 8 <= p.Length) { for (int m = 0; m < 4; m++) mv[m] = BitConverter.ToUInt16(p, o + 2 * m); o += 8; }
+                t.Team.Add(new int[] { sp, form, lv, mv[0], mv[1], mv[2], mv[3] });
+            }
+            if (t.Team.Count > 0) n.Trainers.Add(t);
         }
     }
 
@@ -229,11 +311,105 @@ static class DexReader
         }
     }
 
+    // Gen 6 names for the live reader (X / Y): the same kinds of things as Gen7 below, from X / Y's files (UPR's
+    // gen6_offsets, pk3DS): text a/0/7/2-9 (place names: an even entry the place, the odd one its part, as in Gen 7);
+    // the encounter archive a/0/1/2 holds one file per zone (LZ11; its wild slots at u32 +0x10 + 0x10: 94 slots of
+    // u16 species | form << 11, u8 min, u8 max – grass, flowers, rough terrain, surf, rock smash, rods, hordes), its last
+    // file the zone table (0x38 bytes per zone, the place at +0x1C); trainers a/0/3/8 (u8 type, u8 class, u8 battle type,
+    // u8 count) + a/0/4/0 (8 bytes per Pokémon: level +2, species +4, form +6; then u16 item if type & 2, 4 moves if
+    // type & 1), names text 21, classes text 20. Checked in Pokémon Y.
+    // Omega Ruby / Alpha Sapphire ("sango"): encounters a/0/1/3 (one file per zone, then the zone table – 0x38 bytes per
+    // zone as X / Y – then one more file); the wild slots at u32 +0x10 + 0xE: 61 slots – grass 12, tall grass 12, 3 unused
+    // (left out: Zorua on Route 101 isn't in the game), surf 5, rock smash 5, rods 3 x 3, hordes 3 x 5 (UPR's ORAS reader);
+    // trainers a/0/3/6 (u8 type, u16 class at +2, u8 count at +7) + a/0/3/8 (as X / Y, each file padded to 4 bytes);
+    // names text 22, classes 21. Checked in Omega Ruby (EU).
+    static Gen5Names Gen6(CxiFile c)
+    {
+        bool oras = c.Title.StartsWith("sango");
+        for (int i = 0; i < 10; i++)
+        {
+            string p = "a/0/7/" + i;
+            if (!c.Has(p)) continue;
+            List<string[]> texts;
+            try { texts = Garc(c.File(p)).Select(b => { try { return DecodeText67(b); } catch { return null; } }).ToList(); } catch { continue; }
+            Text t = Text.Find(texts);
+            if (t.Species == null || t.Moves == null || t.Moves[1] != "Pound") continue;        // the English archive
+            string[] raw = texts.FirstOrDefault(l => l != null && l.Length > 100 && l[2] == "Mystery Zone" && l[8] == "Route 1");
+            if (raw == null) throw new InvalidDataException("no place names found in this game");
+            string[] places = new string[raw.Length];
+            for (int k = 0; k < raw.Length; k++)
+                places[k] = k % 2 == 0 && k + 1 < raw.Length && raw[k + 1].Length > 0 ? raw[k] + " (" + raw[k + 1] + ")" : raw[k];
+            Gen5Names n = new Gen5Names { Code = c.Title, Program = c.ProgramId, Places = places, Species = t.Species };
+            List<byte[]> enc = Garc(c.File(oras ? "a/0/1/3" : "a/0/1/2"));
+            int zoneFiles = enc.Count - (oras ? 2 : 1);
+            byte[] zones = enc[zoneFiles];
+            n.ZonePlace = new int[zones.Length / 0x38];
+            for (int z = 0; z < n.ZonePlace.Length; z++) n.ZonePlace[z] = BitConverter.ToUInt16(zones, z * 0x38 + 0x1C) & 0x1FF;
+            List<int> routes = new List<int>();
+            for (int z = 0; z < zoneFiles && z < n.ZonePlace.Length; z++)
+                try
+                {
+                    byte[] b = enc[z];
+                    if (b.Length > 4 && b[0] == 0x11) b = Lz.Decompress(b);
+                    if (b.Length < 0x14) continue;
+                    int off = BitConverter.ToInt32(b, 0x10) + (oras ? 0xE : 0x10), slots = oras ? 61 : 94;
+                    if (off < 0x14 || b.Length - off < slots * 4) continue;
+                    HashSet<int> set = new HashSet<int>();
+                    for (int k = 0; k < slots; k++)
+                    {
+                        if (oras && k >= 24 && k < 27) continue;
+                        int sp = BitConverter.ToUInt16(b, off + 4 * k) & 0x7FF;
+                        if (sp > 0 && sp <= 721) set.Add(sp);
+                    }
+                    if (set.Count == 0) continue;
+                    int place = n.ZonePlace[z];
+                    HashSet<int> had;
+                    if (!n.Wild.TryGetValue(place, out had)) n.Wild[place] = had = new HashSet<int>();
+                    had.UnionWith(set);
+                    if (!routes.Contains(place)) routes.Add(place);
+                }
+                catch { }
+            n.Routes = routes.ToArray();
+            n.RouteInfo = (oras ? "Omega Ruby / Alpha Sapphire" : "X / Y") + " encounter files " + zoneFiles + ", zones " + n.ZonePlace.Length;
+            try
+            {
+                List<byte[]> trd = Garc(c.File(oras ? "a/0/3/6" : "a/0/3/8")), trp = Garc(c.File(oras ? "a/0/3/8" : "a/0/4/0"));
+                int ni = oras ? 22 : 21;
+                string[] names = texts.Count > ni ? texts[ni] : null, classes = texts.Count > ni - 1 ? texts[ni - 1] : null;
+                for (int k = 1; k < trd.Count && k < trp.Count; k++)
+                {
+                    byte[] d = trd[k], pk = trp[k];
+                    if (d.Length < (oras ? 8 : 4)) continue;
+                    int type = d[0], size = 8 + ((type & 2) != 0 ? 2 : 0) + ((type & 1) != 0 ? 8 : 0), mv = (type & 2) != 0 ? 10 : 8;
+                    int count = oras ? d[7] : d[3];
+                    Trainer7 tr = new Trainer7 { Id = k, Class = oras ? BitConverter.ToUInt16(d, 2) : d[1] };
+                    tr.Name = names != null && k < names.Length ? names[k] : "";
+                    tr.ClassName = classes != null && tr.Class < classes.Length ? classes[tr.Class] : "";
+                    tr.Story = StoryClasses.Contains(tr.ClassName) || (tr.ClassName == "Pokémon Trainer" && StoryNames.Contains(tr.Name));
+                    for (int m = 0; m < count && (m + 1) * size <= pk.Length; m++)
+                    {
+                        int o = m * size;
+                        bool moves = (type & 1) != 0;
+                        tr.Team.Add(new int[] { BitConverter.ToUInt16(pk, o + 4), BitConverter.ToUInt16(pk, o + 6), BitConverter.ToUInt16(pk, o + 2),
+                            moves ? BitConverter.ToUInt16(pk, o + mv) : 0, moves ? BitConverter.ToUInt16(pk, o + mv + 2) : 0,
+                            moves ? BitConverter.ToUInt16(pk, o + mv + 4) : 0, moves ? BitConverter.ToUInt16(pk, o + mv + 6) : 0 });
+                    }
+                    if (tr.Team.Count > 0) n.Trainers.Add(tr);
+                }
+                n.RouteInfo += "; trainers " + n.Trainers.Count + " (story: " + string.Join(", ", n.Trainers.Where(x => x.Story).Select(x => x.Name).Distinct()) + ")";
+            }
+            catch (Exception e) { n.RouteInfo += "; trainers: " + e.Message; }
+            return n;
+        }
+        throw new InvalidDataException("no English text found in this game");
+    }
+
     public static Gen5Names Gen7(string path, string mods)
     {
         using (FileStream f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
         {
             CxiFile c = new CxiFile(f) { Mods = mods };
+            if (c.Title.StartsWith("kujira") || c.Title.StartsWith("sango")) return Gen6(c);
             for (int i = 0; i < 10; i++)
             {
                 string p = "a/0/3/" + i;
@@ -249,7 +425,7 @@ static class DexReader
                     places[k] = k % 2 == 0 && k + 1 < raw.Length && raw[k + 1].Length > 0 ? raw[k] + " (" + raw[k + 1] + ")" : raw[k];
                 byte[] zones = Garc(c.File("a/0/7/7"))[0];
                 if (zones.Length > 4 && zones[0] == 0x11) zones = Lz.Decompress(zones);       // LZ11-packed
-                Gen5Names n = new Gen5Names { Code = c.Title, Places = places, Species = t.Species };
+                Gen5Names n = new Gen5Names { Code = c.Title, Program = c.ProgramId, Places = places, Species = t.Species };
                 n.ZonePlace = new int[zones.Length / 0x54];
                 for (int z = 0; z < n.ZonePlace.Length; z++) n.ZonePlace[z] = BitConverter.ToInt32(zones, z * 0x54 + 0x1C);
                 try { n.Routes = Routes7(c, n.ZonePlace, n.Wild, out n.RouteInfo); } catch (Exception e) { n.RouteInfo = "routes: " + e.Message; }
@@ -375,11 +551,16 @@ static class DexReader
     static Dictionary<string, object> Extract3ds(FileStream f, string mods)
     {
         CxiFile c = new CxiFile(f) { Mods = mods };
-        bool xy = c.Title.StartsWith("kujira");                             // X/Y; Gen 7 is "niji…" / "momiji"
-        if (c.Title.StartsWith("sango")) throw new InvalidDataException("Omega Ruby / Alpha Sapphire isn't supported yet");
+        bool oras = c.Title.StartsWith("sango");                            // Omega Ruby / Alpha Sapphire
+        bool xy = c.Title.StartsWith("kujira") || oras;                     // Gen 6 (X/Y, OR/AS); Gen 7 is "niji…" / "momiji"
         List<byte[]> personal, learn, moves;
         Text text = null;
-        if (xy)
+        if (oras)
+        {   // ORAS (pk3DS / UPR gen6_offsets): personal a/1/9/5 (0x50 a species: X / Y's + the move tutor bits), level-up a/1/9/1,
+            // evolutions a/1/9/2, moves a/1/8/9 (one packed file, as Gen 7)
+            personal = Garc(c.File("a/1/9/5")); learn = Garc(c.File("a/1/9/1")); moves = Mini(Garc(c.File("a/1/8/9"))[0]);
+        }
+        else if (xy)
         {
             personal = Garc(c.File("a/2/1/8")); learn = Garc(c.File("a/2/1/4")); moves = Garc(c.File("a/2/1/2"));
         }
@@ -412,13 +593,31 @@ static class DexReader
         if (xy)
         {
             int at = Find(code, new byte[] { 0xD4, 0x00, 0xAE, 0x02, 0xAF, 0x02, 0xB0, 0x02 });   // TM01-92, HM01-05, TM93-100
-            if (at >= 0)
+            if (at >= 0 && !oras)
             {
                 int[] raw = Words(code, at + 8, 105);
                 for (int i = 0; i < 100; i++) tms.Add(new object[] { "TM" + (i + 1).ToString("00"), raw[i < 92 ? i : i + 5] });
                 for (int i = 0; i < 5; i++) tms.Add(new object[] { "HM" + (i + 1).ToString("00"), raw[92 + i] });
             }
+            else if (at >= 0)
+            {   // ORAS: TM01-92, HM01-06, TM93-100, HM07 (Dive) – the personal bits are TM01-100 then HM01-07
+                int[] raw = Words(code, at + 8, 107);
+                for (int i = 0; i < 100; i++) tms.Add(new object[] { "TM" + (i + 1).ToString("00"), raw[i < 92 ? i : i + 6] });
+                for (int i = 0; i < 7; i++) tms.Add(new object[] { "HM" + (i + 1).ToString("00"), raw[i < 6 ? 92 + i : 106] });
+            }
             tutors.Add(new object[] { "Special tutor", SpecialTutors.Take(7).ToArray(), null, "Free" }); tutorBits.Add(new[] { 0x38, 7 });
+            if (oras)
+            {   // the four Battle Resort move tutors (BP): four lists of moves, each ended by 622, in code.bin; personal bits 0x40 / 44 / 48 / 4C
+                int bp = Find(code, U16s(450, 343, 162, 530));
+                for (int g = 0; bp >= 0 && g < 4; g++)
+                {
+                    List<int> list = new List<int>();
+                    while (bp + 1 < code.Length && list.Count < 32) { int m = BitConverter.ToUInt16(code, bp); bp += 2; if (m == 622 || m == 0 || m >= moves.Count) break; list.Add(m); }
+                    if (list.Count == 0) break;
+                    tutors.Add(new object[] { "Battle Resort move tutor " + (g + 1), list.ToArray(), null, "BP" });
+                    tutorBits.Add(new[] { 0x40 + 4 * g, list.Count });
+                }
+            }
         }
         else
         {
@@ -456,8 +655,8 @@ static class DexReader
         int count = xy ? 721 : usum ? 807 : 802;
         string[] types = Types5.Concat(new[] { "Fairy" }).ToArray();
         Dictionary<string, object> d = Build(text, personal, entry, learn, moves, tms, tutors, tutorBits, count, types, FormNames67(),
-                     xy ? "X / Y" : usum ? "Ultra Sun / Ultra Moon" : "Sun / Moon");
-        d["evos"] = xy ? Evolutions(Garc(c.File("a/2/1/5")), 8, 6, count, false)
+                     oras ? "Omega Ruby / Alpha Sapphire" : xy ? "X / Y" : usum ? "Ultra Sun / Ultra Moon" : "Sun / Moon");
+        d["evos"] = xy ? Evolutions(Garc(c.File(oras ? "a/1/9/2" : "a/2/1/5")), 8, 6, count, false)
                        : Evolutions(Garc(c.File("a/0/1/4")), 8, 8, count, true);
         object chart = TypeChart(code, 18);
         if (chart != null) d["typechart"] = chart;                         // X/Y: not in code.bin → page uses the standard chart
@@ -651,6 +850,17 @@ static class DexReader
                 int key = enc[n - 1] ^ 0xFFFF;
                 int[] dec = new int[n];
                 for (int j = n - 1; j >= 0; j--) { dec[j] = enc[j] ^ key; key = ((key >> 3) | (key << 13)) & 0xFFFF; }
+                if (n > 0 && dec[0] == 0xF100)
+                {   // a packed line (trainer names): 9-bit characters, 0x1FF ends it (UPR's PPTxtHandler)
+                    List<int> ch9 = new List<int>(); int cont = 0, bits = 0; bool end = false;
+                    for (int j = 1; j < n && !end; j++)
+                    {
+                        cont |= dec[j] << bits; bits += 16;
+                        while (bits >= 9 && !end) { bits -= 9; int c9 = cont & 0x1FF; cont >>= 9; if (c9 == 0x1FF) end = true; else ch9.Add(c9); }
+                    }
+                    ch9.Add(0xFFFF);
+                    dec = ch9.ToArray(); n = dec.Length;
+                }
                 StringBuilder s = new StringBuilder();
                 for (int j = 0; j < n; j++)
                 {

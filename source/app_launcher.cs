@@ -111,6 +111,13 @@ static class Program
                 File.WriteAllText(args[3] + ".txt", msg, new UTF8Encoding(false));
                 return 0;
             }
+            if (args.Length >= 3 && args[0] == "--options-test")    // testing: Battle style Set + Text speed Fast into a save copy
+            {
+                string msg;
+                try { msg = "OK " + (SaveEditor.SetOptions7(args[1], true, true) ?? "null"); } catch (Exception e) { msg = "FAIL " + e; }
+                File.WriteAllText(args[2], msg, new UTF8Encoding(false));
+                return 0;
+            }
             if (args.Length >= 3 && args[0] == "--save-test")       // testing: save editor round trip (writes nothing)
             {
                 string msg;
@@ -557,8 +564,9 @@ static class Sync
                     else if (path == "/restart") { status = 200; body = Watcher.RestartGame(); }
                     else if (path == "/newrun")
                     {
-                        string name, kind, lib, intro; args.TryGetValue("name", out name); args.TryGetValue("kind", out kind); args.TryGetValue("lib", out lib); args.TryGetValue("introId", out intro);
-                        status = 200; body = Watcher.NewRun(name, kind, lib, intro);
+                        string name, kind, lib, intro, opts; args.TryGetValue("name", out name); args.TryGetValue("kind", out kind); args.TryGetValue("lib", out lib); args.TryGetValue("introId", out intro);
+                        args.TryGetValue("opts", out opts);
+                        status = 200; body = Watcher.NewRun(name, kind, lib, intro, null, opts);
                     }
                     else if (path == "/library") { status = 200; body = Watcher.Library(); }
                     else if (path == "/library/add") { status = 200; body = Watcher.LibraryAdd(); }
@@ -1218,7 +1226,7 @@ static partial class Watcher
     // ---- runs for the Pokédex tab --------------------------------------------------------------
     static readonly Dictionary<string, string> GameNames = new Dictionary<string, string> {
         { "pokemon-black", "Black" }, { "pokemon-white", "White" }, { "pokemon-black-2", "Black 2" },
-        { "pokemon-white-2", "White 2" }, { "pokemon-x", "X" }, { "pokemon-y", "Y" }, { "pokemon-sun", "Sun" },
+        { "pokemon-white-2", "White 2" }, { "pokemon-x", "X" }, { "pokemon-y", "Y" }, { "pokemon-omega-ruby", "Omega Ruby" }, { "pokemon-alpha-sapphire", "Alpha Sapphire" }, { "pokemon-sun", "Sun" },
         { "pokemon-moon", "Moon" }, { "pokemon-ultra-sun", "Ultra Sun" }, { "pokemon-ultra-moon", "Ultra Moon" } };
 
     class RunInfo { public string Id, Dir, Name, Game, Slot, Rom, Log, GameId, Base, Lib, Chain; public DateTime Active; public bool Own, Vw2; }
@@ -1284,7 +1292,7 @@ static partial class Watcher
     }
 
     // ---- new run (no souldew needed): pick a DS ROM, it's copied into <Home>\runs\<id>\ and patched like the ROMs tab says ----
-    public static string NewRun(string name, string kind, string lib = null, string introId = null, string chain = null)      // kind: "vw2" = it's Volt White 2 Redux, else detect; lib: a game from the library
+    public static string NewRun(string name, string kind, string lib = null, string introId = null, string chain = null, string opts = null)      // kind: "vw2" = it's Volt White 2 Redux, else detect; lib: a game from the library
     {
         string picked = null;
         if (!string.IsNullOrEmpty(lib))
@@ -1320,6 +1328,12 @@ static partial class Watcher
             string msg;
             if (vw2 && s.AutoPatch) { if (Patcher.PatchFile(rom, s, out msg)) notes.Add(msg); else notes.Add("not randomized: " + msg); }
             if (!vw2 && s.RomAny && RomPatcher.Patch(rom, s.RomFriendship, s.RomFastEggs, s.RomRareCandies, false, out msg)) notes.Add(msg);
+            if (opts != null)
+            {   // the run's in-game switches (as a 3DS run's extras): kept set while playing / applied when the game starts
+                string[] o = opts.Split(',');
+                RomPatcher.SetRunSwitch(dir, "battleset", o.Contains("set")); RomPatcher.SetRunSwitch(dir, "textfast", o.Contains("fast"));
+                RomPatcher.SetRunSwitch(dir, "lowexp", o.Contains("exp"));
+            }
             Dictionary<string, object> game = new Dictionary<string, object> { { "id", ids[code] } };
             if (vw2) game["hackId"] = "volt-white-2-redux";
             File.WriteAllText(Path.Combine(dir, "run.json"), Json.Serialize(new Dictionary<string, object> {

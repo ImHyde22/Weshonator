@@ -100,6 +100,8 @@ static partial class Watcher
     static readonly Dictionary<string, GameKind> TitleIds = new Dictionary<string, GameKind> {
         { "0004000000055D00", new GameKind { Id = "pokemon-x", Name = "Pokémon X", Art = "3DS|Pokemon X (USA) (En,Ja,Fr,De,Es,It,Ko)" } },
         { "0004000000055E00", new GameKind { Id = "pokemon-y", Name = "Pokémon Y", Art = "3DS|Pokemon Y (USA) (En,Ja,Fr,De,Es,It,Ko)" } },
+        { "000400000011C400", new GameKind { Id = "pokemon-omega-ruby", Name = "Pokémon Omega Ruby", Art = "3DS|Pokemon Omega Ruby (USA) (En,Ja,Fr,De,Es,It,Ko)" } },
+        { "000400000011C500", new GameKind { Id = "pokemon-alpha-sapphire", Name = "Pokémon Alpha Sapphire", Art = "3DS|Pokemon Alpha Sapphire (USA) (En,Ja,Fr,De,Es,It,Ko)" } },
         { "0004000000164800", new GameKind { Id = "pokemon-sun", Name = "Pokémon Sun", Art = "3DS|Pokemon Sun (USA) (En,Ja,Fr,De,Es,It,Zh,Ko)" } },
         { "0004000000175E00", new GameKind { Id = "pokemon-moon", Name = "Pokémon Moon", Art = "3DS|Pokemon Moon (USA) (En,Ja,Fr,De,Es,It,Zh,Ko)" } },
         { "00040000001B5000", new GameKind { Id = "pokemon-ultra-sun", Name = "Pokémon Ultra Sun", Art = "3DS|Pokemon Ultra Sun (USA) (En,Ja,Fr,De,Es,It,Zh,Ko)" } },
@@ -184,8 +186,7 @@ static partial class Watcher
                 tid = ProgramId(picked, out start, out size);
                 if (tid == null) return Err("That file isn't a 3DS game.");
                 if (!TitleIds.TryGetValue(tid, out kind))
-                    return Err(tid == "000400000011C400" || tid == "000400000011C500" ? "Omega Ruby / Alpha Sapphire isn't supported yet."
-                                                                                       : "That's not a Pokémon game Weshonator knows (title " + tid + ").");
+                    return Err("That's not a Pokémon game Weshonator knows (title " + tid + ").");
                 ext = ".cxi";
             }
             string id = vw2 ? "volt-white-2-redux" : kind.Id;
@@ -311,6 +312,7 @@ static partial class Watcher
                 p["upr"] = Get(rando, "upr"); p["tweaks"] = Get(rando, "tweaks"); p["extras"] = Get(rando, "extras");
                 if (mode == "same") p["seed"] = Get(rando, "seed");
             }
+            else p["dsOpts"] = RomPatcher.DsOpts(r.Dir);            // a DS run: Set / Fast / 1 EXP go to the partner too
             Friends.PublishPlan(l.RoomId, p);
         }
         catch (Exception e) { Log.Write("room plan: " + e.Message); }
@@ -335,7 +337,7 @@ static partial class Watcher
             string name = ((Get(p, "runName") as string) ?? (string)g["name"]).Trim();
             if (Runs().Any(x => x.Name == name || Regex.IsMatch(x.Name, "^" + Regex.Escape(name) + @"\s+#\d+$"))) name = name + " #" + NextAttempt(name);
             string res;
-            if (Get(p, "ds") is bool && (bool)p["ds"]) res = NewRun(name, null, (string)g["id"]);
+            if (Get(p, "ds") is bool && (bool)p["ds"]) res = NewRun(name, null, (string)g["id"], null, null, Get(p, "dsOpts") as string);
             else
             {
                 if ((bool)g["ds"]) return Err("Your copy of " + g["name"] + " is a DS game – theirs was randomized for 3DS.");
@@ -840,7 +842,7 @@ static partial class Watcher
             {
                 string name = Regex.Replace(r.Name, @"\s+#\d+$", "");
                 int n = NextAttempt(name);
-                res = NewRun(name + " #" + n, null, lib, intro ? "picked" : null, r.Chain ?? r.Id);
+                res = NewRun(name + " #" + n, null, lib, intro ? "picked" : null, r.Chain ?? r.Id, RomPatcher.DsOpts(r.Dir));
             }
             else return Err("This run's game isn't in your library – add it on the Play page first.");
             Dictionary<string, object> d = Json.Deserialize<Dictionary<string, object>>(res);

@@ -38,6 +38,7 @@ class RunData
     public List<int> CheatBalls = new List<int>();             // balls the cheat menu gave (they don't start the run)
     public List<LinkRec> Links = new List<LinkRec>();          // links drawn by hand (both players' lists count)
     public List<string> Beaten = new List<string>();           // boss fights ticked off (level caps)
+    public bool Challenge;                                     // Redux: Challenge Mode (seen in a fight, or set by hand)
     public List<CustomPlace> Custom = new List<CustomPlace>();  // encounters named by hand
 }
 
@@ -48,6 +49,20 @@ class RunTracker
     public readonly string Key;                                 // the run id (souldew run) or a short hash of the ROM path
     readonly string file;
     readonly DexReader.Gen5Names names;
+    bool challengeSeen;
+    Dictionary<string, int> storyLevels;
+    // Redux: every story trainer's strongest level, by trainer number – the page's fights take their levels from it, so a
+    // newer Redux version with other levels stays right
+    public Dictionary<string, int> StoryLevels()
+    {
+        if (storyLevels == null)
+        {
+            storyLevels = new Dictionary<string, int>();
+            foreach (DexReader.Trainer7 t in names.Trainers)
+                if (t.Story && t.Team.Count > 0) storyLevels[t.Id.ToString()] = t.Team.Max(m => m[2]);
+        }
+        return storyLevels;
+    }
     public readonly object Lock = new object();
     public LiveState Last;                                      // last good read (for the sidebar)
     public int Version;
@@ -130,10 +145,10 @@ class RunTracker
         return id >= 0 && id < names.Places.Length && names.Places[id].Length > 0 ? names.Places[id] : "Place " + id;
     }
 
-    // ---- encounters that aren't a route: fossils, legendary statics (Ultra Sun / Ultra Moon), named by hand. Fixed ids,
+    // ---- encounters that aren't a route: fossils, legendary statics and gifts (per game), named by hand. Fixed ids,
     // so both players' lists line up: fossils 20000 + k, legendaries 30000 + k, own ones 40000 + a hash of the name
     public const int SpecialBase = 20000;
-    public class Special { public int Id, Species; public string Name, Kind, Where, Match; }
+    public class Special { public int Id, Species; public string Name, Kind, Where, Match; public int[] Alt; }   // Alt: the same encounter as another species (version, choice)
     static readonly Special[] Fossils = new[] {
         F(0, "Old Amber", 142, "Aerodactyl"), F(1, "Helix Fossil", 138, "Omanyte"), F(2, "Dome Fossil", 140, "Kabuto"), F(3, "Root Fossil", 345, "Lileep"),
         F(4, "Claw Fossil", 347, "Anorith"), F(5, "Skull Fossil", 408, "Cranidos"), F(6, "Armor Fossil", 410, "Shieldon"), F(7, "Cover Fossil", 564, "Tirtouga"),
@@ -169,17 +184,292 @@ class RunTracker
             add(null, sp, "Ultra Wormhole · Ultra Space Wilds", "Ultra Space");
         return l.ToArray();
     }
+
+    // ---- Sun / Moon
+    static readonly Special[] FossilsSm = new[] {   // bought in Konikoni City (Olivia's shop), revived on Route 8; same ids as the USUM list
+        FX(5, "Skull Fossil", 408, "Sun · bought in Konikoni City · Fossil Restoration Center (Route 8) · normally Cranidos"),
+        FX(7, "Cover Fossil", 564, "Sun · bought in Konikoni City · Fossil Restoration Center (Route 8) · normally Tirtouga"),
+        FX(6, "Armor Fossil", 410, "Moon · bought in Konikoni City · Fossil Restoration Center (Route 8) · normally Shieldon"),
+        FX(8, "Plume Fossil", 566, "Moon · bought in Konikoni City · Fossil Restoration Center (Route 8) · normally Archen") };
+    static Special FX(int k, string item, int sp, string where) { return new Special { Id = 20000 + k, Species = sp, Name = item, Kind = "fossil", Where = where, Match = "" }; }
+
+    static Special[] BuildLegendsSm()
+    {
+        List<Special> l = new List<Special>();
+        Action<string, int, string, string> add = (name, sp, where, match) => l.Add(new Special { Id = 30000 + l.Count, Species = sp, Name = name, Kind = "legend", Where = where, Match = match });
+        add("Eevee (egg)", 133, "Gift egg · Pokémon Nursery, Paniola Ranch", "");
+        add("Solgaleo / Lunala", 791, "Story · Altar of the Sunne / Moone · Lv 55", "Altar of the");
+        add("Aerodactyl", 142, "Gift · Seafolk Village (Huntail boat) · Lv 40", "Seafolk Village");
+        add("Tapu Koko", 785, "After the Champion fight · Ruins of Conflict · Lv 60", "Ruins of Conflict");
+        add("Tapu Lele", 786, "After the story · Ruins of Life · Lv 60", "Ruins of Life");
+        add("Tapu Bulu", 787, "After the story · Ruins of Abundance · Lv 60", "Ruins of Abundance");
+        add("Tapu Fini", 788, "After the story · Ruins of Hope · Lv 60", "Ruins of Hope");
+        add("Type: Null", 772, "Gift from Gladion after the story · Aether Paradise · Lv 40", "Aether Paradise");
+        add("Porygon", 137, "Gift after the story · Aether House (Route 15) · Lv 30", "Route 15");
+        add("Cosmog", 789, "After the story · Lake of the Sunne / Moone (through the altar's rift)", "Lake of the");
+        add("Nihilego", 793, "Ultra Beast quest · Wela Volcano Park or Diglett's Tunnel · Lv 55", "Wela Volcano Park|Diglett");
+        add("Buzzwole", 794, "Ultra Beast quest (Sun) · Melemele Meadow · Lv 65", "Melemele Meadow");
+        add("Pheromosa", 795, "Ultra Beast quest (Moon) · Verdant Cavern · Lv 60", "Verdant Cavern");
+        add("Xurkitree", 796, "Ultra Beast quest · Lush Jungle and Memorial Hill · Lv 65", "Lush Jungle|Memorial Hill");
+        add("Kartana", 798, "Ultra Beast quest (Sun) · Malie Garden and Route 17 · Lv 60", "Malie Garden|Route 17");
+        add("Celesteela", 797, "Ultra Beast quest (Moon) · Malie Garden and Haina Desert · Lv 65", "Malie Garden|Haina Desert");
+        add("Guzzlord", 799, "Ultra Beast quest · Resolution Cave · Lv 70", "Resolution Cave");
+        add("Necrozma", 800, "After the Ultra Beast quest · Ten Carat Hill (Farthest Hollow) · Lv 75", "Ten Carat Hill|Farthest Hollow");
+        add("Zygarde", 718, "Zygarde Cube (cells) · assembled on Route 16", "");
+        add("Magearna", 801, "QR code gift · picked up in Hau'oli City", "");
+        return l.ToArray();
+    }
+
+    // ---- X / Y
+    static readonly Special[] FossilsXy = new[] {   // revived in the Ambrette Town Fossil Lab; same ids as the USUM list
+        FX(9, "Jaw Fossil", 696, "Glittering Cave (pick one of the two) · Ambrette Town Fossil Lab · normally Tyrunt"),
+        FX(10, "Sail Fossil", 698, "Glittering Cave (pick one of the two) · Ambrette Town Fossil Lab · normally Amaura"),
+        FX(0, "Old Amber", 142, "After the Elite Four · Rock Smash in Glittering Cave · normally Aerodactyl"),
+        FX(1, "Helix Fossil", 138, "Y · after the Elite Four · Rock Smash in Glittering Cave · normally Omanyte"),
+        FX(2, "Dome Fossil", 140, "Y · after the Elite Four · Rock Smash in Glittering Cave · normally Kabuto"),
+        FX(3, "Root Fossil", 345, "X · after the Elite Four · Rock Smash in Glittering Cave · normally Lileep"),
+        FX(4, "Claw Fossil", 347, "X · after the Elite Four · Rock Smash in Glittering Cave · normally Anorith"),
+        FX(5, "Skull Fossil", 408, "After the Elite Four · Rock Smash in Glittering Cave · normally Cranidos"),
+        FX(6, "Armor Fossil", 410, "After the Elite Four · Rock Smash in Glittering Cave · normally Shieldon"),
+        FX(7, "Cover Fossil", 564, "After the Elite Four · Rock Smash in Glittering Cave · normally Tirtouga"),
+        FX(8, "Plume Fossil", 566, "After the Elite Four · Rock Smash in Glittering Cave · normally Archen") };
+
+    static Special[] BuildLegendsXy()
+    {
+        List<Special> l = new List<Special>();
+        Action<string, int, string, string> add = (name, sp, where, match) => l.Add(new Special { Id = 30000 + l.Count, Species = sp, Name = name, Kind = "legend", Where = where, Match = match });
+        add("Kanto starter", 1, "Gift from Professor Sycamore · Lumiose City · Lv 10 (Bulbasaur, Charmander or Squirtle)", "Lumiose City");
+        add("Snorlax", 143, "Asleep on the bridge (Poké Flute) · Route 7 · Lv 15", "Route 7");
+        add("Lucario", 448, "Gift from Korrina · Tower of Mastery · Lv 32", "Tower of Mastery");
+        add("Lapras", 131, "Gift · Route 12 · Lv 30", "");
+        add("Xerneas / Yveltal", 716, "Story · Team Flare Secret HQ · Lv 50", "Team Flare Secret HQ");
+        add("Articuno / Zapdos / Moltres", 144, "Roams after the story, then Sea Spirit's Den · Lv 70 (Chespin: Articuno, Fennekin: Zapdos, Froakie: Moltres)", "Sea Spirit");
+        add("Zygarde", 718, "After the story · Terminus Cave · Lv 70", "Terminus Cave");
+        add("Mewtwo", 150, "After the story · Unknown Dungeon (Pokémon Village) · Lv 70", "Unknown Dungeon");
+        return l.ToArray();
+    }
+    // ---- Black / White and Black 2 / White 2 (Serebii's gift / legendary pages, levels as in the games; the fossils are
+    // revived in the Nacrene City museum). Version-only ones say so; one encounter for both versions' species (Alt).
+    static readonly Special[] FossilsBw = new[] {
+        FX(7, "Cover Fossil", 564, "Relic Castle (pick it or the Plume Fossil) · Nacrene City museum · normally Tirtouga"),
+        FX(8, "Plume Fossil", 566, "Relic Castle (pick it or the Cover Fossil) · Nacrene City museum · normally Archen"),
+        FX(1, "Helix Fossil", 138, "After the National Dex · Twist Mountain (a man, one a day) · normally Omanyte"),
+        FX(2, "Dome Fossil", 140, "After the National Dex · Twist Mountain (a man, one a day) · normally Kabuto"),
+        FX(0, "Old Amber", 142, "After the National Dex · Twist Mountain (a man, one a day) · normally Aerodactyl"),
+        FX(3, "Root Fossil", 345, "After the National Dex · Twist Mountain (a man, one a day) · normally Lileep"),
+        FX(4, "Claw Fossil", 347, "After the National Dex · Twist Mountain (a man, one a day) · normally Anorith"),
+        FX(5, "Skull Fossil", 408, "After the National Dex · Twist Mountain (a man, one a day) · normally Cranidos"),
+        FX(6, "Armor Fossil", 410, "After the National Dex · Twist Mountain (a man, one a day) · normally Shieldon") };
+    static readonly Special[] FossilsB2w2 = new[] {
+        FX(7, "Cover Fossil", 564, "From Lenora (pick it or the Plume Fossil) · Nacrene City museum · normally Tirtouga"),
+        FX(8, "Plume Fossil", 566, "From Lenora (pick it or the Cover Fossil) · Nacrene City museum · normally Archen"),
+        FX(1, "Helix Fossil", 138, "Twist Mountain (a man, one a day) · Nacrene City museum · normally Omanyte"),
+        FX(2, "Dome Fossil", 140, "Twist Mountain (a man, one a day) · Nacrene City museum · normally Kabuto"),
+        FX(0, "Old Amber", 142, "Twist Mountain (a man, one a day) · Nacrene City museum · normally Aerodactyl"),
+        FX(3, "Root Fossil", 345, "Twist Mountain (a man, one a day) · Nacrene City museum · normally Lileep"),
+        FX(4, "Claw Fossil", 347, "Twist Mountain (a man, one a day) · Nacrene City museum · normally Anorith"),
+        FX(5, "Skull Fossil", 408, "Twist Mountain (a man, one a day) · Nacrene City museum · normally Cranidos"),
+        FX(6, "Armor Fossil", 410, "Twist Mountain (a man, one a day) · Nacrene City museum · normally Shieldon") };
+    static Special[] BuildLegendsBw()
+    {
+        List<Special> l = new List<Special>();
+        Action<string, int, string, string, int[]> add = (name, sp, where, match, alt) => l.Add(new Special { Id = 30000 + l.Count, Species = sp, Name = name, Kind = "legend", Where = where, Match = match, Alt = alt });
+        add("Elemental monkey", 511, "Gift · Dreamyard · Lv 10 (Pansage, Pansear or Panpour – the one strong against your starter)", "Dreamyard", new[] { 513, 515 });
+        add("Magikarp", 129, "Bought for ₽500 · Marvelous Bridge · Lv 5", "Marvelous Bridge", null);
+        add("Larvesta (egg)", 636, "Gift egg · Route 18 (a house)", "", null);
+        add("Zorua", 570, "Gift (needs the Celebi event) · Castelia City · Lv 10", "", null);
+        add("Reshiram / Zekrom", 643, "Story · N's Castle · Lv 50 (Black: Reshiram, White: Zekrom)", "N's Castle|Dragonspiral", new[] { 644 });
+        add("Cobalion", 638, "Static · Mistralton Cave (Guidance Chamber) · Lv 42", "Mistralton Cave|Guidance Chamber", null);
+        add("Terrakion", 639, "Static · Victory Road (Trial Chamber) · Lv 42", "Victory Road|Trial Chamber", null);
+        add("Virizion", 640, "Static · Pinwheel Forest (Rumination Field) · Lv 42", "Pinwheel Forest|Rumination Field", null);
+        add("Tornadus / Thundurus", 641, "Roams Unova after the Route 7 event · Lv 40 (Black: Tornadus, White: Thundurus)", "Route", new[] { 642 });
+        add("Volcarona", 637, "Static after the story · Relic Castle · Lv 70", "Relic Castle", null);
+        add("Kyurem", 646, "Static after the story · Giant Chasm · Lv 75", "Giant Chasm", null);
+        add("Landorus", 645, "After the story, with Tornadus and Thundurus · Abundant Shrine · Lv 70", "Abundant Shrine", null);
+        add("Victini", 494, "Event (Liberty Pass) · Liberty Garden · Lv 15", "Liberty Garden", null);
+        return l.ToArray();
+    }
+    static Special[] BuildLegendsB2w2()
+    {
+        List<Special> l = new List<Special>();
+        Action<string, int, string, string, int[]> add = (name, sp, where, match, alt) => l.Add(new Special { Id = 30000 + l.Count, Species = sp, Name = name, Kind = "legend", Where = where, Match = match, Alt = alt });
+        add("Zorua", 570, "Gift from Rood · Driftveil City · Lv 25", "Driftveil City", null);
+        add("Magikarp", 129, "Bought for ₽500 · Marvelous Bridge · Lv 5", "Marvelous Bridge", null);
+        add("Deerling", 585, "Gift · Route 6 (weather institute) · Lv 30", "Route 6", null);
+        add("Happiny (egg)", 440, "Gift egg · Nacrene City (breeder at the gate)", "", null);
+        add("Eevee", 133, "Gift after the Elite Four · Castelia City · Lv 10", "Castelia City", null);
+        add("Gible / Dratini", 443, "Gift (shiny) from Benga · Floccesy Town · Lv 1 (Black 2: Gible, White 2: Dratini)", "Floccesy Town", new[] { 147 });
+        add("Cobalion", 638, "Static · Route 13 · Lv 45", "Route 13", null);
+        add("Virizion", 640, "Static · Route 11 · Lv 45", "Route 11", null);
+        add("Terrakion", 639, "Static · Route 22 · Lv 45", "Route 22", null);
+        add("Kyurem", 646, "Static after the story · Giant Chasm · Lv 70", "Giant Chasm", null);
+        add("Zekrom / Reshiram", 644, "After the story · Dragonspiral Tower · Lv 70 (Black 2: Zekrom, White 2: Reshiram)", "Dragonspiral Tower", new[] { 643 });
+        add("Latios / Latias", 381, "After the story · Dreamyard · Lv 68 (Black 2: Latios, White 2: Latias)", "Dreamyard", new[] { 380 });
+        add("Uxie", 480, "After the story · Nacrene City · Lv 65", "Nacrene City", null);
+        add("Mesprit", 481, "After the story · Celestial Tower · Lv 65", "Celestial Tower", null);
+        add("Azelf", 482, "After the story · Route 23 · Lv 65", "Route 23", null);
+        add("Regirock", 377, "Static · Underground Ruins (Rock Peak Chamber) · Lv 65", "Rock Peak|Underground Ruins", null);
+        add("Registeel / Regice", 379, "Static (key) · Underground Ruins · Lv 65 (Black 2: Registeel, White 2: Regice)", "Iron Chamber|Iceberg Chamber|Underground Ruins", new[] { 378 });
+        add("Regigigas", 486, "Static · Twist Mountain · Lv 68", "Twist Mountain", null);
+        add("Cresselia", 488, "Static · Marvelous Bridge · Lv 68", "Marvelous Bridge", null);
+        add("Heatran", 485, "Static · Reversal Mountain · Lv 68", "Reversal Mountain", null);
+        add("Volcarona", 637, "Static after the story · Relic Castle · Lv 65", "Relic Castle", null);
+        add("Haxorus (shiny)", 612, "Static after the story · Nature Preserve · Lv 60", "Nature Preserve", null);
+        return l.ToArray();
+    }
+    // Blaze Black 2 / Volt White 2 Redux: its own gifts and legendaries (Redux's "Gift Pokemon" and "Legendary Locations" guides,
+    // v1.4.1; levels from the Volt White 2 Redux ROM here – vw2_encounters.py). Every fossil revives at Relic Castle, Lv 25.
+    static readonly Special[] FossilsRedux = new[] {
+        FX(0, "Old Amber", 142, "Found in Unova · revived at Relic Castle (upper floor) · Lv 25 · normally Aerodactyl"),
+        FX(1, "Helix Fossil", 138, "From Roark (random) or found · revived at Relic Castle · Lv 25 · normally Omanyte"),
+        FX(2, "Dome Fossil", 140, "From Roark (random) or found · revived at Relic Castle · Lv 25 · normally Kabuto"),
+        FX(3, "Root Fossil", 345, "From Roark (random) or found · revived at Relic Castle · Lv 25 · normally Lileep"),
+        FX(4, "Claw Fossil", 347, "From Roark (random) or found · revived at Relic Castle · Lv 25 · normally Anorith"),
+        FX(5, "Skull Fossil", 408, "From Roark (random) or found · revived at Relic Castle · Lv 25 · normally Cranidos"),
+        FX(6, "Armor Fossil", 410, "From Roark (random) or found · revived at Relic Castle · Lv 25 · normally Shieldon"),
+        FX(7, "Cover Fossil", 564, "From Roark (random) or found · revived at Relic Castle · Lv 25 · normally Tirtouga"),
+        FX(8, "Plume Fossil", 566, "From Roark (random) or found · revived at Relic Castle · Lv 25 · normally Archen") };
+    // ---- Omega Ruby / Alpha Sapphire (Serebii's legendary, gift and soaring / Mirage pages; levels as in the games). The
+    // fossils are revived at the Devon Corporation in Rustboro City. Version-only ones say so; one encounter for both
+    // versions' species (Alt). The Mirage spots' legendaries need the ones named in their text in the party.
+    static readonly Special[] FossilsOras = new[] {
+        FX(3, "Root Fossil", 345, "Route 111 desert (pick it or the Claw Fossil) · Devon Corporation, Rustboro City · normally Lileep"),
+        FX(4, "Claw Fossil", 347, "Route 111 desert (pick it or the Root Fossil) · Devon Corporation, Rustboro City · normally Anorith"),
+        FX(1, "Helix Fossil", 138, "Rock Smash rocks (rare) · Devon Corporation, Rustboro City · normally Omanyte"),
+        FX(2, "Dome Fossil", 140, "Rock Smash rocks (rare) · Devon Corporation, Rustboro City · normally Kabuto"),
+        FX(0, "Old Amber", 142, "Rock Smash rocks (rare) · Devon Corporation, Rustboro City · normally Aerodactyl"),
+        FX(5, "Skull Fossil", 408, "Rock Smash rocks (rare) · Devon Corporation, Rustboro City · normally Cranidos"),
+        FX(6, "Armor Fossil", 410, "Rock Smash rocks (rare) · Devon Corporation, Rustboro City · normally Shieldon"),
+        FX(7, "Cover Fossil", 564, "Rock Smash rocks (rare) · Devon Corporation, Rustboro City · normally Tirtouga"),
+        FX(8, "Plume Fossil", 566, "Rock Smash rocks (rare) · Devon Corporation, Rustboro City · normally Archen"),
+        FX(9, "Jaw Fossil", 696, "Rock Smash rocks (rare) · Devon Corporation, Rustboro City · normally Tyrunt"),
+        FX(10, "Sail Fossil", 698, "Rock Smash rocks (rare) · Devon Corporation, Rustboro City · normally Amaura") };
+    static Special[] BuildLegendsOras()
+    {
+        List<Special> l = new List<Special>();
+        Action<string, int, string, string, int[]> add = (name, sp, where, match, alt) => l.Add(new Special { Id = 30000 + l.Count, Species = sp, Name = name, Kind = "legend", Where = where, Match = match, Alt = alt });
+        // the story and gifts
+        add("Wynaut (egg)", 360, "Gift egg · old woman at the hot springs, Lavaridge Town", "", null);
+        add("Cosplay Pikachu", 25, "Gift after your first Contest · Slateport City · Lv 20", "Slateport City", null);
+        add("Castform", 351, "Gift after saving the Weather Institute · Route 119 · Lv 30", "Route 119|Weather Institute", null);
+        add("Latios / Latias", 381, "Gift · Southern Island (Route 118 event) · Lv 30 (Omega Ruby: Latios, Alpha Sapphire: Latias)", "Southern Island|Route 118", new[] { 380 });
+        add("Groudon / Kyogre", 383, "Story · Cave of Origin · Lv 45 (Omega Ruby: Groudon, Alpha Sapphire: Kyogre)", "Cave of Origin", new[] { 382 });
+        add("Rayquaza", 384, "Delta Episode · Sky Pillar · Lv 70", "Sky Pillar", null);
+        add("Deoxys", 386, "End of the Delta Episode · Sky Pillar (in space) · Lv 80", "Sky Pillar|Soaring", null);
+        add("Beldum", 374, "Gift after the Delta Episode · Steven's house, Mossdeep City · Lv 1", "Mossdeep City", null);
+        add("Starters from other regions", 152, "Gifts from Professor Birch after the Elite Four / the Delta Episode · Route 101 · Lv 5 (Johto, Sinnoh, Unova)", "",
+            new[] { 155, 158, 387, 390, 393, 495, 498, 501 });
+        add("Togepi (egg)", 175, "Gift egg after the story · old woman at the hot springs, Lavaridge Town", "", null);
+        add("Sharpedo / Camerupt", 319, "Gifts after the Delta Episode · Battle Resort (first beach house) · Lv 40", "Battle Resort", new[] { 323 });
+        // after the story
+        add("Regirock", 377, "Desert Ruins (Route 111) · Lv 40 – Relicanth first and Wailord last in the party", "Desert Ruins", null);
+        add("Regice", 378, "Island Cave (Route 105) · Lv 40", "Island Cave", null);
+        add("Registeel", 379, "Ancient Tomb (Route 120) · Lv 40", "Ancient Tomb", null);
+        add("Regigigas", 486, "Island Cave · Lv 50 – the three Regis in the party", "Island Cave", null);
+        add("Latias / Latios", 380, "Southern Island (Eon Ticket) · Lv 30 (Omega Ruby: Latias, Alpha Sapphire: Latios)", "Southern Island", new[] { 381 });
+        add("Ho-Oh / Lugia", 250, "Sea Mauville (Clear Bell / Tidal Bell) · Lv 50 (Omega Ruby: Ho-Oh, Alpha Sapphire: Lugia)", "Sea Mauville", new[] { 249 });
+        add("Heatran", 485, "Scorched Slab · Lv 50", "Scorched Slab", null);
+        // Mirage spots (soaring)
+        add("Uxie / Mesprit / Azelf", 480, "Mirage spot · Nameless Cavern · Lv 50 (by the hour; three Pokémon with max friendship)", "Nameless Cavern", new[] { 481, 482 });
+        add("Palkia / Dialga", 484, "Mirage spot · soaring south of Dewford Town · Lv 50 (Omega Ruby: Palkia, Alpha Sapphire: Dialga; Uxie, Mesprit and Azelf in the party)", "Soaring", new[] { 483 });
+        add("Giratina", 487, "Mirage spot · soaring south of Dewford Town · Lv 50 (Dialga and Palkia in the party)", "Soaring", null);
+        add("Tornadus / Thundurus", 641, "Mirage spot · soaring near Fortree City · Lv 50 (Omega Ruby: Tornadus, Alpha Sapphire: Thundurus; Castform in the party)", "Soaring", new[] { 642 });
+        add("Landorus", 645, "Mirage spot · soaring near Fortree City · Lv 50 (Tornadus and Thundurus in the party)", "Soaring", null);
+        add("Cobalion / Terrakion / Virizion", 638, "Mirage spot · Pathless Plain · Lv 50 (by the weekday; three Pokémon with max EVs)", "Pathless Plain", new[] { 639, 640 });
+        add("Reshiram / Zekrom", 643, "Mirage spot · Fabled Cave · Lv 50 (Omega Ruby: Reshiram, Alpha Sapphire: Zekrom; a Lv 100 Pokémon in the party)", "Fabled Cave", new[] { 644 });
+        add("Kyurem", 646, "Mirage spot · Gnarled Den · Lv 50 (Reshiram and Zekrom in the party)", "Gnarled Den", null);
+        add("Raikou / Entei / Suicune", 243, "Mirage spot · Trackless Forest · Lv 50 (by the minute; Lugia or Ho-Oh in the party)", "Trackless Forest", new[] { 244, 245 });
+        add("Cresselia", 488, "Mirage spot · Crescent Isle · Lv 50", "Crescent Isle", null);
+        return l.ToArray();
+    }
+    static Special[] BuildLegendsRedux()
+    {
+        List<Special> l = new List<Special>();
+        Action<string, int, string, string, int[]> add = (name, sp, where, match, alt) => l.Add(new Special { Id = 30000 + l.Count, Species = sp, Name = name, Kind = "legend", Where = where, Match = match, Alt = alt });
+        // gifts and eggs, in story order
+        add("Elemental monkey", 515, "Gift from the Mart assistant · Floccesy Town · Lv 5 (Pansage, Pansear or Panpour – the one weak to your starter)", "Floccesy Town", new[] { 511, 513 });
+        add("Ranch egg", 172, "Gift egg from the daycare woman · Floccesy Ranch (random: Pichu, Igglybuff, Teddiursa, Munna, Litwick…)", "Floccesy Ranch", null);
+        add("Kanto starter", 1, "Gift from the Juggler · Virbank City (house by the Gym) · Lv 5 (Bulbasaur, Charmander or Squirtle)", "Virbank City", new[] { 4, 7 });
+        add("Meditite (egg)", 307, "Gift egg from Brawly after beating him · Virbank City", "Virbank City", null);
+        add("Eevee", 133, "Gift from Amanita · Castelia City (Fennel's office) · Lv 10 (Challenge Mode: after the story)", "Castelia City", null);
+        add("Johto starter", 152, "Gift from the Juggler · Castelia City (Battle Company, top floor) · Lv 5 (Chikorita, Cyndaquil or Totodile)", "Castelia City", new[] { 155, 158 });
+        add("Battle Company egg", 438, "Gift egg from the janitor after every trainer · Castelia City (Battle Company) (Bonsly, Mime Jr., Glameow or Stunky)", "Castelia City", new[] { 439, 431, 434 });
+        add("Victini", 494, "Static behind a strong trainer · Liberty Garden lighthouse (Castelia Gardens) · Lv 15", "Liberty Garden|Castelia Gardens", null);
+        add("Hoenn starter", 252, "Gift from the Juggler · Anville Town (south-west house) · Lv 5 (Treecko, Torchic or Mudkip)", "Anville Town", new[] { 255, 258 });
+        add("Sinnoh starter", 387, "Gift from the Juggler · Driftveil City (south-west house) · Lv 5 (Turtwig, Chimchar or Piplup)", "Driftveil City", new[] { 390, 393 });
+        add("N's Zorua", 570, "Gift from Rood · Team Plasma's safehouse (Driftveil City) · Lv 25", "Driftveil City", null);
+        add("Corsola (shiny)", 222, "Gift from the scientist · Season Research Lab (Route 6) · Lv 30", "Route 6", null);
+        add("Gible / Dratini", 443, "Gift · Floccesy Town · Lv 1 (Gible or Dratini)", "Floccesy Town", new[] { 147 });
+        add("Magikarp", 129, "Bought · Marvelous Bridge · Lv 5", "Marvelous Bridge", null);
+        add("Volcarona", 637, "Static · Relic Passage (back chambers) · Lv 40", "Relic Passage", null);
+        add("Lapras", 131, "Static · Village Bridge (water behind it) · Lv 50", "Village Bridge", null);
+        add("Rotom", 479, "Static · Shopping Mall Nine (back room, Route 9) · Lv 50", "Route 9", null);
+        add("Cobalion", 638, "Static · Route 13 (grove) · Lv 80", "Route 13", null);
+        add("Virizion", 640, "Static · Route 11 · Lv 80", "Route 11", null);
+        add("Terrakion", 639, "Static after Marlon · Route 22 · Lv 80", "Route 22", null);
+        // legendaries (each only once – save first)
+        add("Jirachi", 385, "Static · Dreamyard · Lv 65", "Dreamyard", null);
+        add("Latias", 380, "Static · Route 15 (by the Transfer Lab) · Lv 75", "Route 15", null);
+        add("Latios", 381, "Static · Route 18 · Lv 75", "Route 18", null);
+        add("Groudon", 383, "Static (Red Orb from Chili) · Desert Resort · Lv 85", "Desert Resort", null);
+        add("Kyogre", 382, "Static (Blue Orb from Cress) · Abyssal Ruins · Lv 85", "Abyssal Ruins|Undella Bay", null);
+        add("Rayquaza", 384, "Static (Jade Orb from Cilan) · Celestial Tower (top) · Lv 85", "Celestial Tower", null);
+        add("Articuno", 144, "Static (after Bronius) · outside Giant Chasm · Lv 70", "Giant Chasm|Route 22", null);
+        add("Zapdos", 145, "Static (after Bronius) · Chargestone Cave · Lv 70", "Chargestone Cave", null);
+        add("Moltres", 146, "Static (after Bronius) · ledge outside Reversal Mountain · Lv 70", "Reversal Mountain|Route 7", null);
+        add("Mewtwo", 150, "Static after Blue · Wellspring Cave (basement) · Lv 85", "Wellspring Cave", null);
+        add("Mew", 151, "Roaming · Faraway Island (map from N, boat from Virbank City) · Lv 70", "Faraway Island", null);
+        add("Raikou", 243, "Static (after Morty) · Chargestone Cave · Lv 75", "Chargestone Cave", null);
+        add("Entei", 244, "Static (after Morty) · Route 23 (ledge behind a house) · Lv 70", "Route 23", null);
+        add("Suicune", 245, "Static (after Morty) · Route 13 (cliff) · Lv 70", "Route 13", null);
+        add("Lugia", 249, "Static (wings from Lance, bells from Jasmine) · Route 17 (rapids) · Lv 80", "Route 17", null);
+        add("Ho-Oh", 250, "Static (wings from Lance, bells from Jasmine) · Aspertia City (lookout) · Lv 80", "Aspertia City", null);
+        add("Celebi", 251, "Static (after Erika) · back of the Entralink · Lv 70", "Entralink|Entree Forest", null);
+        add("Regirock", 377, "Static · Underground Ruins (Rock Peak Chamber) · Lv 65", "Rock Peak|Underground Ruins", null);
+        add("Regice", 378, "Static · Underground Ruins (Iceberg Chamber) · Lv 65", "Iceberg Chamber|Underground Ruins", null);
+        add("Registeel", 379, "Static · Underground Ruins (Iron Chamber) · Lv 65", "Iron Chamber|Underground Ruins", null);
+        add("Regigigas", 486, "Static after the other Regis · Twist Mountain · Lv 68", "Twist Mountain", null);
+        add("Deoxys", 386, "Static (after the old man in Nacrene Museum) · Giant Chasm · Lv 75", "Giant Chasm", null);
+        add("Uxie", 480, "After the story · Nacrene City (museum) · Lv 65", "Nacrene City", null);
+        add("Mesprit", 481, "After the story · Celestial Tower (top) · Lv 65", "Celestial Tower", null);
+        add("Azelf", 482, "After the story · Route 23 (strength puzzle) · Lv 65", "Route 23", null);
+        add("Heatran", 485, "Static (Magma Stone from Route 18) · Reversal Mountain · Lv 68", "Reversal Mountain", null);
+        add("Cresselia", 488, "After the story · Marvelous Bridge · Lv 68", "Marvelous Bridge", null);
+        add("Darkrai", 491, "After Cresselia (Cresselia first) · Strange House · Lv 75", "Strange House", null);
+        add("Manaphy (egg)", 490, "Gift egg after the story · Route 3 gate", "Route 3", null);
+        add("Shaymin", 492, "After the story (with Cheren) · Pinwheel Forest (Rumination Field) · Lv 70", "Pinwheel Forest|Rumination", null);
+        add("Tornadus", 641, "After the story · Moor of Icirrus · Lv 70", "Moor of Icirrus", null);
+        add("Thundurus", 642, "After the story · outside Dragonspiral Tower · Lv 70", "Dragonspiral Tower|Route 8|Icirrus", null);
+        add("Landorus", 645, "After Tornadus, Thundurus and the Route 7 family · Abundant Shrine · Lv 75", "Abundant Shrine", null);
+        add("Reshiram / Zekrom", 643, "After N's Castle (his stone) · Dragonspiral Tower · Lv 75 – the other one after Kyurem", "Dragonspiral Tower", new[] { 644 });
+        add("Zekrom / Reshiram", 644, "After Kyurem (the other stone) · Dragonspiral Tower · Lv 75", "Dragonspiral Tower", new[] { 643 });
+        add("Kyurem", 646, "After the story · Giant Chasm · Lv 70", "Giant Chasm", null);
+        add("Keldeo", 647, "After the Shadow Triad (Icirrus City) and Darmanitan · Pledge Grove · Lv 75", "Pledge Grove|Moor of Icirrus", null);
+        add("Meloetta", 648, "House up the hill · Accumula Town · Lv 75", "Accumula Town", null);
+        add("Genesect", 649, "P2 Laboratory · Lv 75", "P2 Laboratory", null);
+        add("Dialga", 483, "Looker's quest · Mistralton Cave · Lv 85", "Mistralton Cave|Guidance Chamber", null);
+        add("Palkia", 484, "Looker's quest · Route 18 · Lv 85", "Route 18", null);
+        add("Giratina", 487, "Looker's quest (after Dialga and Palkia) · Unity Tower · Lv 85", "Unity Tower", null);
+        add("Arceus", 493, "End of Looker's quest (Azure Flute) · Nature Preserve · Lv 90", "Nature Preserve", null);
+        return l.ToArray();
+    }
+    static readonly Special[] LegendsSm = BuildLegendsSm(), LegendsXy = BuildLegendsXy(), LegendsBw = BuildLegendsBw(), LegendsB2w2 = BuildLegendsB2w2(), LegendsRedux = BuildLegendsRedux(), LegendsOras = BuildLegendsOras();
+    public const string OrasGame = "Omega Ruby / Alpha Sapphire";
+
+    // this run's game: its preset specials (fossils, legendaries, gifts) – Ultra Sun / Ultra Moon, Sun / Moon, X / Y
     bool Usum { get { return (Data.Game ?? "").Contains("Ultra"); } }
-    // every special encounter: the presets (Ultra Sun / Ultra Moon), then the ones named by hand
+    Special[] GameFossils { get { string g = Data.Game ?? ""; return Usum ? Fossils : g == "Sun / Moon" ? FossilsSm : g == "X / Y" ? FossilsXy : g == "Black / White" ? FossilsBw : g == "Black 2 / White 2" ? FossilsB2w2 : g == ReduxGame ? FossilsRedux : g == OrasGame ? FossilsOras : new Special[0]; } }
+    Special[] GameLegends { get { string g = Data.Game ?? ""; return Usum ? Legends : g == "Sun / Moon" ? LegendsSm : g == "X / Y" ? LegendsXy : g == "Black / White" ? LegendsBw : g == "Black 2 / White 2" ? LegendsB2w2 : g == ReduxGame ? LegendsRedux : g == OrasGame ? LegendsOras : new Special[0]; } }
+    public const string ReduxGame = "Black 2 / White 2 Redux";
+    // every special encounter: the presets of the run's game, then the ones named by hand
     public const int StarterId = 20100;
     static readonly Special Starter = new Special { Id = StarterId, Name = "Starter", Kind = "starter", Where = "your first Pokémon", Match = "" };
     public List<Special> Specials()
     {
         List<Special> l = new List<Special> { Starter };
-        if (Usum)
         {
-            l.AddRange(Fossils);
-            foreach (Special x in Legends) l.Add(x.Name != null ? x : new Special { Id = x.Id, Species = x.Species, Name = SpeciesName(x.Species), Kind = x.Kind, Where = x.Where, Match = x.Match });
+            l.AddRange(GameFossils);
+            foreach (Special x in GameLegends) l.Add(x.Name != null ? x : new Special { Id = x.Id, Species = x.Species, Name = SpeciesName(x.Species), Kind = x.Kind, Where = x.Where, Match = x.Match, Alt = x.Alt });
         }
         foreach (CustomPlace c in Data.Custom) if (!l.Any(x => x.Id == c.Id)) l.Add(new Special { Id = c.Id, Name = c.Name, Kind = c.Kind ?? "custom", Where = "", Match = "" });
         return l;
@@ -197,15 +487,21 @@ class RunTracker
     // a legendary / mythical / Ultra Beast that isn't in the wild tables where it was met: a static or a gift → its encounter
     int LegendPlace(int species, int met)
     {
-        if (!Usum || !LegendSpecies.Contains(species) || names.Wild == null || names.Wild.Count == 0) return -1;
+        Special[] legends = GameLegends;
+        // a legendary, or one of this game's gifts / statics (other forms of one: the other Kanto starters, legendary birds,
+        // version counterparts)
+        Func<Special, bool> isIt = x => x.Species == species || (x.Alt != null && x.Alt.Contains(species)) ||
+                       (x.Species == 1 && (species == 4 || species == 7)) || (x.Species == 144 && (species == 145 || species == 146));
+        bool special = LegendSpecies.Contains(species) || legends.Any(x => x.Match.Length > 0 && isIt(x));
+        if (legends.Length == 0 || !special || names.Wild == null || names.Wild.Count == 0) return -1;
         HashSet<int> wild;
         if (names.Wild.TryGetValue(met, out wild) && wild.Contains(species)) return -1;
         string where = met >= 0 && met < names.Places.Length ? names.Places[met] : "";
         Func<Special, bool> open = x => At(x.Id) == null;
-        List<Special> here = Legends.Where(x => x.Match.Length > 0 && x.Match.Split('|').Any(t => where.IndexOf(t, StringComparison.OrdinalIgnoreCase) >= 0) && open(x)).ToList();
-        Special pick = here.FirstOrDefault(x => x.Species == species) ?? here.FirstOrDefault();
+        List<Special> here = legends.Where(x => x.Match.Length > 0 && x.Match.Split('|').Any(t => where.IndexOf(t, StringComparison.OrdinalIgnoreCase) >= 0) && open(x)).ToList();
+        Special pick = here.FirstOrDefault(x => x.Species == species) ?? here.FirstOrDefault(isIt) ?? here.FirstOrDefault();
         if (pick != null) return pick.Id;
-        string name = "Legendary · " + (where.Length > 0 ? where : SpeciesName(species));
+        string name = (LegendSpecies.Contains(species) ? "Legendary · " : "Gift · ") + (where.Length > 0 ? where : SpeciesName(species));
         int id = CustomId(name);
         if (At(id) != null) { name += " · " + SpeciesName(species); id = CustomId(name); }
         if (!Data.Custom.Any(c => c.Id == id)) Data.Custom.Add(new CustomPlace { Id = id, Name = name, Kind = "legend" });
@@ -267,6 +563,9 @@ class RunTracker
             List<DexReader.Trainer7> hits = names.Trainers.Where(fits).ToList();
             who = hits.FirstOrDefault(t => t.Team.Count == s.Foes.Count) ?? hits.FirstOrDefault();
             if (who != null && !who.Story && hits.Any(t => t.Story && t.Team.Count == who.Team.Count)) who = hits.First(t => t.Story && t.Team.Count == who.Team.Count);
+            // Redux: the gym leaders, Elite Four and Iris of Challenge Mode are trainers of their own (764-781) – this run plays it
+            if (who != null && who.Id >= 764 && who.Id <= 781 && Data.Game == ReduxGame && !Data.Challenge)
+            { Data.Challenge = true; challengeSeen = true; Log.Write("run: Challenge Mode (" + who.ClassName + " " + who.Name + ")"); }
         }
         else if (!s.Trainer)
         {
@@ -308,6 +607,7 @@ class RunTracker
             }
             Battle(s);
             Fight = FightOf(s);
+            if (challengeSeen) { challengeSeen = false; changed = true; }
             if (!starterChecked) { starterChecked = true; if (StarterFromOld()) changed = true; }
             uint me = s.TrainerId;
             IEnumerable<LiveMon> mine = s.Party.Concat(s.Boxes).Where(m => !m.Egg && m.Species > 0 && m.OtId == me);
@@ -468,6 +768,9 @@ class RunTracker
                     Data.Beaten.Remove(id); if (on) Data.Beaten.Add(id);
                     break;
                 }
+                case "challenge":      // Redux: Challenge Mode on / off by hand
+                    Data.Challenge = Convert.ToBoolean(m["on"]);
+                    break;
                 case "started":
                     Data.Started = Convert.ToBoolean(m["on"]);
                     if (Data.Started) Data.StartedAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm");

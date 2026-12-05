@@ -22,6 +22,7 @@ class LiveState
     public List<LiveMon> Boxes = new List<LiveMon>();          // filled every few reads
     public int Zone = -1; public bool InBattle;
     public uint TrainerId;
+    public int PlayerGender = -1;                               // 0 boy, 1 girl (3DS games; -1: not known)
     public List<int> Balls;                                     // kinds of Poké Ball in the bag (null: not known)
     public bool Trainer;                                        // the battle is a trainer's (Gen 7)
     public int FoeSpecies, FoeLevel, FoeHp, FoeMaxHp;           // the wild Pokémon in this battle (Gen 7; 0: none)
@@ -87,10 +88,12 @@ class LiveReader : IGameReader
         white = code.StartsWith("IRA") || code.StartsWith("IRD");
     }
 
-    bool In(uint a, int n) { return a >= Base && a + n <= Base + Size; }
-    uint U32(uint a) { return In(a, 4) ? (uint)Marshal.ReadInt32(ram, (int)(a - Base)) : 0; }
+    readonly Battle5 battle = new Battle5(); bool battleFailed;
+    public string BattleInfo { get { return battle.Info; } }          // testing
+    public bool In(uint a, int n) { return a >= Base && a + n <= Base + Size; }
+    public uint U32(uint a) { return In(a, 4) ? (uint)Marshal.ReadInt32(ram, (int)(a - Base)) : 0; }
     int U16(uint a) { return In(a, 2) ? (ushort)Marshal.ReadInt16(ram, (int)(a - Base)) : 0; }
-    byte[] Bytes(uint a, int n) { byte[] b = new byte[n]; if (In(a, n)) Marshal.Copy(ram + (int)(a - Base), b, 0, n); return b; }
+    public byte[] Bytes(uint a, int n) { byte[] b = new byte[n]; if (In(a, n)) Marshal.Copy(ram + (int)(a - Base), b, 0, n); return b; }
 
     // the game's save data in RAM: B2/W2 through the pointer at 0x02000024, B/W (English) at a fixed address.
     // ramSave + x = where save-file offset x lives (party: save 0x18E08 ↔ RAM)
@@ -149,6 +152,7 @@ class LiveReader : IGameReader
         }
         s.Boxes = lastBoxes;
         try { s.Balls = BagBalls(sb); } catch { }
+        try { battle.Read(this, s); } catch (Exception e) { if (!battleFailed) { battleFailed = true; Log.Write("battle reading failed: " + e.Message); } }
         return s;
     }
 
@@ -179,6 +183,24 @@ class LiveReader : IGameReader
         if (!In(at, 4)) return false;
         Marshal.WriteInt32(ram, (int)(at - Base), (int)money);
         return true;
+    }
+    // the game's options: one byte at the start of the trainer block (save +0x19400 – B/W and B2/W2): bits 0-1 text speed
+    // (0 slow, 1 mid, 2 fast), bit 6 battle style (1 = Set). Found in White by switching them in the options screen (0x01 →
+    // 0x42); a Black 2 / White 2-engine save played on Fast + Set has 0x42 there too. The game plays from this copy, so it
+    // applies at once; only written when it looks like the options (bits 0-1 not 3, a trainer name after it).
+    public string SetOptions(bool battleSet, bool textFast)
+    {
+        uint sb = SaveBase();
+        if (sb == 0 || U32(sb + 0x18E04) < 1 || U32(sb + 0x18E04) > 6) return null;
+        uint a = sb + 0x19400;
+        if (!In(a, 8)) return null;
+        int v = Marshal.ReadByte(ram, (int)(a - Base)), n = v;
+        if ((v & 3) == 3 || U16(a + 4) == 0 || U16(a + 4) == 0xFFFF) return null;
+        if (battleSet) n |= 0x40;
+        if (textFast) n = (n & ~3) | 2;
+        if (n == v) return "";
+        Marshal.WriteByte(ram, (int)(a - Base), (byte)n);
+        return (battleSet && (v & 0x40) == 0 ? "battle style Set " : "") + (textFast && (v & 3) != 2 ? "text speed Fast" : "");
     }
     void Write16(uint a, int v) { if (In(a, 2)) Marshal.WriteInt16(ram, (int)(a - Base), (short)v); }
     public static readonly HashSet<int> BallIds = new HashSet<int>(Enumerable.Range(1, 16).Concat(Enumerable.Range(492, 9)).Concat(new[] { 576, 851 }));
@@ -217,7 +239,7 @@ class LiveReader : IGameReader
     }
 
     // a PK5 (136 stored / 220 party bytes), decrypted and checked; null if the checksum doesn't match
-    static LiveMon Mon(byte[] raw, bool party)
+    public static LiveMon Mon(byte[] raw, bool party)
     {
         byte[] d = (byte[])raw.Clone();
         uint pid = BitConverter.ToUInt32(d, 0);
@@ -251,5 +273,142 @@ class LiveReader : IGameReader
             if (m.Level < 1 || m.Level > 100 || m.MaxHp == 0 || m.Hp > m.MaxHp) return null;
         }
         return m;
+    }
+}
+
+// Black / White, Black 2 / White 2: who you fight. The game keeps no battle data at a fixed place we know, but while a
+// battle runs its heap holds copies of both sides' parties ({ u32 6 or 0, u32 count, count x 220-byte PK5 } – the save's
+// party layout): the player's (the team's PIDs) and the opponent's (none of them). Wild Pokémon carry the player's
+// trainer ID, a trainer's their own. The copies keep the HP the battle started with; the live HP is in the battle's own
+// structs ({ u16 species, u16 max HP, u16 HP, …, u8 level +12 }), 0x0C after a pointer to that Pokémon in its copy.
+// Found and checked by souldew (shared/live/parse.mjs battleDS / gen5Structs, Black, White, Black 2); found here once per
+// battle (a 4 MB pass, again every second while no opponent is found) and re-read in place. Freed copies of an earlier
+// battle stay in RAM: what every copy held when a battle ended is remembered and never taken for the next one's opponent.
+// The catching demos (Juniper's Minccino vs a Patrat, Bianca's Lillipup vs a Purrloin, Lv 2) aren't the player's battles.
+class Battle5
+{
+    const uint RamBase = 0x02000000, RamSize = 0x400000, PkSize = 220;
+    bool on;
+    readonly List<uint> copies = new List<uint>();
+    readonly HashSet<string> stale = new HashSet<string>();
+    readonly Dictionary<uint, uint> structAt = new Dictionary<uint, uint>();   // PID → its battle struct
+    DateTime lastScan = DateTime.MinValue, lastStructScan = DateTime.MinValue;
+    public string Info = "";                                   // testing: what was found
+
+    List<LiveMon> Copy(LiveReader lr, uint at)
+    {
+        byte[] h = lr.Bytes(at, 8);
+        uint cap = BitConverter.ToUInt32(h, 0), count = BitConverter.ToUInt32(h, 4);
+        if (cap != 6 && cap != 0 || count < 1 || count > 6) return null;
+        byte[] all = lr.Bytes(at + 8, (int)(PkSize * count));
+        List<LiveMon> l = new List<LiveMon>();
+        for (int i = 0; i < count; i++)
+        {
+            byte[] d = new byte[PkSize];
+            Array.Copy(all, i * PkSize, d, 0, PkSize);
+            LiveMon m = LiveReader.Mon(d, true);
+            if (m == null || m.Species == 0 || m.Species > 649) return null;
+            l.Add(m);
+        }
+        return l;
+    }
+    static string Key(uint at, List<LiveMon> l) { return at.ToString("X") + "#" + string.Join(",", l.Select(m => m.Pid.ToString("X") + ":" + m.Hp)); }
+
+    void Scan(LiveReader lr)
+    {
+        lastScan = DateTime.UtcNow;
+        byte[] all = lr.Bytes(RamBase, (int)RamSize);
+        copies.Clear();
+        for (int o = 0; o + 8 + PkSize <= all.Length && copies.Count < 24; o += 4)
+        {
+            uint cap = BitConverter.ToUInt32(all, o), count = BitConverter.ToUInt32(all, o + 4);
+            if (cap != 6 && cap != 0 || count < 1 || count > 6) continue;
+            if (BitConverter.ToUInt32(all, o + 8) == 0 && BitConverter.ToUInt16(all, o + 14) == 0) continue;     // no PID, no checksum
+            byte[] d = new byte[PkSize];
+            Array.Copy(all, o + 8, d, 0, PkSize);
+            LiveMon m = LiveReader.Mon(d, true);
+            if (m != null && m.Species > 0 && m.Species <= 649) copies.Add(RamBase + (uint)o);
+        }
+    }
+
+    // the battle structs of the opponent's Pokémon: their live HP. A struct's pointer leads to its Pokémon in one of the
+    // battle's copies of the party (there are several), whose first u32 is the PID – that tells whose struct it is
+    bool StructOk(LiveReader lr, uint sa, LiveMon m)
+    {
+        uint p = lr.U32(sa - 0x0C);
+        if (!lr.In(p, 4) || lr.U32(p) != m.Pid) return false;
+        byte[] b = lr.Bytes(sa, 6);
+        int sp = BitConverter.ToUInt16(b, 0), max = BitConverter.ToUInt16(b, 2), hp = BitConverter.ToUInt16(b, 4);
+        return sp == m.Species && max > 0 && max <= 999 && hp <= max;
+    }
+    void Structs(LiveReader lr, List<LiveMon> mons)
+    {
+        List<LiveMon> missing = mons.Where(m => { uint sa; return !structAt.TryGetValue(m.Pid, out sa) || !StructOk(lr, sa, m); }).ToList();
+        foreach (LiveMon m in missing) structAt.Remove(m.Pid);
+        if (missing.Count == 0 || (DateTime.UtcNow - lastStructScan).TotalSeconds < 2) return;
+        lastStructScan = DateTime.UtcNow;
+        const uint from = 0x02200000;
+        byte[] heap = lr.Bytes(from, 0x200000);
+        for (int o = 0x0C; o + 6 <= heap.Length; o += 2)
+        {
+            int sp = BitConverter.ToUInt16(heap, o);
+            foreach (LiveMon m in missing)
+                if (m.Species == sp && !structAt.ContainsKey(m.Pid) && StructOk(lr, from + (uint)o, m)) structAt[m.Pid] = from + (uint)o;
+        }
+    }
+
+    public void Read(LiveReader lr, LiveState s)
+    {
+        if (!s.InBattle)
+        {
+            if (on)
+            {   // over: what every copy holds now is the last battle's
+                foreach (uint at in copies) { List<LiveMon> l = Copy(lr, at); if (l != null) stale.Add(Key(at, l)); }
+                if (stale.Count > 64) stale.Clear();
+                on = false; copies.Clear(); structAt.Clear();
+            }
+            return;
+        }
+        if (!on) { on = true; copies.Clear(); structAt.Clear(); lastScan = lastStructScan = DateTime.MinValue; }
+        Dictionary<uint, int> own = new Dictionary<uint, int>();
+        foreach (LiveMon m in s.Party) own[m.Pid] = m.Species;
+        Func<LiveMon, bool> ours = m => { int sp; return own.TryGetValue(m.Pid, out sp) && sp == m.Species; };
+        List<KeyValuePair<uint, List<LiveMon>>> foreign = new List<KeyValuePair<uint, List<LiveMon>>>();
+        for (int pass = 0; pass < 2 && foreign.Count == 0; pass++)
+        {
+            if (pass == 1 || copies.Count == 0)
+            {
+                if ((DateTime.UtcNow - lastScan).TotalSeconds < 1) break;
+                Scan(lr);
+            }
+            foreach (uint at in copies)
+            {
+                List<LiveMon> l = Copy(lr, at);
+                if (l == null || stale.Contains(Key(at, l)) || l.Any(ours)) continue;
+                foreign.Add(new KeyValuePair<uint, List<LiveMon>>(at, l));
+            }
+        }
+        if (foreign.Count == 0) return;
+        // a catching demo: two one-Pokémon parties, a Lv 2 Patrat / Purrloin / Lillipup and the NPC's Minccino / Lillipup
+        List<LiveMon> ones = foreign.Where(x => x.Value.Count == 1).Select(x => x.Value[0]).ToList();
+        LiveMon demoWild = ones.FirstOrDefault(m => m.Level == 2 && (m.Species == 504 || m.Species == 506 || m.Species == 509));
+        if (demoWild != null && ones.Any(m => m != demoWild && m.Level >= 5 && (m.Species == 572 || m.Species == 506))) return;
+        KeyValuePair<uint, List<LiveMon>> foe = foreign.OrderByDescending(x => x.Value.Count).First();
+        Structs(lr, foe.Value);
+        Info = "copies " + copies.Count + ", foreign " + foreign.Count + ", foe copy " + foe.Key.ToString("X8") + ", structs " + string.Join(" ", structAt.Values.Select(v => v.ToString("X8")));
+        s.Trainer = !foe.Value.All(m => m.OtId == s.TrainerId);
+        for (int i = 0; i < foe.Value.Count; i++)
+        {
+            LiveMon m = foe.Value[i];
+            int hp = m.Hp, max = m.MaxHp; uint sa;
+            if (structAt.TryGetValue(m.Pid, out sa))
+            {
+                byte[] b = lr.Bytes(sa, 14);
+                int sp = BitConverter.ToUInt16(b, 0), smax = BitConverter.ToUInt16(b, 2), shp = BitConverter.ToUInt16(b, 4);
+                if (sp == m.Species && smax > 0 && shp <= smax) { hp = shp; max = smax; }
+            }
+            if (s.FoeSpecies == 0) { s.FoeSpecies = m.Species; s.FoeLevel = m.Level; s.FoeHp = hp; s.FoeMaxHp = max; }
+            s.Foes.Add(new[] { i, m.Species, m.Level, hp, max });
+        }
     }
 }

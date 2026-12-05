@@ -166,5 +166,53 @@
   "style": "normal",
   "weight": "400 600",
   "file": "WorkSans-normal-400-600.woff2"
+ },
+ {
+  "family": "Manrope",
+  "style": "normal",
+  "weight": "400 800",
+  "file": "Manrope-normal-400-800.woff2"
+ },
+ {
+  "family": "Varela Round",
+  "style": "normal",
+  "weight": "400",
+  "file": "VarelaRound-normal-400.woff2"
+ },
+ {
+  "family": "JetBrains Mono",
+  "style": "normal",
+  "weight": "400 700",
+  "file": "JetBrainsMono-normal-400-700.woff2"
+ },
+ {
+  "family": "Bungee",
+  "style": "normal",
+  "weight": "400",
+  "file": "Bungee-normal-400.woff2"
+ },
+ {
+  "family": "Rubik",
+  "style": "normal",
+  "weight": "400 700",
+  "file": "Rubik-normal-400-700.woff2"
+ },
+ {
+  "family": "Nunito",
+  "style": "normal",
+  "weight": "600 900",
+  "file": "Nunito-normal-600-900.woff2"
+ },
+ {
+  "family": "Caveat",
+  "style": "normal",
+  "weight": "500 700",
+  "file": "Caveat-normal-500-700.woff2"
+ },
+ {
+  "family": "Patrick Hand",
+  "style": "normal",
+  "weight": "400",
+  "file": "PatrickHand-normal-400.woff2"
  }
 ]

@@ -51,6 +51,10 @@ static class SaveEditor
                 return new Layout { Gen = 6, Game = "X / Y", Pockets = "XY", Size = s.Length, Party = 0x14200, PartyCountAt = 0x14200 + 6 * 260,
                     PartySize = 260, Stored = 232, Box = 0x22600, Boxes = 31, BoxStride = 30 * 232, Inventory = 0x400, Money = 0x4208,
                     Badges = 0x420C, Bp = 0x423C, BpSize = 2, Tid = 0x14000, OtName = 0x14048, OtLen = 0x1A, BlockCount = 55 };
+            case 0x76000:       // Omega Ruby / Alpha Sapphire (58 blocks; checked against a real save: money 0x4208, MyStatus 0x14000, boxes 0x33000)
+                return new Layout { Gen = 6, Game = "Omega Ruby / Alpha Sapphire", Pockets = "AO", Size = s.Length, Party = 0x14200, PartyCountAt = 0x14200 + 6 * 260,
+                    PartySize = 260, Stored = 232, Box = 0x33000, Boxes = 31, BoxStride = 30 * 232, Inventory = 0x400, Money = 0x4208,
+                    Badges = 0x420C, Bp = 0x4230, BpSize = 2, Tid = 0x14000, OtName = 0x14048, OtLen = 0x1A, BlockCount = 58 };
             case 0x6BE00:
                 return new Layout { Gen = 7, Game = "Sun / Moon", Pockets = "SM", Size = s.Length, Party = 0x1400, PartyCountAt = 0x1400 + 6 * 260,
                     PartySize = 260, Stored = 232, Box = 0x4E00, Boxes = 32, BoxStride = 30 * 232, Inventory = 0, Money = 0x4004,
@@ -506,16 +510,18 @@ static class SaveEditor
 
     // Sun / Moon / Ultra Sun / Ultra Moon options (config block 11, 4 bytes): bits 0–1 text speed (0 slow, 1 normal, 2 fast),
     // bit 3 battle style (0 switch, 1 set). Checked against real saves: a new game has 0x21, one set to fast + set 0x2A.
-    // Returns what changed, "" when it already was like that, or null when the save can't be changed (not Gen 7 / not saved yet).
+    // X / Y: the same u32 in block 23 (0x16200; a Pokémon X save has 0x20021 there, as the game's RAM). Omega Ruby / Alpha Sapphire: block 23 too (0x16C00, 0x20021 in a new save).
+    // Returns what changed, "" when it already was like that, or null when the save can't be changed (not Gen 6 / 7 / not saved yet).
     public static string SetOptions7(string path, bool battleSet, bool textFast)
     {
         byte[] s = File.ReadAllBytes(path);
         Layout l;
         try { l = Detect(s); } catch { return null; }
-        if (l.Gen != 7 || !BlocksValid(s, l)) return null;
-        int[] b = Blocks3ds(s, l)[11];
+        if (l.Gen != 7 && l.Gen != 6 || !BlocksValid(s, l)) return null;
+        int[] b = Blocks3ds(s, l)[l.Gen == 6 ? 23 : 11];
         if (b[1] != 4) return null;
         uint v = BitConverter.ToUInt32(s, b[0]), n = v;
+        if (l.Gen == 6 && (v & 0xFFFF9F00u) != 0x20000u) return null;                 // doesn't look like the options
         if (battleSet) n |= 8;
         if (textFast) n = (n & ~3u) | 2;
         if (n == v) return "";

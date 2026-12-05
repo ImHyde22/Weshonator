@@ -1,8 +1,9 @@
 // Weshonator 3000 – what fast-forward sounds like, besides "stretch" (all of it, squeezed – TimeStretch in emulator.cs):
 //   chunks: the game's own sound at normal speed; every few seconds it skips ahead (a short blend) to catch up (LagPlayer)
 //   music:  the game's music at normal speed, played from the game's own music files, with the game muted (FastMusic –
-//           3DS games: their music is BCSTM streams. Which one plays, and where, is read from the game's stream buffer
-//           in FCRAM: the blocks there are byte for byte the file's, so the first 16 bytes of each block identify it)
+//           3DS games: their music is BCSTM streams (X / Y: AAC files). Which one plays, and where, is read from the game's
+//           stream buffer in FCRAM: the blocks (AAC frames) there are byte for byte the file's, so the first 16 bytes of
+//           each identify it)
 // Built with app_launcher.cs (C# 5, .NET Framework 4).
 using System;
 using System.Collections.Generic;
@@ -110,16 +111,23 @@ class Bcstm
     public int SamplesIn(int i) { return i == BlockCount - 1 ? LastSamples : BlockSamples; }
 }
 
-// plays one BCSTM from a block on, looping like the game does
-class TrackPlayer
+// one music track being played at normal speed
+abstract class MusicPlayer
 {
-    public readonly int Track;
+    public int Track;
     public float Vol = 1;                       // how loud the game plays it (from the sound archive)
+    public bool Done;
+    // adds n stereo frames times gain (from..to, ramped) to mix
+    public abstract void MixInto(float[] mix, int n, float g0, float g1);
+}
+
+// plays one BCSTM from a block on, looping like the game does
+class TrackPlayer : MusicPlayer
+{
     readonly byte[] f; readonly Bcstm h;
     readonly short[][] buf; int block = -1, pos, len;
     readonly short[] yn1, yn2;
     readonly double step; double frac; float pl, pr, nl, nr;   // resampling to the output rate (most are the same)
-    public bool Done;
 
     public TrackPlayer(int track, byte[] file, Bcstm hdr, int startBlock, int outRate)
     {
@@ -189,8 +197,7 @@ class TrackPlayer
         pos++;
     }
 
-    // adds n stereo frames times gain (from..to, ramped) to mix
-    public void MixInto(float[] mix, int n, float g0, float g1)
+    public override void MixInto(float[] mix, int n, float g0, float g1)
     {
         for (int i = 0; i < n; i++)
         {
@@ -202,8 +209,39 @@ class TrackPlayer
     }
 }
 
-// the 3DS game's music: which BCSTM plays (and where), found in FCRAM; plays it at normal speed
-class FastMusic
+// plays a decoded track (X / Y's AAC) from a sample on, looping between the game's loop points
+class PcmPlayer : MusicPlayer
+{
+    readonly short[] pcm; readonly int ch; readonly long frames, loopStart, loopEnd;
+    readonly double step; double pos;
+    public PcmPlayer(int track, short[] samples, int channels, int rate, long start, long loopStart, long loopEnd, int outRate)
+    {
+        Track = track; pcm = samples; ch = Math.Max(1, channels); frames = pcm.Length / ch;
+        this.loopStart = loopStart; this.loopEnd = loopEnd > loopStart && loopEnd <= frames ? loopEnd : -1;
+        step = (double)rate / outRate;
+        pos = start;
+        if (this.loopEnd > 0) while (pos >= this.loopEnd) pos -= this.loopEnd - loopStart;
+        if (pos >= frames) Done = true;
+    }
+    float At(long i, int c) { return i < frames ? pcm[i * ch + (c < ch ? c : 0)] : 0f; }
+    public override void MixInto(float[] mix, int n, float g0, float g1)
+    {
+        for (int i = 0; i < n && !Done; i++)
+        {
+            float g = g0 + (g1 - g0) * i / n;
+            long k = (long)pos; float t = (float)(pos - k);
+            long k2 = k + 1; if (loopEnd > 0 && k2 >= loopEnd) k2 = loopStart;
+            mix[2 * i] += (At(k, 0) + (At(k2, 0) - At(k, 0)) * t) * g;
+            mix[2 * i + 1] += (At(k, 1) + (At(k2, 1) - At(k, 1)) * t) * g;
+            pos += step;
+            if (loopEnd > 0 && pos >= loopEnd) pos -= loopEnd - loopStart;
+            else if (pos >= frames) Done = true;
+        }
+    }
+}
+
+// the 3DS game's music: which BCSTM / AAC file plays (and where), found in FCRAM; plays it at normal speed
+class FastMusic : IFastMusic
 {
     struct Key : IEquatable<Key>
     {
@@ -211,26 +249,34 @@ class FastMusic
         public bool Equals(Key o) { return A == o.A && B == o.B; }
         public override int GetHashCode() { return (int)(A ^ (A >> 29) ^ (B * 0x9E3779B1)); }
     }
-    class Track { public string Path; public long Off, Size; public Bcstm H; public float Vol = DefaultVol; }
+    class Track { public string Path; public long Off, Size; public Bcstm H; public float Vol = DefaultVol; public bool Aac; public long LoopStart, LoopEnd = -1; }
     const float DefaultVol = 0.4f;               // a track the sound archive doesn't list (most are 0.25-0.6)
     struct Hit { public long Addr; public int Track, Block, Ch; }
 
     readonly string rom; readonly IntPtr fc; readonly long fcSize; readonly int outRate;
     readonly List<Track> tracks = new List<Track>();
-    Dictionary<Key, int> keys;                  // block start -> track << 16 | block << 4 | channel
+    Dictionary<Key, int> keys;                  // block start -> track << 16 | block << 4 | channel (AAC: frame start -> track << 16 | frame)
+    bool hasBcstm, hasAac;
     ulong[] bloom;                              // quick "maybe" for a block start: bit per low 24 bits
     volatile bool ready, failed;
-    public string Status = "not started";
+    public string Status { get; private set; }
     long ring = -1;                             // where in FCRAM the stream buffer is (centre of the hits)
     long scanAt = -1; List<Hit> scanHits; DateTime nextScan = DateTime.MinValue;
     const int Window = 0x40000;
-    TrackPlayer cur, old; float curGain, oldGain;
+    MusicPlayer cur, old; float curGain, oldGain;
+    volatile MusicPlayer ready2;                // an AAC track decoded on its own thread: Pull takes it over
+    volatile int decoding = -1;
+    readonly Dictionary<int, short[]> decoded = new Dictionary<int, short[]>();   // the last few AAC tracks, decoded
+    readonly List<int> decodedOrder = new List<int>();
+    int decodedRate = 48000, decodedCh = 2;
     int lastTrack = -1, sameCount; string lastSig; DateTime sigSince;
     public bool Playing { get { return cur != null; } }
+    public string NowPlaying { get { MusicPlayer c = cur ?? ready2; return c == null ? (decoding >= 0 ? "decoding " + tracks[decoding].Path : "-") : tracks[c.Track].Path; } }   // testing
+    public bool Found { get { return ring >= 0; } }
 
     public FastMusic(string romPath, IntPtr fcram, long size, int outRate)
     {
-        rom = romPath; fc = fcram; fcSize = size; this.outRate = outRate;
+        rom = romPath; fc = fcram; fcSize = size; this.outRate = outRate; Status = "not started";
         Thread t = new Thread(Build) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "music index" };
         t.Start();
     }
@@ -246,7 +292,8 @@ class FastMusic
             using (FileStream fs = new FileStream(rom, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 1 << 16))
             {
                 DexReader.CxiFile cxi = new DexReader.CxiFile(fs);
-                Dictionary<string, float> vols = Volumes(fs, cxi);
+                Dictionary<string, long[]> loops;
+                Dictionary<string, float> vols = Volumes(fs, cxi, out loops);
                 byte[] key = new byte[16];
                 foreach (string p in cxi.Paths.Where(x => x.EndsWith(".bcstm", StringComparison.OrdinalIgnoreCase)).OrderBy(x => x))
                 {
@@ -269,6 +316,31 @@ class FastMusic
                             if (k.ContainsKey(kk)) dup.Add(kk); else k[kk] = ti << 16 | b << 4 | c;
                         }
                 }
+                // X / Y: AAC (ADTS) files; every frame starts with its 7-9 byte header, so the frame's first 16 bytes identify it
+                foreach (string p in cxi.Paths.Where(x => x.EndsWith(".aac", StringComparison.OrdinalIgnoreCase)).OrderBy(x => x))
+                {
+                    long[] e = cxi.Entry(p);
+                    if (e[1] < 64 || e[1] > 64 << 20 || tracks.Count >= 0x7FFF) continue;
+                    byte[] f = new byte[e[1]];
+                    fs.Seek(e[0], SeekOrigin.Begin); ReadAll(fs, f);
+                    int ti = tracks.Count, frame = 0;
+                    string name = System.IO.Path.GetFileName(p).ToLowerInvariant();
+                    float vol; long[] lp;
+                    Track tr = new Track { Path = p, Off = e[0], Size = e[1], Aac = true, Vol = vols.TryGetValue(name, out vol) ? vol : DefaultVol };
+                    if (loops.TryGetValue(name, out lp)) { tr.LoopStart = lp[0]; tr.LoopEnd = lp[1]; }
+                    tracks.Add(tr);
+                    for (int o = 0; o + 16 <= f.Length && frame < 0x10000; frame++)
+                    {
+                        if (f[o] != 0xFF || (f[o + 1] & 0xF6) != 0xF0) break;
+                        int len = (f[o + 3] & 3) << 11 | f[o + 4] << 3 | f[o + 5] >> 5;
+                        if (len < 7) break;
+                        Key kk = new Key { A = BitConverter.ToUInt64(f, o), B = BitConverter.ToUInt64(f, o + 8) };
+                        if (k.ContainsKey(kk)) dup.Add(kk); else k[kk] = ti << 16 | frame;
+                        o += len;
+                    }
+                    hasAac = true;
+                }
+                hasBcstm = tracks.Any(x => !x.Aac);
             }
             foreach (Key d in dup) k.Remove(d);
             ulong[] bl = new ulong[1 << 18];
@@ -281,9 +353,11 @@ class FastMusic
     }
     // how loud the game plays each stream: the sound archive (BCSAR) lists every sound with its file and a volume
     // (0-127, 127 = as recorded). Checked in Ultra Moon: a route theme with volume 38 plays at 0.299 of the file.
-    static Dictionary<string, float> Volumes(FileStream fs, DexReader.CxiFile cxi)
+    // X / Y's AAC streams also have their loop points there (in samples): stream info + 0x11 loop flag, +0x14 start, +0x18 end
+    static Dictionary<string, float> Volumes(FileStream fs, DexReader.CxiFile cxi, out Dictionary<string, long[]> loops)
     {
         Dictionary<string, float> v = new Dictionary<string, float>();
+        loops = new Dictionary<string, long[]>();
         try
         {
             string sar = cxi.Paths.FirstOrDefault(x => x.EndsWith(".bcsar", StringComparison.OrdinalIgnoreCase));
@@ -321,6 +395,15 @@ class FastMusic
                 if (!names.TryGetValue(BitConverter.ToInt32(b, en), out n)) continue;
                 n = System.IO.Path.GetFileName(n).ToLowerInvariant();
                 if (!v.ContainsKey(n)) v[n] = Math.Min(127, (int)b[en + 8]) / 127f;
+                if (n.EndsWith(".aac") && !loops.ContainsKey(n) && BitConverter.ToUInt16(b, en + 0xC) == 0x2201)
+                {
+                    int si = en + BitConverter.ToInt32(b, en + 0x10);
+                    if (si + 0x1C <= b.Length && b[si + 0x11] != 0 && (BitConverter.ToInt32(b, si + 0xC) & 6) == 6)
+                    {
+                        long ls = BitConverter.ToInt32(b, si + 0x14), le = BitConverter.ToInt32(b, si + 0x18);
+                        if (ls >= 0 && le > ls) loops[n] = new[] { ls, le };
+                    }
+                }
             }
         }
         catch (Exception x) { Log.Write("fast-forward music: no volumes (" + x.Message + ")"); }
@@ -339,15 +422,23 @@ class FastMusic
         byte[] b = new byte[len];
         Marshal.Copy(new IntPtr(fc.ToInt64() + from), b, 0, (int)len);
         ulong[] bl = bloom;
-        for (int i = 0; i + 16 <= len; i += 16)
-        {
-            ulong a = BitConverter.ToUInt64(b, i);
-            int bit = (int)(a & 0xFFFFFF);
-            if ((bl[bit >> 6] & (1UL << (bit & 63))) == 0) continue;
-            int v;
-            if (!keys.TryGetValue(new Key { A = a, B = BitConverter.ToUInt64(b, i + 8) }, out v)) continue;
-            hits.Add(new Hit { Addr = from + i, Track = v >> 16, Block = (v >> 4) & 0xFFF, Ch = v & 15 });
-        }
+        int v;
+        if (hasBcstm)
+            for (int i = 0; i + 16 <= len; i += 16)
+            {
+                ulong a = BitConverter.ToUInt64(b, i);
+                int bit = (int)(a & 0xFFFFFF);
+                if ((bl[bit >> 6] & (1UL << (bit & 63))) == 0) continue;
+                if (!keys.TryGetValue(new Key { A = a, B = BitConverter.ToUInt64(b, i + 8) }, out v) || tracks[v >> 16].Aac) continue;
+                hits.Add(new Hit { Addr = from + i, Track = v >> 16, Block = (v >> 4) & 0xFFF, Ch = v & 15 });
+            }
+        if (hasAac)                                                      // AAC frames aren't aligned: every ADTS sync word
+            for (int i = 0; i + 16 <= len; i++)
+            {
+                if (b[i] != 0xFF || (b[i + 1] & 0xF6) != 0xF0) continue;
+                if (!keys.TryGetValue(new Key { A = BitConverter.ToUInt64(b, i), B = BitConverter.ToUInt64(b, i + 8) }, out v) || !tracks[v >> 16].Aac) continue;
+                hits.Add(new Hit { Addr = from + i, Track = v >> 16, Block = v & 0xFFFF, Ch = 0 });
+            }
     }
 
     // every game tick: finds the stream buffer, a slice of FCRAM at a time (2 MB a tick – about two seconds in all)
@@ -402,7 +493,7 @@ class FastMusic
     // fast-forward starts: carry on with what the game plays, from where it is
     public bool Begin()
     {
-        old = null; cur = null; lastTrack = -1; sameCount = 0; lastSig = null;
+        old = null; cur = null; ready2 = null; lastTrack = -1; sameCount = 0; lastSig = null;
         int t, b; string sig;
         if (!Detect(out t, out b, out sig)) { if (ring >= 0) { ring = -1; nextScan = DateTime.MinValue; } return false; }
         Start(t, b, true);
@@ -421,7 +512,7 @@ class FastMusic
         }
         if (sig != lastSig) { lastSig = sig; sigSince = DateTime.UtcNow; }
         else if (cur != null && (DateTime.UtcNow - sigSince).TotalSeconds > 3) { FadeOut(); return; }   // the game's music stopped
-        if (cur != null && t == cur.Track) { lastTrack = t; sameCount = 0; return; }
+        if (cur != null && t == cur.Track || decoding == t) { lastTrack = t; sameCount = 0; return; }
         if (t == lastTrack) sameCount++; else { lastTrack = t; sameCount = 1; }
         if (sameCount >= 2 || cur == null) Start(t, b, false);
     }
@@ -431,6 +522,7 @@ class FastMusic
         try
         {
             Track tr = tracks[t];
+            if (tr.Aac) { StartAac(t, b); return; }
             byte[] f = new byte[tr.Size];
             using (FileStream fs = new FileStream(rom, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
             { fs.Seek(tr.Off, SeekOrigin.Begin); ReadAll(fs, f); }
@@ -442,14 +534,52 @@ class FastMusic
         catch (Exception e) { Log.Write("fast-forward music: " + e.Message); }
     }
 
+    // X / Y: decode the AAC file (Windows' decoder, well under a second) on its own thread, then carry on from where the game
+    // is by then: frame b when it was found + the time the decoding took
+    void StartAac(int t, int frame)
+    {
+        Track tr = tracks[t];
+        decoding = t; sameCount = 0;
+        DateTime asked = DateTime.UtcNow;
+        Thread th = new Thread(() =>
+        {
+            try
+            {
+                short[] pcm;
+                lock (decoded) decoded.TryGetValue(t, out pcm);
+                if (pcm == null)
+                {
+                    byte[] f = new byte[tr.Size];
+                    using (FileStream fs = new FileStream(rom, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) { fs.Seek(tr.Off, SeekOrigin.Begin); ReadAll(fs, f); }
+                    int rate, ch;
+                    pcm = AacDecoder.Decode(f, out rate, out ch);
+                    if (pcm == null) { failed = true; Status = "off: AAC can't be decoded on this Windows"; return; }
+                    decodedRate = rate; decodedCh = ch;
+                    lock (decoded)
+                    {
+                        decoded[t] = pcm; decodedOrder.Remove(t); decodedOrder.Add(t);
+                        while (decodedOrder.Count > 4) { decoded.Remove(decodedOrder[0]); decodedOrder.RemoveAt(0); }   // about 30 MB each at most
+                    }
+                }
+                long start = (long)frame * 1024 + (long)((DateTime.UtcNow - asked).TotalSeconds * decodedRate);
+                if (decoding == t) ready2 = new PcmPlayer(t, pcm, decodedCh, decodedRate, start, tr.LoopStart, tr.LoopEnd, outRate) { Vol = tr.Vol };
+            }
+            catch (Exception e) { Log.Write("fast-forward music: " + e.Message); }
+            finally { if (decoding == t) decoding = -1; }
+        }) { IsBackground = true, Name = "music decode" };
+        th.Start();
+    }
+
     void FadeOut() { if (cur != null) { old = cur; oldGain = curGain; cur = null; } }
-    public void End() { cur = null; old = null; }
+    public void End() { cur = null; old = null; ready2 = null; decoding = -1; }
 
     // n stereo frames at normal speed (blends: the old track out, the new one in, over about a third of a second)
     public void Pull(short[] dst, int n)
     {
         float[] mix = new float[n * 2];
         float d = (float)n / (outRate * 0.35f);
+        MusicPlayer nw = ready2;
+        if (nw != null) { ready2 = null; old = cur; oldGain = curGain; cur = nw; curGain = 0; }
         if (old != null) { float g1 = Math.Max(0, oldGain - d); old.MixInto(mix, n, oldGain * old.Vol, g1 * old.Vol); oldGain = g1; if (g1 <= 0) old = null; }
         if (cur != null) { float g1 = Math.Min(1, curGain + d); cur.MixInto(mix, n, curGain * cur.Vol, g1 * cur.Vol); curGain = g1; if (cur.Done) cur = null; }
         for (int i = 0; i < n * 2; i++) dst[i] = (short)Math.Max(-32768, Math.Min(32767, mix[i]));

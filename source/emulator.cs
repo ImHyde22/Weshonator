@@ -481,7 +481,8 @@ class EmuWindow : Form
 
     // GPU cores (3DS): the core asks for OpenGL (SET_HW_RENDER); we make a context + framebuffer and read frames back
     GlContext gl;
-    bool optBattleSet, optTextFast;                              // 3DS: options the run wants in the game (kept set while playing)
+    bool optBattleSet, optTextFast;                              // options the run wants in the game (kept set while playing)
+    bool OwnDsRun { get { return !is3ds && romPath != null && Path.GetFullPath(romPath).StartsWith(Path.GetFullPath(Paths.OwnRuns), StringComparison.OrdinalIgnoreCase); } }
     bool lowExpActive;                                          // 3DS: battles give 1 EXP (as of this start)
     string saveDirGiven;                                        // 3DS: the run's save folder (souldew's for its runs)
     bool is3ds;
@@ -816,6 +817,13 @@ class EmuWindow : Form
             string msg = RomPatcher.LowExp(romPath, saveDir, lowExpActive);
             if (msg != null) Log.Write(msg);
         }
+        else if (romPath.EndsWith(".nds", StringComparison.OrdinalIgnoreCase))
+        {   // Black / White / Black 2 / White 2: the same switch, written into the run's own ROM copy before it loads
+            lowExpActive = RomPatcher.LowExpWanted(saveDir);
+            optBattleSet = RomPatcher.RunSwitch(saveDir, "battleset"); optTextFast = RomPatcher.RunSwitch(saveDir, "textfast");
+            string msg = RomPatcher.LowExpNds(romPath, lowExpActive);
+            if (msg != null) Log.Write(msg);
+        }
         core.Init();
         core.LoadGame(romPath);
         fwidth = (int)core.Av.Geometry.BaseWidth; fheight = (int)core.Av.Geometry.BaseHeight;
@@ -847,7 +855,7 @@ class EmuWindow : Form
                     live = new LiveReader(core.MemData(2), core.MemSize(2), names.Code, names.ZoneTable);
                     dsRam = core.MemData(2);
                     dsReader = () => new LiveReader(core.MemData(2), core.MemSize(2), names.Code, names.ZoneTable);
-                    string game = names.Code.StartsWith("IRD") || names.Code.StartsWith("IRE") ? "Black 2 / White 2" : "Black / White";
+                    string game = DexReader.Gen5Game(names);
                     tracker = new RunTracker(romPath, names, game);
                     panel.SetTracker(tracker);
                 }
@@ -858,7 +866,7 @@ class EmuWindow : Form
         if (!headless || embedded) wave = new WaveOut((int)Math.Round(core.Av.SampleRate));
     }
 
-    // Ultra Sun / Ultra Moon: live data + the run, from the emulated FCRAM (found through the core's memory map)
+    // X / Y, Omega Ruby / Alpha Sapphire, Sun / Moon, Ultra Sun / Ultra Moon: live data + the run, from the emulated FCRAM (found through the core's memory map)
     LiveReader7 StartLive3ds()
     {
         try
@@ -871,12 +879,15 @@ class EmuWindow : Form
             string mods = null, modRoot = Path.Combine(saveDir, "Azahar", "load", "mods");
             if (Directory.Exists(modRoot)) mods = Directory.GetDirectories(modRoot).FirstOrDefault();
             DexReader.Gen5Names names = DexReader.Gen7(romPath, mods);
-            if (!names.Code.StartsWith("momiji")) { Log.Write("live data off: only Ultra Sun / Ultra Moon so far (" + names.Code + ")"); return null; }
-            LiveReader7 r = new LiveReader7(fc, fcSize);
+            Mem3ds mem = Mem3ds.For(names.Program);
+            if (mem == null) { Log.Write("live data off: not X / Y, Omega Ruby / Alpha Sapphire, Sun / Moon or Ultra Sun / Ultra Moon (" + names.Code + ")"); return null; }
+            gameVersion = (names.Program & 0xFFFFFF00) == 0x0011C500 ? "Alpha Sapphire" : (names.Program & 0xFFFFFF00) == 0x0011C400 ? "Omega Ruby" : "";
+            LiveReader7 r = new LiveReader7(fc, fcSize, mem);
+            Log.Write("live data: " + mem.Name + " (" + names.Code + ", " + names.RouteInfo + ")");
             if (!headless || embedded)
             {
                 live = r;
-                tracker = new RunTracker(romPath, names, "Ultra Sun / Ultra Moon");
+                tracker = new RunTracker(romPath, names, mem.Name);
                 panel.SetTracker(tracker);
             }
             return r;
@@ -898,6 +909,7 @@ class EmuWindow : Form
             tf.Show();
             surfaceHwnd = tf.Handle; testNative = true;
         }
+        DsMusicTest musicTest = live && !is3ds ? DsMusicTest.FromEnv(romPath, () => core.MemData(2), core.MemSize(2), core.Av.SampleRate, core.Av.Fps, png) : null;
         for (int i = 0; i < n; i++)
         {
             testKeys = true;
@@ -913,6 +925,19 @@ class EmuWindow : Form
                     string[] p = h.Split(':');
                     if (i >= int.Parse(p[1]) && i < int.Parse(p[2])) keys |= 1 << int.Parse(p[0]); else if (i == int.Parse(p[2])) keys &= ~(1 << int.Parse(p[0]));
                 }
+            string touch = Environment.GetEnvironmentVariable("WESH_TOUCH");                   // testing: "x:y:from:to" touches a frame pixel
+            if (!string.IsNullOrEmpty(touch))
+                foreach (string h in touch.Split(','))
+                {
+                    string[] p = h.Split(':');
+                    if (i >= int.Parse(p[2]) && i < int.Parse(p[3]))
+                    {
+                        touchX = (int)Math.Round(int.Parse(p[0]) / (double)Math.Max(1, fwidth) * 0xFFFE - 0x7FFF);
+                        touchY = (int)Math.Round(int.Parse(p[1]) / (double)Math.Max(1, fheight) * 0xFFFE - 0x7FFF);
+                        touching = true;
+                    }
+                    else if (i == int.Parse(p[3])) touching = false;
+                }
             if (i < 5 && Environment.GetEnvironmentVariable("WESH_VKTRACE") == "1") Log.Write("run frame " + i);
             string st = Environment.GetEnvironmentVariable("WESH_STATE");                      // testing: "file|frame" loads a state
             if (!string.IsNullOrEmpty(st))
@@ -921,6 +946,7 @@ class EmuWindow : Form
             Stopwatch fw = Stopwatch.StartNew();
             core.Run();
             if (fw.ElapsedMilliseconds > 500) Log.Write("test: frame " + i + " took " + fw.ElapsedMilliseconds + " ms");
+            if (musicTest != null) musicTest.Frame(i);
             if (i % 120 == 0 && png != null) File.WriteAllText(png + ".progress", "frame " + i);
             int shotEvery; if (int.TryParse(Environment.GetEnvironmentVariable("WESH_SHOTS"), out shotEvery) && i % shotEvery == 0 && png != null)
                 lock (frameLock) if (frame != null) frame.Save(png + "-" + i.ToString("D5") + ".png", ImageFormat.Png);
@@ -950,6 +976,8 @@ class EmuWindow : Form
             tf.Close();
         }
         lock (frameLock) if (frame != null) frame.Save(png, ImageFormat.Png);
+        string saveAt = Environment.GetEnvironmentVariable("WESH_SAVEAT");                    // testing: keep a save state of the end
+        if (!string.IsNullOrEmpty(saveAt)) File.WriteAllBytes(saveAt, core.SaveState());
         if (live && is3ds)
         {   // testing: write every RAM region next to the PNG for offline searching
             StringBuilder r = new StringBuilder();
@@ -990,18 +1018,44 @@ class EmuWindow : Form
                         r.AppendLine("  party: " + (m.Species < names.Species.Length ? names.Species[m.Species] : "#" + m.Species) + " Lv" + m.Level + " HP " + m.Hp + "/" + m.MaxHp +
                                      " met " + place(m.Met) + " ot " + (m.OtId == s.TrainerId ? "me" : m.OtId.ToString("X8")));
                     r.AppendLine("  boxes: " + s.Boxes.Count + " " + string.Join(", ", s.Boxes.Take(10).Select(m => (m.Species < names.Species.Length ? names.Species[m.Species] : "#" + m.Species) + "@" + place(m.Met))));
-                    RunTracker rt = new RunTracker(romPath, names, "Ultra Sun / Ultra Moon");
+                    RunTracker rt = new RunTracker(romPath, names, lr.M.Name);
+                    r.AppendLine("  reader: " + lr.Where());
+                    if (Environment.GetEnvironmentVariable("WESH_HEAPDUMP") == "1") File.WriteAllBytes(png + "-heap.bin", lr.Dump(0x08000000, 0xE00000));   // gen 6: the game heap
+                    if (Environment.GetEnvironmentVariable("WESH_OPTS") == "1") r.AppendLine("  options: " + (lr.SetOptions(true, true) ?? "can't") + ", again: '" + lr.SetOptions(true, true) + "'; " + lr.Where());
+                    r.AppendLine("  battle: trainer " + s.Trainer + ", foes " + string.Join(", ", s.Foes.Select(f => rt.SpeciesName(f[1]) + " Lv" + f[2] + " " + f[3] + "/" + f[4])));
                     r.AppendLine("  tracker " + rt.Key + ": changed " + rt.Update(s) + ", encounters " + rt.Data.Encounters.Count + ": " +
                                  string.Join(", ", rt.Data.Encounters.Take(12).Select(e => e.Name + "=" + rt.SpeciesName(e.Picks[0].Species))) + "; extras " + rt.Data.Extras.Count);
                     rt.WriteLive(s);
                     r.AppendLine("  wild: " + names.Wild.Count + " places; " + string.Join(" | ", names.Routes.Take(3).Select(x => place(x) + ": " +
                                  string.Join(",", (names.Wild.ContainsKey(x) ? names.Wild[x] : new HashSet<int>()).Select(rt.SpeciesName)))) + "; specials " + rt.Specials().Count +
                                  "; legend places: " + string.Join(", ", Enumerable.Range(0, names.Places.Length).Where(i => new[] { "Ruins of", "Ultra Space", "Poni Grove", "Ultra Deep", "Altar of", "Megalo", "Lake of the", "Aether Paradise" }.Any(t => names.Places[i].Contains(t))).Select(i => i + "=" + names.Places[i])));
-                    r.AppendLine("  live file: " + File.ReadAllText(Path.Combine(Paths.Home, "nuzlocke", rt.Key + ".live.json")).Substring(0, 160));
+                    string lf = Path.Combine(Paths.Home, "nuzlocke", rt.Key + ".live.json");
+                    r.AppendLine("  live file: " + (File.Exists(lf) ? File.ReadAllText(lf).Substring(0, 160) : "none yet"));
                     r.AppendLine("  in battle " + s.InBattle + "; rare candies " + lr.ItemCount(50) + ", give 999: " + lr.GiveItem(50, 999) + " -> " + lr.ItemCount(50) +
                                  "; max repels " + lr.ItemCount(77) + ", give 99: " + lr.GiveItem(77, 99) + " -> " + lr.ItemCount(77));
                 }
                 catch (Exception e) { r.AppendLine("FAIL " + e); }
+            if (Environment.GetEnvironmentVariable("WESH_MUSIC") == "1" && fcPtr != IntPtr.Zero)
+                try
+                {   // testing fast-forward music: find the game's music, then 10 seconds of it into <png>.music.wav
+                    if (Environment.GetEnvironmentVariable("WESH_FCDUMP") == "1")
+                        using (FileStream d = File.Create(png + ".fcram"))
+                            for (long o = 0; o < fcLen; o += 1 << 24) { byte[] c = new byte[(int)Math.Min(1 << 24, fcLen - o)]; Marshal.Copy(new IntPtr(fcPtr.ToInt64() + o), c, 0, c.Length); d.Write(c, 0, c.Length); }
+                    FastMusic fm = new FastMusic(romPath, fcPtr, fcLen, 48000);
+                    for (int k = 0; k < 600 && !fm.Ready; k++) Thread.Sleep(50);
+                    for (int k = 0; k < 400 && !fm.Found; k++) fm.Tick();
+                    bool begun = fm.Begin();
+                    short[] all = new short[48000 * 2 * 10], part = new short[4800 * 2];
+                    for (int k = 0; k < 100; k++) { Thread.Sleep(20); fm.Pull(part, 4800); Array.Copy(part, 0, all, k * part.Length, part.Length); if (k == 50) fm.Check(); }
+                    r.AppendLine("music: " + fm.Status + "; found " + fm.Found + ", begun " + begun + ", playing " + fm.NowPlaying);
+                    using (BinaryWriter w = new BinaryWriter(File.Create(png + ".music.wav")))
+                    {
+                        w.Write(0x46464952); w.Write(36 + all.Length * 2); w.Write(0x45564157); w.Write(0x20746D66); w.Write(16); w.Write((short)1); w.Write((short)2);
+                        w.Write(48000); w.Write(48000 * 4); w.Write((short)4); w.Write((short)16); w.Write(0x61746164); w.Write(all.Length * 2);
+                        foreach (short x in all) w.Write(x);
+                    }
+                }
+                catch (Exception e) { r.AppendLine("music FAIL " + e); }
             liveReport = r.ToString();
         }
         else if (live)
@@ -1025,8 +1079,23 @@ class EmuWindow : Form
                 r.AppendLine("  rare candies in the bag (RAM): " + lr.ItemCount(50) + "; give 999: " + lr.GiveItem(50, 999) + " -> " + lr.ItemCount(50) +
                              "; master balls before: " + lr.ItemCount(1));
                 r.AppendLine("  boxes: " + s.Boxes.Count + " " + string.Join(", ", s.Boxes.Take(8).Select(m => (m.Species < names.Species.Length ? names.Species[m.Species] : "#" + m.Species) + "@" + place(m.Met))));
+                // the names reader's wild areas and trainers, the run's specials, the battle as the run / battle helper sees it
+                string game = DexReader.Gen5Game(names);
+                RunTracker rt = new RunTracker(romPath, names, game);
+                r.AppendLine("  " + names.RouteInfo + "; trainers " + names.Trainers.Count + " (story " + names.Trainers.Count(t => t.Story) + "); specials " + rt.Specials().Count);
+                r.AppendLine("  routes: " + string.Join(", ", (names.Routes ?? new int[0]).Select(x => place(x))));
+                r.AppendLine("  wild Route 1: " + string.Join(",", names.Wild.Where(w => place(w.Key) == "Route 1").SelectMany(w => w.Value).Select(rt.SpeciesName)));
+                foreach (DexReader.Trainer7 t in names.Trainers.Where(t => t.Story).Take(6))
+                    r.AppendLine("  story trainer " + t.Id + ": " + t.ClassName + " " + t.Name + " – " + string.Join(", ", t.Team.Select(x => rt.SpeciesName(x[0]) + " " + x[2])));
+                for (int k = 0; k < 3; k++) { s = lr.Read(); Thread.Sleep(50); }
+                if (Environment.GetEnvironmentVariable("WESH_OPTS") == "1") r.AppendLine("  options: " + (lr.SetOptions(true, true) ?? "can't") + ", again: '" + lr.SetOptions(true, true) + "'");
+                if (Environment.GetEnvironmentVariable("WESH_DUMP") == "1") { byte[] ram = new byte[0x400000]; Marshal.Copy(core.MemData(2), ram, 0, ram.Length); File.WriteAllBytes(png + "-ram.bin", ram); }
+                rt.Update(s);
+                r.AppendLine("  battle: in " + s.InBattle + ", trainer " + s.Trainer + ", foes " + string.Join(", ", s.Foes.Select(f => rt.SpeciesName(f[1]) + " Lv" + f[2] + " " + f[3] + "/" + f[4])) +
+                             "; fight " + (rt.Fight == null ? "none" : Json.Serialize(rt.Fight)) + "; " + lr.BattleInfo);
             }
             catch (Exception e) { r.AppendLine("FAIL " + e); }
+            if (musicTest != null) r.Append(musicTest.Finish());       // testing fast-forward music (WESH_MUSIC, WESH_MUSICFF, WESH_SEQ)
             liveReport = r.ToString();
         }
         StopCore();
@@ -1134,9 +1203,9 @@ class EmuWindow : Form
                         {
                             LiveState ls = live.Read();
                             if (ls.Ok) { tracker.Update(ls); tracker.WriteLive(ls); BeginInvokeSafe(panel.Invalidate); }
-                            if (ls.Ok && (optBattleSet || optTextFast) && live is LiveReader7)
+                            if (ls.Ok && (optBattleSet || optTextFast) && (live is LiveReader7 || live is LiveReader))
                             {
-                                string m = ((LiveReader7)live).SetOptions(optBattleSet, optTextFast);
+                                string m = live is LiveReader7 ? ((LiveReader7)live).SetOptions(optBattleSet, optTextFast) : ((LiveReader)live).SetOptions(optBattleSet, optTextFast);
                                 if (!string.IsNullOrEmpty(m)) Log.Write("game options set: " + m);
                             }
                             if (frames % 120 == 0 && tracker.ReadPartner()) BeginInvokeSafe(panel.Invalidate);
@@ -1297,7 +1366,7 @@ class EmuWindow : Form
             if (m.Ptr.ToInt64() >= fcPtr.ToInt64() && m.Ptr.ToInt64() < fcPtr.ToInt64() + fcLen) m.Ptr = (IntPtr)(m.Ptr.ToInt64() + delta);
         if (delta != 0) Log.Write("save state: 3DS RAM moved by " + (delta >= 0 ? "+" : "-") + Math.Abs(delta).ToString("X") + " (found in " + sw.ElapsedMilliseconds + " ms), live data follows");
         fcPtr = fc; fcLen = size;
-        if (old7 != null) live = new LiveReader7(fc, size);
+        if (old7 != null) live = new LiveReader7(fc, size, old7.M, old7);
     }
     void SaveStateNow(string slot)
     {
@@ -1340,7 +1409,7 @@ class EmuWindow : Form
     {
         Job(() =>
         {
-            if (live == null) { Toast("Cheats work in Pokémon Black / White / Black 2 / White 2 and Ultra Sun / Ultra Moon once the game is loaded"); return; }
+            if (live == null) { Toast("Cheats work in Pokémon Black / White / Black 2 / White 2, X / Y, Omega Ruby / Alpha Sapphire, Sun / Moon and Ultra Sun / Ultra Moon once the game is loaded"); return; }
             if (tracker != null && (what == "master" || what == "ultra")) tracker.CheatBall(what == "master" ? 1 : 2);   // these don't start the run
             switch (what)
             {
@@ -1710,8 +1779,10 @@ class EmuWindow : Form
 
     // ---- fast-forward sound at normal speed (chunks / music – fast_sound.cs); "stretch" is in AudioBatch
     string audioOut;
-    LagPlayer lag; FastMusic music; bool wasFast, musicOn; double lastPump, pumpFrac; int fadeIn, musicCheck;
+    LagPlayer lag; IFastMusic music; bool wasFast, musicOn; double lastPump, pumpFrac; int fadeIn, musicCheck;
     IntPtr fcPtr; long fcLen;
+    bool? dsMusicOk;                            // a DS game whose music the "music" mode can play (its sound archive has music sequences)
+    bool DsMusicOk { get { if (dsMusicOk == null) dsMusicOk = !is3ds && romPath.EndsWith(".nds", StringComparison.OrdinalIgnoreCase) && DsMusic.Has(romPath); return dsMusicOk.Value; } }
     int FadeInLen { get { return Math.Max(1, (int)(core.Av.SampleRate / 40)); } }
 
     // at the start of a tick: fast-forward starts or ends
@@ -1721,6 +1792,7 @@ class EmuWindow : Form
         string mode = settings.FastSound;
         int rate = (int)Math.Round(core.Av.SampleRate);
         if (music == null && mode == "music" && is3ds && fcPtr != IntPtr.Zero) music = new FastMusic(romPath, fcPtr, fcLen, rate);
+        else if (music == null && mode == "music" && DsMusicOk && core.MemSize(2) >= 0x400000) music = new DsMusic(romPath, () => core.MemData(2), core.MemSize(2), rate);   // DS: ds_music.cs
         if (music != null && mode == "music") music.Tick();                 // finds the game's music buffer (once, bit by bit)
         bool fast = sp > 1;
         if (fast && !wasFast)
@@ -1869,6 +1941,7 @@ class EmuWindow : Form
     // ---- embedded: talk to the app page ----
     static readonly System.Web.Script.Serialization.JavaScriptSerializer Json = new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = int.MaxValue };
     string lastRunJson; DateTime lastRunSent = DateTime.MinValue;
+    string gameVersion = "";                                   // which of the pair (Alpha Sapphire: Kyogre instead of Groudon on the page)
 
     // the run as the page's Run tab shows it: place, battle, my team, encounters (mine + the partner's), partner status
     void SendRun()
@@ -1882,6 +1955,8 @@ class EmuWindow : Form
             d["place"] = s != null ? tracker.ZoneName(s.Zone) : "";
             d["placeId"] = s != null ? tracker.ZonePlace(s.Zone) : -1;
             d["inBattle"] = s != null && s.InBattle;
+            d["gender"] = s != null ? s.PlayerGender : -1;
+            d["version"] = gameVersion;
             d["team"] = s == null ? new List<object>() : s.Party.Select(m => (object)new Dictionary<string, object> {
                 { "species", m.Egg ? 0 : m.Species }, { "name", m.Egg ? "Egg" : (m.Nick.Length > 0 ? m.Nick : tracker.SpeciesName(m.Species)) },
                 { "level", m.Level }, { "hp", m.Hp }, { "maxHp", m.MaxHp }, { "form", m.Form }, { "moves", m.Moves } }).ToList();
@@ -1900,6 +1975,7 @@ class EmuWindow : Form
             d["specials"] = tracker.Specials().Select(x => (object)new Dictionary<string, object> { { "place", x.Id }, { "name", x.Name }, { "kind", x.Kind },
                 { "where", x.Where ?? "" }, { "species", x.Species } }).ToList();
             d["beaten"] = tracker.Data.Beaten;
+            if (tracker.Data.Game == RunTracker.ReduxGame) { d["challenge"] = tracker.Data.Challenge; d["trainerLevels"] = tracker.StoryLevels(); }
             d["started"] = tracker.Data.Started;
             d["game"] = tracker.Data.Game;
             d["pending"] = tracker.Pending;
@@ -2030,7 +2106,7 @@ class EmuWindow : Form
         lock (settings.Lock) { settings.Core.TryGetValue("melonds_screen_layout1", out layout); settings.Core.TryGetValue("melonds_show_cursor", out cursor); }
         ws.SendText(Json.Serialize(new Dictionary<string, object> { { "t", "state" }, { "paused", paused }, { "volume", settings.Volume },
             { "layout", layout ?? "top-bottom" }, { "cursor", cursor ?? "disabled" }, { "rom", Path.GetFileNameWithoutExtension(romPath) },
-            { "turbo", turbo }, { "fastSpeed", EmuSettings.Fast(settings.FastSpeed) }, { "fastSound", settings.FastSound }, { "fastMusicOk", is3ds }, { "fastCycle", settings.FastCycle }, { "lowExp", is3ds && saveDir != null && RomPatcher.LowExpWanted(saveDir) }, { "lowExpActive", lowExpActive }, { "is3ds", is3ds }, { "clockHours", ClockValue("melonds_start_time_relative_hour_offset") },
+            { "turbo", turbo }, { "fastSpeed", EmuSettings.Fast(settings.FastSpeed) }, { "fastSound", settings.FastSound }, { "fastMusicOk", is3ds || DsMusicOk }, { "fastCycle", settings.FastCycle }, { "lowExp", saveDir != null && RomPatcher.LowExpWanted(saveDir) }, { "lowExpOk", is3ds || OwnDsRun }, { "lowExpActive", lowExpActive }, { "is3ds", is3ds }, { "clockHours", ClockValue("melonds_start_time_relative_hour_offset") },
             { "clockDays", ClockValue("melonds_start_time_relative_day_offset") }, { "native", Native } }));
         if (Native && frames > 0) SendSize();
     }

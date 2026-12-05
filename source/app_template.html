@@ -8,7 +8,7 @@
 <script>  // apply the saved theme (and its colour palette) before the page is drawn
   try { const t = localStorage.getItem("weshonator-theme") || "classic", p = localStorage.getItem("weshonator-pal-" + t);
         document.documentElement.dataset.theme = t; if (p) document.documentElement.dataset.pal = p;
-        if (["rotom", "lab", "map", "league", "onair", "departures", "riso", "swiss", "blueprint"].includes(t)) document.documentElement.dataset.poke = ""; } catch (e) {}
+        if (["rotom", "lab", "map", "league", "onair", "departures", "riso", "swiss", "blueprint", "retro", "glassdesk", "gel", "tiling", "binder", "cozy", "journal"].includes(t)) document.documentElement.dataset.poke = ""; } catch (e) {}
 </script>
 <style>
   /* ===== Classic theme (default). Every theme below only overrides these variables + a few rules. ===== */
@@ -1300,10 +1300,10 @@
 
   <section class="card">
     <p class="step">Games</p>
-    <p style="margin:0 0 8px">Black / White · Black 2 / White 2 · X / Y · Sun / Moon · Ultra Sun / Ultra Moon</p>
+    <p style="margin:0 0 8px">Black / White · Black 2 / White 2 · X / Y · Omega Ruby / Alpha Sapphire · Sun / Moon · Ultra Sun / Ultra Moon</p>
     <p style="margin:0;color:var(--muted);font-size:13.5px">Only <b>your</b> ROM of a run is patched, once, and only runs started
-      after you switch an option on – a run you're already playing is never touched. Rare Candies can't be added to X / Y, Sun / Moon or
-      Ultra Sun / Ultra Moon yet (their story scripts work very differently). Volt White 2 Redux has its own options in its randomizer. Omega Ruby / Alpha Sapphire isn't supported. The tray menu has the same switches under
+      after you switch an option on – a run you're already playing is never touched. Rare Candies can't be added to X / Y, Omega Ruby / Alpha Sapphire, Sun / Moon or
+      Ultra Sun / Ultra Moon yet (their story scripts work very differently). Volt White 2 Redux has its own options in its randomizer. The tray menu has the same switches under
       “Other games”.</p>
   </section>
 </main>
@@ -1899,7 +1899,7 @@ function spoilerText(result, opts) {
 // ---------- UI ----------
 const $ = (id) => document.getElementById(id);
 
-// theme picker: Classic, the four Pokémon layouts, five studio & print layouts (each with its colour palettes), then the older looks.
+// theme picker: Classic, the four Pokémon layouts, five studio & print layouts, four desktops, three cozy & paper layouts (each with its colour palettes), then the older looks.
 // A theme is CSS on html[data-theme] + html[data-pal]; the Pokémon layouts also draw the run list their own way (themes/*.js → LAYOUTS).
 const THEME_LIST = [
   { id: "classic", name: "Classic" },
@@ -1912,6 +1912,13 @@ const THEME_LIST = [
   { id: "riso", name: "Riso zine", group: "Studio & print", pals: [["pink", "Pink & blue", 1], ["sun", "Orange & green", 1], ["mint", "Purple & coral", 1]] },
   { id: "swiss", name: "Swiss poster", group: "Studio & print", pals: [["red", "Red on white", 1], ["blue", "Yellow on blue"], ["black", "Orange on black"]] },
   { id: "blueprint", name: "Blueprint", group: "Studio & print", pals: [["blue", "Blueprint"], ["white", "Whiteprint", 1], ["graphite", "Graphite"]] },
+  { id: "retro", name: "Retro desktop", group: "Desktop", pals: [["teal", "Teal", 1], ["plum", "Plum", 1], ["graphite", "Graphite"]] },
+  { id: "glassdesk", name: "Glass desktop", group: "Desktop", pals: [["aurora", "Aurora"], ["dusk", "Dusk"], ["snow", "Snow", 1]] },
+  { id: "gel", name: "Y2K gel", group: "Desktop", pals: [["blueberry", "Blueberry", 1], ["tangerine", "Tangerine", 1], ["lime", "Lime", 1]] },
+  { id: "tiling", name: "Tiling terminal", group: "Desktop", pals: [["ember", "Ember"], ["frost", "Frost"], ["phosphor", "Phosphor green"]] },
+  { id: "binder", name: "Card binder", group: "Cozy & paper", pals: [["playmat", "Playmat"], ["midnight", "Midnight"], ["sunburst", "Sunburst"]] },
+  { id: "cozy", name: "Cozy island", group: "Cozy & paper", pals: [["spring", "Spring", 1], ["sunset", "Sunset", 1], ["night", "Night"]] },
+  { id: "journal", name: "Field journal", group: "Cozy & paper", pals: [["kraft", "Kraft desk", 1], ["denim", "Denim", 1], ["night", "Night notes"]] },
   { id: "glass", name: "Glass", group: "More looks" }, { id: "pokedex", name: "Red Pokédex", group: "More looks" }, { id: "neon", name: "Volt neon", group: "More looks" },
 ];
 const THEMES = THEME_LIST.map(t => t.id);
@@ -4587,6 +4594,9 @@ $("dexGame").addEventListener("change", (e) => pickGame(e.target.value));
 const G = { ws: null, info: null, quitting: false, img: null, pending: null, paused: false, pane: "partner", run: null, dexHome: null };
 async function gameStart(info) {
   G.info = info; G.quitting = false; G.off = false;
+  // a new game: forget the last one's run (its team, level caps, fights) until this game's tracker sends its own
+  G.run = null; G.fightJson = null;
+  $("gRun").innerHTML = `<p class="hint">Your run shows up here once the game is loaded.</p>`; $("lkAsk").hidden = true;
   if (info.run) { try { localStorage.setItem("weshonator-lastrun", info.run); } catch (e) {} lastRunRender(); }   // the Continue shortcut
   $("gPower").textContent = "⏻ Off"; $("gPower").title = "Turn the game off without leaving – edit the save, then start it again";
   $("gTitle").textContent = info.title || info.rom.replace(/\.nds$/i, "");
@@ -4906,7 +4916,7 @@ function gameNote(m) {
     $("gSpeed").title = m.turbo ? `Fast (${fs === "∞" ? "unlimited" : fs}) – click for normal speed` : `Normal speed – click for ${fs === "∞" ? "unlimited" : fs}`;
     $("gSpeed").classList.toggle("turbo", !!m.turbo);
     document.querySelectorAll("[data-fast]").forEach(b => b.classList.toggle("sel", +b.dataset.fast === m.fastSpeed));
-    $("gLowExpBox").hidden = !m.is3ds; $("gLowExp").checked = !!m.lowExp;
+    $("gLowExpBox").hidden = !(m.lowExpOk ?? m.is3ds); $("gLowExp").checked = !!m.lowExp;
     $("gLowExpNow").textContent = m.lowExp !== m.lowExpActive ? "Turn the game ⏻ Off and ▶ On to apply." : m.lowExpActive ? "On right now." : "";
     if (m.fastCycle) document.querySelectorAll("[data-fastcycle]").forEach(c => { c.checked = m.fastCycle.includes(+c.dataset.fastcycle); });
     if (m.fastSound) {
@@ -4915,7 +4925,7 @@ function gameNote(m) {
         stretch: "All of the game's sound, squeezed into real time – faster, same pitch.",
         chunks: "The game's sound at normal speed. Every few seconds it skips ahead to catch up with the game.",
         music: m.fastMusicOk ? "Just the music, at normal speed, carrying on from where it was – it follows the game into battles and new areas. Sound effects are left out."
-                             : "3DS games only – in this game it works like “Normal speed”.",
+                             : "Not for this game – here it works like “Normal speed”.",
         mute: "No sound while fast. Normal speed sounds as always."
       })[m.fastSound] || "";
     }
@@ -5072,7 +5082,8 @@ function lkFoe(r) {        // in a wild battle: is this my encounter, and is it 
   if (taken) return `<div class="lk-foe bad"><b>Dupe: ${n}</b> – the ${esc(lkName(taken.sp))} line is taken (${esc(taken.who)}). Run and look for another one – unless it's a static.</div>`;
   return `<div class="lk-foe ok"><b>${n}</b> is a new line – this is your encounter on ${esc(r.place)}.</div>`;
 }
-// ---- level caps (Nuzlocke University, hardcore) and the big fights on the way (nuzlocke-redux), Ultra Sun / Ultra Moon ----
+// ---- level caps (Nuzlocke University, hardcore) and the big fights on the way (nuzlocke-redux), Ultra Sun / Ultra Moon;
+// Sun / Moon and X / Y below it ----
 const USUM_FIGHTS = [   // id, name, where, level (their strongest), Nuzlocke University cap fight
   ["hau1", "Rival Hau", "Route 1", 5], ["hau2", "Rival Hau", "Iki Town (festival)", 7],
   ["emily", "Teacher Emily", "Trainers' School (Route 1)", 10, 1], ["ilima1", "Captain Ilima", "Hau'oli City", 11],
@@ -5100,6 +5111,157 @@ const USUM_FIGHTS = [   // id, name, where, level (their strongest), Nuzlocke Un
   ["faba3", "Faba (Episode RR)", "Aether Paradise", 63], ["rrmaxie", "Maxie / Archie", "Team Rainbow Rocket castle", 66],
   ["rrcyrus", "Cyrus / Lysandre", "Team Rainbow Rocket castle", 67], ["rrghetsis", "Ghetsis", "Team Rainbow Rocket castle", 68],
   ["rrgiovanni", "Giovanni", "Team Rainbow Rocket castle", 70]];
+// ---- Sun / Moon. Caps (5th field): Nuzlocke University has NO Sun/Moon list ("still in progress"), so the caps follow its
+// USUM pattern: totems, kahunas, Elite Four, Champion. Levels are the same for every starter and in both versions;
+// only the species change (totem 1: Gumshoos in Sun, Alolan Raticate in Moon; Heahea: Dexio in Sun, Sina in Moon).
+const SM_FIGHTS = [   // id, name, where, level (their strongest), cap fight
+  ["hau1", "Rival Hau", "Iki Town", 5], ["hau2", "Rival Hau", "Iki Town (festival)", 7],
+  ["emily", "Teacher Emily", "Trainers' School", 9], ["ilima1", "Captain Ilima", "Hau'oli City", 10],
+  ["ilimaT", "Ilima's Trial (totem Gumshoos / Raticate)", "Verdant Cavern (Route 2)", 12, 1],
+  ["hau3", "Rival Hau", "Route 3", 14], ["hala", "Kahuna Hala (grand trial)", "Iki Town", 15, 1],
+  ["sina", "Dexio (Sun) / Sina (Moon)", "Heahea City", 16], ["hau4", "Rival Hau", "Paniola Town", 17],
+  ["gladion1", "Gladion", "Route 5", 18], ["lana", "Lana's Trial (totem Wishiwashi)", "Brooklet Hill", 20, 1],
+  ["kiawe", "Kiawe's Trial (totem Salazzle)", "Wela Volcano Park", 22, 1],
+  ["mallow", "Mallow's Trial (totem Lurantis)", "Lush Jungle", 24, 1],
+  ["plum1", "Plumeria (Team Skull)", "Akala Outskirts", 26], ["olivia", "Kahuna Olivia (grand trial)", "Ruins of Life", 27, 1],
+  ["nihilego", "Nihilego (UB-01)", "Aether Paradise", 27], ["hau5", "Rival Hau", "Malie City", 29],
+  ["molayne", "Molayne", "Mount Hokulani", 30], ["sophocles", "Sophocles' Trial (totem Vikavolt)", "Hokulani Observatory", 29, 1],
+  ["guzma1", "Guzma (Team Skull)", "Malie Garden", 31], ["acerola", "Acerola's Trial (totem Mimikyu)", "Thrifty Megamart", 33, 1],
+  ["plum2", "Plumeria (Team Skull)", "Route 15", 35], ["guzma2", "Guzma (Team Skull)", "Shady House (Po Town)", 37],
+  ["gladion2", "Gladion", "Aether House", 38], ["nanu", "Kahuna Nanu (grand trial)", "Malie City", 39, 1],
+  ["faba1", "Faba", "Aether Paradise", 39], ["faba2", "Faba & Aether Employee", "Aether Paradise", 40],
+  ["guzma3", "Guzma", "Aether Paradise", 41], ["lusamine", "Lusamine", "Aether Paradise", 41],
+  ["hapu", "Kahuna Hapu (grand trial)", "Vast Poni Canyon (entrance)", 48, 1],
+  ["kommoo", "Kommo-o's Trial (totem)", "Vast Poni Canyon", 45, 1],
+  ["lusamine2", "Lusamine (merged with Nihilego)", "Ultra Space", 50],
+  ["smlegend", "Solgaleo / Lunala (catch it)", "Altar of the Sunne / Moone", 55],
+  ["gladion3", "Gladion", "Mount Lanakila", 53], ["hau6", "Rival Hau", "Mount Lanakila", 54],
+  ["e4hala", "Elite Four Hala", "Pokémon League", 55, 1], ["e4olivia", "Elite Four Olivia", "Pokémon League", 55, 1],
+  ["e4acerola", "Elite Four Acerola", "Pokémon League", 55, 1], ["e4kahili", "Elite Four Kahili", "Pokémon League", 55, 1],
+  ["kukui", "Professor Kukui (Champion fight)", "Pokémon League", 58, 1],
+  ["tapukoko", "Tapu Koko", "Ruins of Conflict", 60],
+  ["dexio2", "Dexio", "Ancient Poni Path", 61], ["faba3", "Faba", "Aether Paradise", 61],
+  ["guzma4", "Guzma", "Hau'oli City (beachfront)", 63], ["smdefend", "Title defense (Hau and others)", "Pokémon League", 63]];
+
+// ---- X / Y. Caps = Nuzlocke University: gyms 12 / 25 / 32 / 34 / 37 / 42 / 48 / 59, Elite Four 65, Champion 68.
+// Levels don't depend on the starter or the version (only the rival's / Shauna's starter species do).
+const XY_FIGHTS = [   // id, name, where, level (their strongest), Nuzlocke University cap fight
+  ["xyshauna1", "Shauna", "Aquacorde Town", 5], ["xyviola", "Gym Leader Viola", "Santalune City", 12, 1],
+  ["xysyc1", "Professor Sycamore", "Lumiose City", 10], ["xytierno1", "Tierno", "Route 5", 12],
+  ["xytnt", "Tierno & Trevor (double, with your rival)", "Route 7", 16], ["xygrant", "Gym Leader Grant", "Cyllage City", 25, 1],
+  ["xykorrina1", "Korrina (her two Lucario)", "Geosenge Town", 25], ["xyrival1", "Rival Calem / Serena", "Tower of Mastery", 30],
+  ["xykorrina", "Gym Leader Korrina", "Shalour City", 32, 1], ["xykorrina2", "Korrina (Mega Lucario duel)", "Tower of Mastery", 32],
+  ["xyrival2", "Rival Calem / Serena", "Coumarine City", 33], ["xyramos", "Gym Leader Ramos", "Coumarine City", 34, 1],
+  ["xyaliana1", "Aliana (Team Flare)", "Kalos Power Plant", 38], ["xyclemont", "Gym Leader Clemont", "Lumiose City", 37, 1],
+  ["xyrival3", "Rival Calem / Serena", "Route 14", 37], ["xyvalerie", "Gym Leader Valerie", "Laverre City", 42, 1],
+  ["xycnb", "Celosia & Bryony (double, with your rival)", "Poké Ball Factory", 41], ["xymable1", "Mable (Team Flare)", "Frost Cavern", 48],
+  ["xyrival4", "Rival Calem / Serena", "Anistar City", 46], ["xyolympia", "Gym Leader Olympia", "Anistar City", 48, 1],
+  ["xylys1", "Lysandre", "Lysandre Labs", 49], ["xyaliana2", "Aliana (Team Flare)", "Lysandre Labs", 48],
+  ["xycelosia", "Celosia (Team Flare)", "Lysandre Labs", 48], ["xybryony", "Bryony (Team Flare)", "Lysandre Labs", 48],
+  ["xymable2", "Mable (Team Flare)", "Lysandre Labs", 48], ["xyxerosic", "Xerosic", "Lysandre Labs", 48],
+  ["xylys2", "Lysandre", "Team Flare Secret HQ", 51], ["xyadmins", "Team Flare Admins", "Team Flare Secret HQ", 50],
+  ["xylegend", "Xerneas / Yveltal (catch it)", "Team Flare Secret HQ", 50], ["xylys3", "Lysandre (Mega Gyarados)", "Team Flare Secret HQ", 53],
+  ["xysyc2", "Professor Sycamore", "Couriway Town", 50], ["xyshauna2", "Shauna", "Route 19", 51],
+  ["xytierno2", "Tierno", "Route 19", 52], ["xytrevor", "Trevor", "Route 19", 51],
+  ["xywulfric", "Gym Leader Wulfric", "Snowbelle City", 59, 1], ["xyrival5", "Rival Calem / Serena", "Victory Road", 61],
+  ["xye4malva", "Elite Four Malva", "Pokémon League", 65, 1], ["xye4siebold", "Elite Four Siebold", "Pokémon League", 65, 1],
+  ["xye4wikstrom", "Elite Four Wikstrom", "Pokémon League", 65, 1], ["xye4drasna", "Elite Four Drasna", "Pokémon League", 65, 1],
+  ["xydiantha", "Champion Diantha", "Pokémon League", 68, 1],
+  ["xyaz", "AZ", "Lumiose City (parade)", 60], ["xyrival6", "Rival Calem / Serena", "Kiloude City", 70]];
+// ---- Black / White and Black 2 / White 2 (Nintendo DS). Levels from the games' own trainer data (White, White 2: their
+// strongest Pokémon; Black 2 / White 2 Normal mode – Challenge mode adds levels); caps = the gym leaders', the Elite Four's
+// and the champion's aces (Black / White: then N and Ghetsis), as souldew's Gen 5 caps. Places: Serebii's rival / Team Plasma pages.
+const BW_FIGHTS = [   // id, name, where, level (their strongest), cap fight
+  ["bwbianca1", "Bianca", "Nuvema Town", 5], ["bwcheren1", "Cheren", "Nuvema Town", 5], ["bwn1", "N", "Accumula Town", 7],
+  ["bwbianca2", "Bianca", "Route 2", 7], ["bwcheren2", "Cheren", "Striaton City (Trainers' School)", 8],
+  ["bwstriaton", "Gym Leader Chili / Cilan / Cress", "Striaton City", 14, 1], ["bwcheren3", "Cheren", "Route 3", 14],
+  ["bwlenora", "Gym Leader Lenora", "Nacrene City", 20, 1], ["bwn2", "N", "Nacrene City", 13],
+  ["bwburgh", "Gym Leader Burgh", "Castelia City", 23, 1], ["bwbianca3", "Bianca", "Castelia City", 20], ["bwcheren4", "Cheren", "Route 4", 22],
+  ["bwn3", "N", "Nimbasa City (Ferris wheel)", 22], ["bwelesa", "Gym Leader Elesa", "Nimbasa City", 27, 1], ["bwcheren5", "Cheren", "Route 5", 26],
+  ["bwclay", "Gym Leader Clay", "Driftveil City", 31, 1], ["bwbianca4", "Bianca", "Driftveil City", 28], ["bwn4", "N", "Chargestone Cave", 28],
+  ["bwskyla", "Gym Leader Skyla", "Mistralton City", 35, 1], ["bwcheren6", "Cheren", "Route 7 / Twist Mountain", 35],
+  ["bwbrycen", "Gym Leader Brycen", "Icirrus City", 39, 1], ["bwbianca5", "Bianca", "Route 8", 40],
+  ["bwdrayden", "Gym Leader Drayden (Black) / Iris (White)", "Opelucid City", 43, 1], ["bwcheren7", "Cheren", "Route 10", 45],
+  ["bwshauntal", "Elite Four Shauntal", "Pokémon League", 50, 1], ["bwmarshal", "Elite Four Marshal", "Pokémon League", 50, 1],
+  ["bwgrimsley", "Elite Four Grimsley", "Pokémon League", 50, 1], ["bwcaitlin", "Elite Four Caitlin", "Pokémon League", 50, 1],
+  ["bwn5", "N (Zekrom / Reshiram)", "N's Castle", 52, 1], ["bwghetsis", "Ghetsis", "N's Castle", 54, 1],
+  ["bwbianca6", "Bianca", "Nuvema Town (after the story)", 65], ["bwcheren8", "Cheren", "After the story", 67],
+  ["bwe4re", "Elite Four (rematch)", "Pokémon League", 73], ["bwcynthia", "Cynthia", "Undella Town", 77], ["bwalder", "Champion Alder", "Pokémon League", 77]];
+const B2W2_FIGHTS = [
+  ["b2hugh1", "Rival Hugh", "Aspertia City", 5], ["b2hugh2", "Rival Hugh", "Floccesy Ranch", 8],
+  ["b2cheren", "Gym Leader Cheren", "Aspertia City", 13, 1], ["b2roxie", "Gym Leader Roxie", "Virbank City", 18, 1],
+  ["b2hugh3", "Rival Hugh", "Castelia Sewers", 20], ["b2burgh", "Gym Leader Burgh", "Castelia City", 24, 1], ["b2colress1", "Colress", "Route 4", 23],
+  ["b2elesa", "Gym Leader Elesa", "Nimbasa City", 30, 1], ["b2rood", "Rood (Team Plasma)", "Driftveil City", 27],
+  ["b2clay", "Gym Leader Clay", "Driftveil City", 33, 1], ["b2hugh4", "Rival Hugh", "Plasma Frigate (Driftveil City)", 33],
+  ["b2skyla", "Gym Leader Skyla", "Mistralton City", 39, 1], ["b2hugh5", "Rival Hugh", "Undella Town", 41],
+  ["b2zinzolin1", "Zinzolin (with Hugh)", "Lacunosa Town", 44], ["b2hugh6", "Rival Hugh", "Lacunosa Town", 43],
+  ["b2drayden", "Gym Leader Drayden", "Opelucid City", 48, 1], ["b2zinzolin2", "Zinzolin", "Opelucid City", 48], ["b2shadow1", "Shadow Triad", "Opelucid City", 48],
+  ["b2marlon", "Gym Leader Marlon", "Humilau City", 51, 1], ["b2zinzolin3", "Zinzolin", "Plasma Frigate", 50], ["b2shadow2", "Shadow Triad", "Giant Chasm (Plasma Frigate)", 51],
+  ["b2colress2", "Colress", "Plasma Frigate", 52], ["b2hugh7", "Rival Hugh", "Giant Chasm", 50], ["b2ghetsis", "Ghetsis", "Giant Chasm", 52],
+  ["b2hugh8", "Rival Hugh", "Victory Road", 57],
+  ["b2shauntal", "Elite Four Shauntal", "Pokémon League", 58, 1], ["b2marshal", "Elite Four Marshal", "Pokémon League", 58, 1],
+  ["b2grimsley", "Elite Four Grimsley", "Pokémon League", 58, 1], ["b2caitlin", "Elite Four Caitlin", "Pokémon League", 58, 1],
+  ["b2iris", "Champion Iris", "Pokémon League", 59, 1],
+  ["b2alder", "Alder", "After the story", 62], ["b2hugh9", "Rival Hugh", "After the story", 64], ["b2cynthia", "Cynthia", "Undella Town", 78]];
+// ---- Blaze Black 2 / Volt White 2 Redux: the Black 2 / White 2 story with Redux's teams. 6th / 7th field: the trainer's number in
+// the ROM in Normal / Challenge Mode (Challenge Mode's gym leaders, Elite Four and Iris are trainers of their own, as in Black 2 /
+// White 2). The level shown is that trainer's strongest in the ROM being played (r.trainerLevels), so other Redux versions stay
+// right; the 4th field is the Volt White 2 Redux level here, for when the ROM's isn't known yet.
+const REDUX_FIGHTS = [   // id, name, where, level, cap fight, trainer (Normal), trainer (Challenge)
+  ["rxhugh1", "Rival Hugh", "Aspertia City", 5, 0, 161], ["rxhugh2", "Rival Hugh", "Floccesy Ranch", 10, 0, 166],
+  ["rxcheren", "Gym Leader Cheren", "Aspertia City", 13, 1, 156, 764], ["rxroxie", "Gym Leader Roxie", "Virbank City", 20, 1, 157, 765],
+  ["rxhugh3", "Rival Hugh", "Castelia Sewers", 24, 0, 588], ["rxburgh", "Gym Leader Burgh", "Castelia City", 27, 1, 154, 766],
+  ["rxcolress1", "Colress", "Route 4", 28, 0, 358], ["rxelesa", "Gym Leader Elesa", "Nimbasa City", 36, 1, 153, 767],
+  ["rxrood", "Rood (Team Plasma)", "Driftveil City", 41, 0, 346], ["rxclay", "Gym Leader Clay", "Driftveil City", 43, 1, 158, 768],
+  ["rxhugh4", "Rival Hugh", "Plasma Frigate (Driftveil City)", 40, 0, 368], ["rxskyla", "Gym Leader Skyla", "Mistralton City", 52, 1, 155, 769],
+  ["rxhugh5", "Rival Hugh", "Undella Town", 54, 0, 378], ["rxzinzolin1", "Zinzolin (with Hugh)", "Lacunosa Town", 56, 0, 704],
+  ["rxhugh6", "Rival Hugh", "Lacunosa Town", 52, 0, 701],
+  ["rxdrayden", "Gym Leader Drayden", "Opelucid City", 61, 1, 159, 770], ["rxzinzolin2", "Zinzolin", "Opelucid City", 60, 0, 584],
+  ["rxshadow1", "Shadow Triad", "Opelucid City", 60, 0, 583],
+  ["rxmarlon", "Gym Leader Marlon", "Humilau City", 64, 1, 160, 771], ["rxzinzolin3", "Zinzolin", "Plasma Frigate", 64, 0, 347],
+  ["rxshadow2", "Shadow Triad", "Giant Chasm (Plasma Frigate)", 66, 0, 348], ["rxcolress2", "Colress", "Plasma Frigate", 66, 0, 344],
+  ["rxhugh7", "Rival Hugh", "Giant Chasm", 63, 0, 794], ["rxghetsis", "Ghetsis", "Giant Chasm", 68, 0, 345],
+  ["rxhugh8", "Rival Hugh", "Victory Road", 73, 0, 684], ["rxlance", "Lance (Challenge Mode: you must battle him)", "Victory Road", 72, 0, 846],
+  ["rxshauntal", "Elite Four Shauntal", "Pokémon League", 74, 1, 38, 772], ["rxmarshal", "Elite Four Marshal", "Pokémon League", 74, 1, 39, 774],
+  ["rxgrimsley", "Elite Four Grimsley", "Pokémon League", 74, 1, 40, 773], ["rxcaitlin", "Elite Four Caitlin", "Pokémon League", 74, 1, 41, 775],
+  ["rxiris", "Champion Iris", "Pokémon League", 75, 1, 341, 776],
+  ["rxalder", "Alder", "After the story", 78, 0, 582], ["rxhugh9", "Rival Hugh", "After the story", 78, 0, 693],
+  ["rxblue", "Blue", "Wellspring Cave", 85, 0, 856], ["rxe4re", "Elite Four (rematch)", "Pokémon League", 88, 0, 143, 777],
+  ["rxirisre", "Champion Iris (rematch)", "Pokémon League", 92, 0, 536, 781], ["rxcynthia", "Cynthia", "Undella Town", 92, 0, 456],
+  ["rxred", "Red", "Faraway Island", 100, 0, 864]];
+const lkRedux = (r) => {
+  const lv = (r && r.trainerLevels) || {}, ch = !!(r && r.challenge);
+  return REDUX_FIGHTS.map(f => { const id = ch && f[6] ? f[6] : f[5], l = lv[id] ?? lv[f[5]] ?? f[3]; return [f[0], f[1], f[2], l, f[4]]; });
+};
+// Omega Ruby / Alpha Sapphire: levels from the game's own trainer data; Maxie / Magma in Omega Ruby, Archie / Aqua in Alpha Sapphire
+const ORAS_FIGHTS = [
+  ["orrival1", "Rival May / Brendan", "Route 103", 5], ["orroxanne", "Gym Leader Roxanne", "Rustboro City", 14, 1],
+  ["orbrawly", "Gym Leader Brawly", "Dewford Town", 16, 1], ["orrival2", "Rival May / Brendan", "Route 110", 20],
+  ["orwattson", "Gym Leader Wattson", "Mauville City", 21, 1], ["oradmin1", "Tabitha (OR) / Shelly (AS)", "Mt. Chimney", 24],
+  ["orboss1", "Maxie (OR) / Archie (AS)", "Mt. Chimney", 27], ["orflannery", "Gym Leader Flannery", "Lavaridge Town", 28, 1],
+  ["ornorman", "Gym Leader Norman", "Petalburg City", 30, 1], ["orrival3", "Rival May / Brendan", "Route 119", 33],
+  ["orwinona", "Gym Leader Winona", "Fortree City", 35, 1], ["orrival4", "Rival May / Brendan", "Lilycove City", 39],
+  ["orboss2", "Maxie (OR) / Archie (AS)", "Seafloor Cavern", 43],
+  ["orlegend", "Groudon (OR) / Kyogre (AS)", "Cave of Origin", 45],
+  ["ortateliza", "Gym Leaders Tate & Liza", "Mossdeep City", 45, 1], ["orwallace", "Gym Leader Wallace", "Sootopolis City", 46, 1],
+  ["orwally1", "Wally", "Victory Road", 48], ["ore4sidney", "Elite Four Sidney", "Pokémon League", 52, 1],
+  ["ore4phoebe", "Elite Four Phoebe", "Pokémon League", 53, 1], ["ore4glacia", "Elite Four Glacia", "Pokémon League", 54, 1],
+  ["ore4drake", "Elite Four Drake", "Pokémon League", 55, 1], ["orsteven", "Champion Steven", "Pokémon League", 59, 1],
+  ["orrival5", "Rival May / Brendan", "After the story", 50], ["oradmin2", "Courtney (OR) / Matt (AS)", "Delta Episode", 55],
+  ["orzinnia1", "Zinnia", "Delta Episode", 57], ["orzinnia2", "Zinnia (Lorekeeper)", "Sky Pillar · Delta Episode", 62],
+  ["orrayquaza", "Rayquaza", "Sky Pillar", 70], ["ordeoxys", "Deoxys", "Space · Delta Episode", 80],
+  ["orwally2", "Wally", "Pokémon League (rematch)", 66], ["ore4re", "Elite Four (rematch)", "Pokémon League", 75],
+  ["orstevenre", "Champion Steven (rematch)", "Pokémon League", 79], ["orwally3", "Wally", "Battle Resort", 81]];
+// the names for the version being played: Maxie or Archie, and May for a boy (Brendan for a girl)
+const lkOras = (r) => {
+  const as = /alpha/i.test((r && r.version) || ""), or = /omega/i.test((r && r.version) || ""), g = r ? r.gender : -1;
+  const name = (s) => s.replace(/^(.+?) \(OR\) \/ (.+?) \(AS\)$/, (m, a, b) => as ? b : or ? a : m)
+    .replace("May / Brendan", g === 0 ? "May" : g === 1 ? "Brendan" : "May / Brendan");
+  return ORAS_FIGHTS.map(f => [f[0], name(f[1]), f[2], f[3], f[4]]);
+};
+// the run's game's fights: Ultra Sun / Ultra Moon, Sun / Moon, X / Y, Black / White, Black 2 / White 2, Redux
+const lkFightList = (r) => { const g = (r && r.game) || ""; return /ultra/i.test(g) ? USUM_FIGHTS : /sun|moon/i.test(g) ? SM_FIGHTS : /^x \/ y$/i.test(g) ? XY_FIGHTS
+  : /^omega ruby \/ alpha sapphire$/i.test(g) ? lkOras(r) : /^black 2 \/ white 2 redux$/i.test(g) ? lkRedux(r) : /^black 2 \/ white 2$/i.test(g) ? B2W2_FIGHTS : /^black \/ white$/i.test(g) ? BW_FIGHTS : null; };
 const TRAINER_PICS = /*TRAINERS*/null || {};
 // who you fight: a trainer picture, or the Pokémon for the totem / Necrozma fights
 const FIGHT_WHO = { hau1: "hau", hau2: "hau", hau3: "hau", hau4: "hau", hau5: "hau", champ: "hau", emily: "teacher-gen7", ilima1: "ilima", ilimaT: "ilima",
@@ -5108,18 +5270,56 @@ const FIGHT_WHO = { hau1: "hau", hau2: "hau", hau3: "hau", hau4: "hau", hau5: "h
   e4olivia: "olivia", ryuki: "ryuki", guzma1: "guzma", guzma2: "guzma", guzma3: "guzma", sophocles: "sophocles", csophocles: "sophocles", acerola: "acerola",
   e4acerola: "acerola", nanu: "nanu", nanu2: "nanu", faba1: "faba", faba2: "faba", faba3: "faba", lusamine: "lusamine", mina: "mina", cmina: "mina",
   hapu: "hapu", e4molayne: "molayne", e4kahili: "kahili", rrmaxie: "maxie-gen6", rrcyrus: "cyrus", rrghetsis: "ghetsis", rrgiovanni: "giovanni",
-  kommoo: 784, necrozma: 800 };
+  kommoo: 784, necrozma: 800,
+  // Sun / Moon (pictures that exist in trainer_sprites: hau, molayne, lusamine, hala, guzma, dexio)
+  hau6: "hau", molayne: "molayne", lusamine2: "lusamine", e4hala: "hala", guzma4: "guzma", dexio2: "dexio", smdefend: "hau",
+  kukui: "kukui",
+  nihilego: 793, smlegend: 791, tapukoko: 785,      // Pokémon-only fights (smlegend: 792 = Lunala in Moon)
+  // X / Y (pictures from Pokémon Showdown, sprites/trainers/<name>.png)
+  xyshauna1: "shauna", xyshauna2: "shauna", xyviola: "viola", xysyc1: "sycamore", xysyc2: "sycamore", xytierno1: "tierno", xytierno2: "tierno",
+  xytnt: "tierno", xytrevor: "trevor", xygrant: "grant", xykorrina1: "korrina", xykorrina: "korrina", xykorrina2: "korrina",
+  xyrival1: "serena", xyrival2: "serena", xyrival3: "serena", xyrival4: "serena", xyrival5: "serena", xyrival6: "serena",   // "calem" when the player is a girl (lkWho)
+  xyramos: "ramos", xyclemont: "clemont", xyvalerie: "valerie", xyolympia: "olympia", xywulfric: "wulfric",
+  xyaliana1: "flaregruntf", xyaliana2: "flaregruntf", xycelosia: "flaregruntf", xyadmins: "flaregrunt",   // Showdown has no aliana / celosia
+  xycnb: "bryony", xybryony: "bryony", xymable1: "mable", xymable2: "mable", xyxerosic: "xerosic",
+  xylys1: "lysandre", xylys2: "lysandre", xylys3: "lysandre", xylegend: 716,                              // 717 = Yveltal in Y
+  xye4malva: "malva", xye4siebold: "siebold", xye4wikstrom: "wikstrom", xye4drasna: "drasna", xydiantha: "diantha", xyaz: "az",
+  // Black / White, Black 2 / White 2 (pictures from Pokémon Showdown; -gen5bw / -gen5bw2 are the look in that game)
+  bwbianca1: "bianca", bwbianca2: "bianca", bwbianca3: "bianca", bwbianca4: "bianca", bwbianca5: "bianca", bwbianca6: "bianca",
+  bwcheren1: "cheren", bwcheren2: "cheren", bwcheren3: "cheren", bwcheren4: "cheren", bwcheren5: "cheren", bwcheren6: "cheren", bwcheren7: "cheren", bwcheren8: "cheren",
+  bwn1: "n", bwn2: "n", bwn3: "n", bwn4: "n", bwn5: "n", bwghetsis: "ghetsis-gen5bw", bwstriaton: "cilan", bwlenora: "lenora", bwburgh: "burgh", bwelesa: "elesa",
+  bwclay: "clay", bwskyla: "skyla", bwbrycen: "brycen", bwdrayden: "drayden", bwshauntal: "shauntal", bwmarshal: "marshal", bwgrimsley: "grimsley",
+  bwcaitlin: "caitlin", bwe4re: "shauntal", bwcynthia: "cynthia", bwalder: "alder",
+  b2hugh1: "hugh", b2hugh2: "hugh", b2hugh3: "hugh", b2hugh4: "hugh", b2hugh5: "hugh", b2hugh6: "hugh", b2hugh7: "hugh", b2hugh8: "hugh", b2hugh9: "hugh",
+  b2cheren: "cheren-gen5bw2", b2roxie: "roxie", b2burgh: "burgh", b2elesa: "elesa-gen5bw2", b2clay: "clay", b2skyla: "skyla", b2drayden: "drayden", b2marlon: "marlon",
+  b2colress1: "colress", b2colress2: "colress", b2rood: "rood", b2zinzolin1: "zinzolin", b2zinzolin2: "zinzolin", b2zinzolin3: "zinzolin",
+  b2shadow1: "shadowtriad", b2shadow2: "shadowtriad", b2ghetsis: "ghetsis", b2shauntal: "shauntal", b2marshal: "marshal", b2grimsley: "grimsley",
+  b2caitlin: "caitlin", b2iris: "iris-gen5bw2", b2alder: "alder", b2cynthia: "cynthia",
+  // Redux
+  rxhugh1: "hugh", rxhugh2: "hugh", rxhugh3: "hugh", rxhugh4: "hugh", rxhugh5: "hugh", rxhugh6: "hugh", rxhugh7: "hugh", rxhugh8: "hugh", rxhugh9: "hugh",
+  rxcheren: "cheren-gen5bw2", rxroxie: "roxie", rxburgh: "burgh", rxelesa: "elesa-gen5bw2", rxclay: "clay", rxskyla: "skyla", rxdrayden: "drayden", rxmarlon: "marlon",
+  rxcolress1: "colress", rxcolress2: "colress", rxrood: "rood", rxzinzolin1: "zinzolin", rxzinzolin2: "zinzolin", rxzinzolin3: "zinzolin",
+  rxshadow1: "shadowtriad", rxshadow2: "shadowtriad", rxghetsis: "ghetsis", rxlance: "lance", rxshauntal: "shauntal", rxmarshal: "marshal",
+  rxgrimsley: "grimsley", rxcaitlin: "caitlin", rxiris: "iris-gen5bw2", rxalder: "alder", rxblue: "blue", rxe4re: "shauntal", rxirisre: "iris-gen5bw2",
+  rxcynthia: "cynthia", rxred: "red",
+  // Omega Ruby / Alpha Sapphire (no Hoenn pictures bundled yet – the legendary fights show the Pokémon)
+  orlegend: 383, orrayquaza: 384, ordeoxys: 386,                                                         // 382 = Kyogre in Alpha Sapphire (lkWho)
+};
 function lkWho(f, cls) {
-  const w = FIGHT_WHO[f[0]];
+  let w = FIGHT_WHO[f[0]];
+  if (w === "serena" && typeof G !== "undefined" && G.run && G.run.gender === 1) w = "calem";   // X / Y: a girl's rival is Calem
+  if (w === 383 && typeof G !== "undefined" && G.run && /alpha sapphire/i.test(G.run.version || "")) w = 382;
   if (typeof w === "number") return `<span class="lk-who ${cls || ""}">${monIcon(w)}</span>`;
   return w && TRAINER_PICS[w] ? `<img class="lk-who ${cls || ""}" src="${TRAINER_PICS[w]}" alt="" title="${esc(f[1])}">` : "";
 }
 function lkFights(r) {
-  if (!/ultra/i.test(r.game || "")) return "";
-  const beaten = new Set(r.beaten || []), left = USUM_FIGHTS.filter(f => !beaten.has(f[0]));
+  const FIGHTS = lkFightList(r);
+  if (!FIGHTS) return "";
+  const beaten = new Set(r.beaten || []), left = FIGHTS.filter(f => !beaten.has(f[0]));
   const cap = left.find(f => f[4]), next = left[0], top = Math.max(0, ...(r.team || []).map(m => m.level || 0));
   const chip = (f) => f[4] ? `<span class="lk-capflag">cap ${f[3]}</span>` : `<span class="lk-capflag lvl">Lv ${f[3]}</span>`;
-  const all = LK.fights ? `<div class="lk-all">${USUM_FIGHTS.map(f => `<label class="${beaten.has(f[0]) ? "done" : ""}"><input type="checkbox" data-lkfight="${f[0]}" ${beaten.has(f[0]) ? "checked" : ""}>
+  const mode = /redux$/i.test(r.game || "") ? `<label class="lk-mode" title="Challenge Mode's gym leaders, Elite Four and Iris have other teams – it turns on by itself after a fight against one"><input type="checkbox" data-lkchallenge ${r.challenge ? "checked" : ""}><span>Challenge Mode</span></label>` : "";
+  const all = LK.fights ? `<div class="lk-all">${mode}${FIGHTS.map(f => `<label class="${beaten.has(f[0]) ? "done" : ""}"><input type="checkbox" data-lkfight="${f[0]}" ${beaten.has(f[0]) ? "checked" : ""}>
       <span>${lkWho(f, "tiny")}${esc(f[1])} ${chip(f)}</span><small>${esc(f[2])}</small></label>`).join("")}</div>` : "";
   const toggle = `<button class="lk-allbtn ${LK.fights ? "sel" : ""}" data-lkallfights title="${LK.fights ? "Hide the list" : "All fights – tick off what you beat"}">☰</button>`;
   return `<div class="lk-cap">
@@ -5132,10 +5332,60 @@ function lkFights(r) {
 // the order you walk into places (nuzlocke-redux's Ultra Sun / Ultra Moon list); others go after them
 const USUM_ORDER = ["Route 1", "Iki Town", "Hau'oli Outskirts", "Trainer's School", "Hau'oli City", "Route 2", "Hau'oli Cemetery", "Berry Fields", "Verdant Cavern", "Route 3", "Melemele Meadow", "Seaward Cave", "Kala'e Bay", "Sandy Cave", "Big Wave Beach", "Ten Carat Hill", "Heahea City", "Heahea Beach", "Route 4", "Pikachu Valley", "Paniola Town", "Paniola Ranch", "Route 5", "Brooklet Hill", "Route 6", "Royal Avenue", "Battle Royal Dome", "Route 7", "Wela Volcano Park", "Melemele Sea", "Dividing Peak Tunnel", "Route 8", "Fossil Restoration Center", "Lush Jungle", "Diglett's Tunnel", "Route 9", "Konikoni City", "Memorial Hill", "Akala Outskirts", "Ruins of Life", "Hano Beach", "Hano Grand Resort", "Route 11", "Malie City", "Malie Garden", "Route 10", "Mount Hokulani", "Hokulani Observatory", "Route 12", "Blush Mountain", "Ula'ula beach", "Route 13", "Tapu Village", "Route 15", "Route 14", "Aether House", "Thrifty Megamart", "Haina Desert", "Route 16", "Ula'ula Meadow", "Lake of the Moone", "Route 17", "Po Town", "Shady House", "Aether Paradise", "Seafolk Village", "Poni Wilds", "Ancient Poni Path", "Poni Breaker Coast", "Vast Poni Canyon", "Altar of the Moone", "Megalopolis", "Megalo Tower", "Exeggutor Island", "Mount Lanakila", "Pokémon League", "Mahalo Trail", "Poni Grove", "Poni Plains", "Poni Meadow", "Resolution Cave", "Poni Coast", "Poni Beach", "Poni Gauntlet", "Ruins of Conflict", "Ruins of Abundance", "Ruins of Hope"];
 const lkNorm = (t) => String(t || "").toLowerCase().replace(/[^a-z0-9]/g, "").replace("sunne", "moone").replace("ultramegalopolis", "megalopolis");
-const LK_RANK = new Map(USUM_ORDER.map((n, i) => [lkNorm(n), i]));
+const SM_ORDER = ["Route 1", "Iki Town", "Mahalo Trail", "Hau'oli Outskirts", "Trainers' School", "Hau'oli City", "Route 2", "Hau'oli Cemetery",
+  "Berry Fields", "Verdant Cavern", "Route 3", "Melemele Meadow", "Seaward Cave", "Kala'e Bay", "Ten Carat Hill", "Heahea City", "Route 4",
+  "Paniola Town", "Paniola Ranch", "Route 5", "Brooklet Hill", "Route 6", "Royal Avenue", "Battle Royal Dome", "Route 7", "Wela Volcano Park",
+  "Melemele Sea", "Route 8", "Fossil Restoration Center", "Lush Jungle", "Diglett's Tunnel", "Route 9", "Konikoni City", "Memorial Hill",
+  "Akala Outskirts", "Ruins of Life", "Hano Grand Resort", "Hano Beach", "Malie City", "Malie Garden", "Route 10", "Mount Hokulani",
+  "Hokulani Observatory", "Route 11", "Route 12", "Blush Mountain", "Route 13", "Tapu Village", "Route 15", "Aether House", "Route 14",
+  "Thrifty Megamart", "Ula'ula Beach", "Haina Desert", "Route 16", "Ula'ula Meadow", "Lake of the Moone", "Route 17", "Po Town", "Shady House",
+  "Aether Paradise", "Seafolk Village", "Poni Wilds", "Ancient Poni Path", "Poni Breaker Coast", "Exeggutor Island", "Vast Poni Canyon",
+  "Altar of the Moone", "Mount Lanakila", "Pokémon League", "Ruins of Conflict", "Poni Grove", "Poni Plains", "Poni Meadow", "Resolution Cave",
+  "Poni Coast", "Poni Gauntlet", "Battle Tree", "Ruins of Abundance", "Ruins of Hope"];
+
+const XY_ORDER = ["Vaniville Town", "Route 1", "Aquacorde Town", "Route 2", "Santalune Forest", "Route 3", "Santalune City", "Route 22", "Route 4",
+  "Lumiose City", "Route 5", "Camphrier Town", "Route 6", "Parfum Palace", "Route 7", "Battle Chateau", "Connecting Cave", "Route 8",
+  "Ambrette Town", "Route 9", "Glittering Cave", "Cyllage City", "Route 10", "Geosenge Town", "Route 11", "Reflection Cave", "Shalour City",
+  "Tower of Mastery", "Route 12", "Azure Bay", "Coumarine City", "Route 13", "Kalos Power Plant", "Route 14", "Laverre City",
+  "Poké Ball Factory", "Route 15", "Lost Hotel", "Route 16", "Dendemille Town", "Frost Cavern", "Route 17", "Anistar City", "Lysandre Labs",
+  "Team Flare Secret HQ", "Route 18", "Terminus Cave", "Couriway Town", "Route 19", "Snowbelle City", "Route 20", "Pokémon Village", "Route 21",
+  "Victory Road", "Pokémon League", "Kiloude City", "Friend Safari", "Sea Spirit's Den", "Unknown Dungeon", "Chamber of Emptiness"];
+const ORAS_ORDER = ["Littleroot Town", "Route 101", "Oldale Town", "Route 103", "Route 102", "Petalburg City", "Route 104", "Petalburg Woods",
+  "Rustboro City", "Route 116", "Rusturf Tunnel", "Dewford Town", "Granite Cave", "Route 106", "Route 107", "Route 108", "Route 109",
+  "Slateport City", "Route 110", "Mauville City", "Route 117", "Verdanturf Town", "Route 111", "Route 112", "Fiery Path", "Route 113",
+  "Fallarbor Town", "Route 114", "Meteor Falls", "Route 115", "Jagged Pass", "Mt. Chimney", "Team Magma Hideout", "Lavaridge Town", "Route 105",
+  "Route 118", "Route 119", "Fortree City", "Route 120", "Route 121", "Safari Zone", "Route 122", "Mt. Pyre", "Route 123", "Lilycove City",
+  "Team Aqua Hideout", "Route 124", "Mossdeep City", "Route 125", "Shoal Cave", "Route 127", "Route 128", "Seafloor Cavern", "Route 126",
+  "Sootopolis City", "Cave of Origin", "Route 129", "Route 130", "Route 131", "Pacifidlog Town", "Route 132", "Route 133", "Route 134",
+  "Ever Grande City", "Victory Road", "Pokémon League", "New Mauville", "Sea Mauville", "Sky Pillar", "Sealed Chamber", "Scorched Slab",
+  "Battle Resort", "Mirage Island", "Mirage Forest", "Mirage Mountain", "Mirage Cave"];
+// Black / White and Black 2 / White 2: the order you get to places in the story, then the places after it
+const BW_ORDER = ["Nuvema Town", "Route 1", "Accumula Town", "Route 2", "Striaton City", "Dreamyard", "Route 3", "Wellspring Cave", "Nacrene City",
+  "Pinwheel Forest", "Skyarrow Bridge", "Castelia City", "Route 4", "Desert Resort", "Relic Castle", "Nimbasa City", "Route 16", "Lostlorn Forest",
+  "Route 5", "Driftveil Drawbridge", "Driftveil City", "Cold Storage", "Route 6", "Chargestone Cave", "Mistralton City", "Mistralton Cave",
+  "Guidance Chamber", "Route 7", "Celestial Tower", "Twist Mountain", "Icirrus City", "Dragonspiral Tower", "Route 8", "Moor of Icirrus",
+  "Tubeline Bridge", "Route 9", "Opelucid City", "Route 10", "Victory Road", "Trial Chamber", "Pokémon League", "Route 11", "Village Bridge",
+  "Route 12", "Route 13", "Giant Chasm", "Undella Town", "Undella Bay", "Route 14", "Abundant Shrine", "Route 15", "Marvelous Bridge",
+  "Route 17", "Route 18", "P2 Laboratory", "Challenger's Cave", "Black City", "White Forest"];
+const B2W2_ORDER = ["Aspertia City", "Route 19", "Floccesy Town", "Route 20", "Floccesy Ranch", "Virbank City", "Virbank Complex", "Castelia City",
+  "Castelia Sewers", "Relic Passage", "Route 4", "Desert Resort", "Relic Castle", "Nimbasa City", "Route 16", "Lostlorn Forest", "Route 5",
+  "Driftveil Drawbridge", "Driftveil City", "Route 6", "Chargestone Cave", "Mistralton City", "Mistralton Cave", "Guidance Chamber", "Route 7",
+  "Celestial Tower", "Lentimas Town", "Reversal Mountain", "Strange House", "Undella Town", "Undella Bay", "Route 13", "Lacunosa Town",
+  "Route 12", "Village Bridge", "Route 11", "Opelucid City", "Route 9", "Route 21", "Route 22", "Seaside Cave", "Humilau City", "Route 23",
+  "Giant Chasm", "Victory Road", "Pokémon League", "Route 1", "Route 2", "Route 3", "Accumula Town", "Striaton City", "Dreamyard",
+  "Wellspring Cave", "Nacrene City", "Pinwheel Forest", "Route 14", "Abundant Shrine", "Route 15", "Marvelous Bridge", "Route 18",
+  "P2 Laboratory", "Route 17", "Twist Mountain", "Icirrus City", "Dragonspiral Tower", "Route 8", "Moor of Icirrus", "Clay Tunnel",
+  "Underground Ruins", "Rock Peak Chamber", "Iceberg Chamber", "Iron Chamber", "Nature Preserve"];
+const LK_RANKS = { usum: new Map(USUM_ORDER.map((n, i) => [lkNorm(n), i])), sm: new Map(SM_ORDER.map((n, i) => [lkNorm(n), i])),
+                   xy: new Map(XY_ORDER.map((n, i) => [lkNorm(n), i])), bw: new Map(BW_ORDER.map((n, i) => [lkNorm(n), i])),
+                   b2w2: new Map(B2W2_ORDER.map((n, i) => [lkNorm(n), i])), oras: new Map(ORAS_ORDER.map((n, i) => [lkNorm(n), i])) };
+// the order of the game that's being played (G.run): X / Y, Sun / Moon, else Ultra Sun / Ultra Moon's
+const lkRankMap = () => { const g = (typeof G !== "undefined" && G.run && G.run.game) || ""; return /^x \/ y$/i.test(g) ? LK_RANKS.xy : /^sun \/ moon$/i.test(g) ? LK_RANKS.sm : /^black 2/i.test(g) ? LK_RANKS.b2w2 : /^omega ruby/i.test(g) ? LK_RANKS.oras
+  : /^black \/ white$/i.test(g) ? LK_RANKS.bw : LK_RANKS.usum; };
 function lkRank(name) {
   const m = /^(.*?)\s*\((.*)\)\s*$/.exec(name || ""), keys = m ? [m[2], name, m[1]] : [name];
-  for (const k of keys) { const v = LK_RANK.get(lkNorm(k)); if (v != null) return v; }
+  const rank = lkRankMap();
+  for (const k of keys) { const v = rank.get(lkNorm(k)); if (v != null) return v; }
   return 999;
 }
 const SPECIAL = 20000, isSpecial = (pl) => pl >= SPECIAL;
@@ -5302,6 +5552,8 @@ document.addEventListener("click", (e) => {
 document.addEventListener("change", (e) => {
   const c = e.target.closest("[data-lkfight]");
   if (c) gameSend({ t: "runedit", op: "beaten", id: c.dataset.lkfight, on: c.checked });
+  const ch = e.target.closest("[data-lkchallenge]");
+  if (ch) gameSend({ t: "runedit", op: "challenge", on: ch.checked });
 });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && e.target.id === "lkNewName") { const b = document.querySelector("[data-lknew]"); if (b) b.click(); return; }
@@ -5733,7 +5985,7 @@ const RANDO_OPTS = [
     { extra: "friendship", label: "Max friendship", def: false },
     { extra: "fastEggs", label: "Fast-hatching eggs", def: false },
     { extra: "battleSet", label: "Battle style: Set", def: true,
-      hint: "No “Will you switch your Pokémon?” after you knock one out (Sun / Moon / Ultra Sun / Ultra Moon). Kept on in the game while you play – from the very first battle." },
+      hint: "No “Will you switch your Pokémon?” after you knock one out (X / Y, Omega Ruby / Alpha Sapphire, Sun / Moon, Ultra Sun / Ultra Moon). Kept on in the game while you play – from the very first battle." },
     { extra: "textFast", label: "Text speed: Fast (in the options)", def: true, hint: "The game's own text speed option, kept on like Battle style." },
     { extra: "lowExp", label: "Battles give only 1 EXP", def: false,
       hint: "No overleveling: Pokémon level up with Rare Candies only (EVs still count). Can be switched later in the game's ⚙ menu." },
@@ -5894,7 +6146,7 @@ const RANDO_TIPS = {
   t_NATIONAL_DEX_AT_START: "You have the National Pokédex from the start, so evolutions into Pokémon from other regions work right away.",
   x_friendship: "Every Pokémon you get starts with maximum friendship – friendship evolutions (Eevee → Espeon, Golbat → Crobat, Riolu…) happen at the next level up.",
   x_fastEggs: "Eggs hatch after a few steps instead of thousands.",
-  x_battleSet: "No “Will you switch your Pokémon?” after you knock one out (Sun / Moon / Ultra Sun / Ultra Moon). Kept on in the game while you play – from the very first battle.",
+  x_battleSet: "No “Will you switch your Pokémon?” after you knock one out (every game here). Kept on in the game while you play – from the very first battle.",
   x_textFast: "The game's own text speed option is set to Fast and kept there.",
   x_lowExp: "No overleveling: battles give only 1 EXP, so Pokémon level up with Rare Candies only (EVs still count). Can be switched later in the game's ⚙ menu.",
   minimumCatchRateLevel: "Raises the lowest catch rate a Pokémon can have; hard ones (legendaries, Beldum…) gain the most. Level 5: every Pokémon has the best catch rate.",
@@ -6000,7 +6252,11 @@ function nrRenderOpts() {
   if (!PRESETS.loaded) presetsLoad();
   if (g0.ds) {
     $("nrOpts").innerHTML = `<p class="hint" style="margin-top:12px">${g0.vw2 ? "Volt White 2 Redux: its legendaries, starters, gifts and eggs are randomized with the options in ⚡ Volt White 2 Redux encounters (below)."
-      : "DS games get the ROM extras (below) – a full randomizer for them comes later."}</p>`;
+      : "DS games get the ROM extras (below) – a full randomizer for them comes later."}</p>
+      <div class="ro ro-sws" style="margin-top:8px">
+        <label class="ro-sw" data-tip="${esc(RANDO_TIPS.x_battleSet || "")}"><span class="ro-name">Battle style: Set</span><input type="checkbox" class="sw" id="nrDsSet" checked></label>
+        <label class="ro-sw" data-tip="${esc(RANDO_TIPS.x_textFast || "")}"><span class="ro-name">Text speed: Fast (in the options)</span><input type="checkbox" class="sw" id="nrDsFast" checked></label>
+        <label class="ro-sw" data-tip="${esc(RANDO_TIPS.x_lowExp || "")}"><span class="ro-name">Battles give only 1 EXP</span><input type="checkbox" class="sw" id="nrDsExp"></label></div>`;
     return;
   }
   const key = o => o.key || (o.tweak ? "t_" + o.tweak : "x_" + o.extra);
@@ -6179,7 +6435,7 @@ $("playNewGo").addEventListener("click", async () => {
   b.disabled = true;
   try {
     let r;
-    if (g0.ds) r = await (await fetch(syncUrl("/newrun") + "&name=" + encodeURIComponent($("playNewName").value) + "&lib=" + encodeURIComponent(g0.id) + (!$("nrIntroBox").hidden && $("nrIntro").value ? "&introId=" + encodeURIComponent($("nrIntro").value) : ""), { cache: "no-store" })).json();
+    if (g0.ds) r = await (await fetch(syncUrl("/newrun") + "&name=" + encodeURIComponent($("playNewName").value) + "&lib=" + encodeURIComponent(g0.id) + "&opts=" + [["nrDsSet", "set"], ["nrDsFast", "fast"], ["nrDsExp", "exp"]].filter(([i]) => $(i) && $(i).checked).map(([, k]) => k).join(",") + (!$("nrIntroBox").hidden && $("nrIntro").value ? "&introId=" + encodeURIComponent($("nrIntro").value) : ""), { cache: "no-store" })).json();
     else r = await (await fetch(syncUrl("/rando/new"), { method: "POST", cache: "no-store", body: JSON.stringify(nrRequest()).replace(/[\u0080-\uffff]/g, c => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0")) })).json();
     if (r.error) playMsg(r.error);
     else if (r.ok) {

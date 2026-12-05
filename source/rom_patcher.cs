@@ -2,7 +2,7 @@
 //   Max friendship     base friendship (personal byte 0x14) of every species/form -> 255
 //   Fast-hatching eggs egg cycles (personal byte 0x13) of every species/form -> 0 (hatches at the next step check)
 // Gen 5 (.nds):  personal NARC a/0/1/6, entries 0x3C (B/W) / 0x4C (B2/W2)
-// Gen 6/7 (.cxi): personal GARC a/2/1/8 (X/Y, 0x40) / a/0/1/7 (S/M + US/UM, 0x54); its last file is the whole
+// Gen 6/7 (.cxi): personal GARC a/2/1/8 (X/Y, 0x40) / a/1/9/5 (OR/AS, 0x50) / a/0/1/7 (S/M + US/UM, 0x54); its last file is the whole
 //                 table in one piece, which is patched too.
 using System;
 using System.Collections.Generic;
@@ -98,17 +98,16 @@ static class RomPatcher
     {
         try
         {
-            byte[] d; bool xy; string file;
+            byte[] d; int psize; string file;
             using (FileStream f = new FileStream(baseCxi, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
             {
                 DexReader.CxiFile c = new DexReader.CxiFile(f);
-                xy = c.Title.StartsWith("kujira");
-                file = xy ? "a/2/1/8" : "a/0/1/7";
-                if (!c.Has(file)) { message = "not X/Y, Sun/Moon or Ultra Sun/Ultra Moon"; return false; }
+                file = PersonalFile(c, out psize);
+                if (!c.Has(file)) { message = "not X/Y, Omega Ruby/Alpha Sapphire, Sun/Moon or Ultra Sun/Ultra Moon"; return false; }
                 string mod = Path.Combine(modRomfs, file.Replace('/', Path.DirectorySeparatorChar));
                 d = File.Exists(mod) ? File.ReadAllBytes(mod) : c.File(file);
             }
-            List<long> entries = GarcEntries(d, xy ? 0x40 : 0x54, 0);
+            List<long> entries = GarcEntries(d, psize, 0);
             if (entries.Count < 600) { message = "couldn't find the Pokémon data"; return false; }
             foreach (long at in entries)
             {
@@ -127,11 +126,19 @@ static class RomPatcher
         catch (Exception e) { message = e.Message; return false; }
     }
 
-    // Sun / Moon, Ultra Sun / Ultra Moon: battles give 1 EXP. Every species' base EXP yield (personal u16 at 0x22) -> 0, so
+    // X / Y, Sun / Moon, Ultra Sun / Ultra Moon: battles give 1 EXP. Every species' base EXP yield (personal u16 at 0x22) -> 0, so
     // the game's formula leaves only its "+ 1" (times the trainer / Lucky Egg bonuses). EVs come from other bytes and stay.
     // Done in the run's LayeredFS folder (<save>\Azahar\load\mods\<title id>\romfs\a\0\1\7) when the game starts, so it
-    // can be switched off again: a file that was there before is kept as .wesh-orig and put back.
+    // can be switched off again: a file that was there before is kept as .wesh-orig and put back. X / Y: a/2/1/8.
     public const int BaseExp = 0x22;
+    // a 3DS game's personal data (one file per species + the whole table last) and its entry size: X / Y a/2/1/8 (0x40),
+    // Omega Ruby / Alpha Sapphire a/1/9/5 (0x50: X / Y's + the move tutor bits), Gen 7 a/0/1/7 (0x54)
+    public static string PersonalFile(DexReader.CxiFile c, out int size)
+    {
+        if (c.Title.StartsWith("sango")) { size = 0x50; return "a/1/9/5"; }
+        if (c.Title.StartsWith("kujira")) { size = 0x40; return "a/2/1/8"; }
+        size = 0x54; return "a/0/1/7";
+    }
     public static string LowExp(string rom, string saveDir, bool on)
     {
         try
@@ -142,11 +149,14 @@ static class RomPatcher
                 DexReader.CxiFile c = new DexReader.CxiFile(f);
                 ulong top = c.ProgramId & 0xFFFFFFFFFFFFFF00UL;
                 bool gen7 = top == 0x0004000000164800UL || top == 0x0004000000175E00UL || top == 0x00040000001B5000UL || top == 0x00040000001B5100UL;
-                if (!gen7 || !c.Has("a/0/1/7")) return on ? "1 EXP: only Sun / Moon and Ultra Sun / Ultra Moon" : null;
+                bool xy = top == 0x0004000000055D00UL || top == 0x0004000000055E00UL || top == 0x000400000011C400UL || top == 0x000400000011C500UL;
+                int psize;
+                string pf = PersonalFile(c, out psize);                       // the personal data: X / Y 0x40 bytes a species, OR / AS 0x50, Gen 7 0x54
+                if (!(gen7 || xy) || !c.Has(pf)) return on ? "1 EXP: only X / Y, Omega Ruby / Alpha Sapphire, Sun / Moon and Ultra Sun / Ultra Moon" : null;
                 string tid = c.ProgramId.ToString("X16");
                 string dir = Directory.Exists(modRoot) ? Directory.GetDirectories(modRoot).FirstOrDefault(x => Path.GetFileName(x).Equals(tid, StringComparison.OrdinalIgnoreCase)) : null;
                 if (dir == null) dir = Path.Combine(modRoot, tid);
-                string file = Path.Combine(dir, "romfs", "a", "0", "1", "7"), mark = file + ".wesh-1exp", orig = file + ".wesh-orig";
+                string file = Path.Combine(new[] { dir, "romfs" }.Concat(pf.Split('/')).ToArray()), mark = file + ".wesh-1exp", orig = file + ".wesh-orig";
                 if (!on)
                 {
                     if (!File.Exists(mark)) return null;
@@ -158,8 +168,8 @@ static class RomPatcher
                 if (File.Exists(mark) && File.Exists(file)) return null;          // on already
                 byte[] d;
                 if (File.Exists(file)) { File.Copy(file, orig, true); d = File.ReadAllBytes(file); }
-                else d = c.File("a/0/1/7");
-                List<long> entries = GarcEntries(d, 0x54, 0);
+                else d = c.File(pf);
+                List<long> entries = GarcEntries(d, psize, 0);
                 if (entries.Count < 600) return "1 EXP: couldn't find the Pokémon data";
                 foreach (long at in entries) { d[at + BaseExp] = 0; d[at + BaseExp + 1] = 0; }
                 Directory.CreateDirectory(Path.GetDirectoryName(file));
@@ -170,6 +180,52 @@ static class RomPatcher
         }
         catch (Exception e) { return "1 EXP not applied: " + e.Message; }
     }
+    // Black / White / Black 2 / White 2: the same (base EXP u16 at personal +0x22, a/0/1/6 – Bulbasaur 64 in White and White 2),
+    // written into the run's own copy of the ROM before the game loads (only a run's: never a library ROM). The original
+    // values go into <rom>.wesh-1exp, which switching it off puts back.
+    public static string LowExpNds(string rom, bool on)
+    {
+        try
+        {
+            string mark = rom + ".wesh-1exp";
+            if (!Path.GetFullPath(rom).StartsWith(Path.GetFullPath(Paths.OwnRuns), StringComparison.OrdinalIgnoreCase))
+                return on ? "1 EXP: only for Weshonator's own runs (they have their own copy of the game)" : null;
+            if (!on)
+            {
+                if (!File.Exists(mark)) return null;
+                string[] lines = File.ReadAllLines(mark).Where(l => l.Contains('=')).ToArray();
+                using (FileStream f = new FileStream(rom, FileMode.Open, FileAccess.Write, FileShare.ReadWrite))
+                    foreach (string l in lines)
+                    {
+                        string[] p = l.Split('=');
+                        int v = int.Parse(p[1]);
+                        f.Position = long.Parse(p[0]);
+                        f.Write(new[] { (byte)v, (byte)(v >> 8) }, 0, 2);
+                    }
+                File.Delete(mark);
+                return "1 EXP off: battles give normal EXP again (" + lines.Length + " entries)";
+            }
+            if (File.Exists(mark)) return null;                                  // on already
+            string game;
+            List<long> entries = NdsEntries(rom, out game);
+            if (entries.Count < 600) return "1 EXP: couldn't find the Pokémon data";
+            StringBuilder orig = new StringBuilder("# Weshonator 3000: base EXP before 1 EXP (offset=value), " + DateTime.Now.ToString("s") + "\r\n");
+            using (FileStream f = new FileStream(rom, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite))
+            {
+                byte[] two = new byte[2];
+                foreach (long at in entries)
+                {
+                    f.Position = at + BaseExp;
+                    if (f.Read(two, 0, 2) != 2) return "1 EXP: the ROM ends early";
+                    orig.Append((at + BaseExp) + "=" + (two[0] | two[1] << 8) + "\r\n");
+                }
+                File.WriteAllText(mark, orig.ToString());
+                foreach (long at in entries) { f.Position = at + BaseExp; f.Write(new byte[2], 0, 2); }
+            }
+            return "1 EXP on: battles give 1 EXP (" + game + ", " + entries.Count + " entries)";
+        }
+        catch (Exception e) { return "1 EXP not applied: " + e.Message; }
+    }
     // the run's switch, in its 3DS save folder
     public static bool LowExpWanted(string saveDir) { return RunSwitch(saveDir, "lowexp"); }
     public static void SetLowExpWanted(string saveDir, bool on) { SetRunSwitch(saveDir, "lowexp", on); }
@@ -177,6 +233,13 @@ static class RomPatcher
     public static bool RunSwitch(string saveDir, string key)
     {
         try { string f = Path.Combine(saveDir, "weshonator.ini"); return File.Exists(f) && File.ReadAllLines(f).Any(l => l.Trim() == key + "=1"); } catch { return false; }
+    }
+    // a DS run's in-game switches as NewRun's opts ("set,fast,exp"), to carry them into a partner's run or a new attempt
+    public static string DsOpts(string dir)
+    {
+        List<string> o = new List<string>();
+        if (RunSwitch(dir, "battleset")) o.Add("set"); if (RunSwitch(dir, "textfast")) o.Add("fast"); if (RunSwitch(dir, "lowexp")) o.Add("exp");
+        return string.Join(",", o.ToArray());
     }
     public static void SetRunSwitch(string saveDir, string key, bool on)
     {
@@ -239,11 +302,10 @@ static class RomPatcher
         using (FileStream f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
         {
             DexReader.CxiFile c = new DexReader.CxiFile(f);
-            if (c.Title.StartsWith("sango")) throw new InvalidDataException("Omega Ruby / Alpha Sapphire isn't supported yet");
-            bool xy = c.Title.StartsWith("kujira");
-            string file = xy ? "a/2/1/8" : "a/0/1/7";
-            if (!c.Has(file)) throw new InvalidDataException("not X/Y, Sun/Moon or Ultra Sun/Ultra Moon");
-            game = xy ? "X / Y" : "Sun / Moon / Ultra Sun / Ultra Moon";
+            int size;
+            string file = PersonalFile(c, out size);
+            if (!c.Has(file)) throw new InvalidDataException("not X/Y, Omega Ruby/Alpha Sapphire, Sun/Moon or Ultra Sun/Ultra Moon");
+            game = c.Title.StartsWith("sango") ? "Omega Ruby / Alpha Sapphire" : c.Title.StartsWith("kujira") ? "X / Y" : "Sun / Moon / Ultra Sun / Ultra Moon";
             long[] e = c.Entry(file);
             byte[] d = new byte[e[1]];
             f.Position = e[0];
@@ -261,7 +323,6 @@ static class RomPatcher
                 int s = BitConverter.ToInt32(d, p + 4), en = BitConverter.ToInt32(d, p + 8);
                 files.Add(new[] { dataOff + s, en - s });
             }
-            int size = xy ? 0x40 : 0x54;
             if (files.Count < 2 || files[1][1] != size) throw new InvalidDataException("unexpected Pokémon data size");
             List<long> l = new List<long>();
             for (int i = 1; i < files.Count; i++)
