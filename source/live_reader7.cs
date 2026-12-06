@@ -94,6 +94,9 @@ interface IGameReader
     LiveState Read();
     bool GiveItem(int item, int count);
     bool SetMoney(uint money);
+    int ItemCount(int item);
+    bool TakeItem(int item, int count);                                         // fewer of an item (never all of them)
+    string EditMon(uint pid, Func<byte[], PkEdit.Layout, string> change);     // a party Pokémon; null = done, else why not
 }
 
 // Where a 3DS Pokémon game keeps what the live reader reads. Gen 7 keeps its save data in the linear heap
@@ -307,9 +310,8 @@ class LiveReader7 : IGameReader
 
     // the live party: up to 6 objects; an empty or stale slot ends it. X / Y don't move the objects when the party is
     // reordered: 6 pointers just before them (live - 0x8C) give the order (Pokemon Stream Tool); used when all 6 point at them.
-    List<LiveMon> Party(List<LiveMon> boxes)
+    uint[] PartyAt()
     {
-        List<LiveMon> l = new List<LiveMon>();
         uint live = M.LiveParty + (M.Gen == 6 ? v15 : 0);
         uint[] at = new uint[6];
         for (int i = 0; i < 6; i++) at[i] = live + (uint)(0x1E4 * i);
@@ -319,12 +321,24 @@ class LiveReader7 : IGameReader
             for (int i = 0; i < 6; i++) p[i] = U32(live - 0x8C + (uint)(4 * i)) + M.PartyPtrDelta;   // ORAS: they point 0x40 before
             if (p.All(x => x >= live && x < live + 6 * 0x1E4 && (x - live) % 0x1E4 == 0) && p.Distinct().Count() == 6) at = p;
         }
+        return at;
+    }
+    // a live party object as one PK7: the 232 stored bytes, then the 28 party bytes (kept 0x158 in)
+    byte[] PartyRaw(uint a)
+    {
+        byte[] raw = new byte[260];
+        Array.Copy(Bytes(a, 232), raw, 232);
+        Array.Copy(Bytes(a + 0x158, 28), 0, raw, 232, 28);
+        return raw;
+    }
+    List<LiveMon> Party(List<LiveMon> boxes)
+    {
+        List<LiveMon> l = new List<LiveMon>();
+        uint[] at = PartyAt();
         for (int i = 0; i < 6; i++)
         {
             uint a = at[i];
-            byte[] raw = new byte[260];
-            Array.Copy(Bytes(a, 232), raw, 232);
-            Array.Copy(Bytes(a + 0x158, 28), 0, raw, 232, 28);
+            byte[] raw = PartyRaw(a);
             LiveMon m = Mon(raw, true);
             if (m == null || m.Species == 0 || m.Species > M.MaxSpecies) break;
             if (boxes.Any(b => b.Pid == m.Pid) || l.Any(p => p.Pid == m.Pid)) break;   // left behind by a deposit
@@ -464,6 +478,45 @@ class LiveReader7 : IGameReader
         if (free < 0) return false;
         Write32(at + (uint)(4 * free), Slot(item, count));
         return true;
+    }
+    public bool TakeItem(int item, int count)
+    {
+        if (!SaveOk() || count <= 0) return false;
+        bool med = Medicine.Contains(item);
+        uint at = At(M.Bag) + (med ? (uint)M.MedOff : 0u);
+        for (int i = 0; i < (med ? M.MedSlots : M.ItemSlots); i++)
+        {
+            uint v = U32(at + (uint)(4 * i));
+            if (SlotItem(v) != item) continue;
+            int n = SlotCount(v) - count;
+            if (n < 1) return false;
+            Write32(at + (uint)(4 * i), M.Gen == 6 ? Slot(item, n) : (v & ~0xFFC00u) | ((uint)n << 10));   // gen 7 keeps its flag bits
+            return true;
+        }
+        return false;
+    }
+    // a party Pokémon (by encryption constant) in the game's live party objects – what the game plays from; the save data's
+    // party block gets them when the game saves
+    public string EditMon(uint pid, Func<byte[], PkEdit.Layout, string> change)
+    {
+        if (M.Gen == 6 && heap < 0) return "Load your save first";
+        foreach (uint a in PartyAt())
+        {
+            if (U32(a) != pid) continue;
+            byte[] raw = PartyRaw(a);
+            if (Mon(raw, true) == null) return "Couldn't read it – try again";
+            byte[] o = PkEdit.Open(raw, PkEdit.G67);
+            if (o == null) return "Couldn't read it – try again";
+            string err = change(o, PkEdit.G67);
+            if (err != null) return err;
+            byte[] w = PkEdit.Close(o, PkEdit.G67);
+            long o1 = Off(a, 232), o2 = Off(a + 0x158, 28);
+            if (o1 < 0 || o2 < 0) return "Couldn't read it – try again";
+            Marshal.Copy(w, 0, fcram + (int)o1, 232);
+            Marshal.Copy(w, 232, fcram + (int)o2, 28);
+            return null;
+        }
+        return "It isn't in your party";
     }
     public bool SetMoney(uint money)
     {

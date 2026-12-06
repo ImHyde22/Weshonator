@@ -184,6 +184,43 @@ class LiveReader : IGameReader
         Marshal.WriteInt32(ram, (int)(at - Base), (int)money);
         return true;
     }
+    public bool TakeItem(int item, int count)
+    {
+        uint sb = SaveBase();
+        if (sb == 0 || count <= 0) return false;
+        foreach (SaveTables.Pocket pk in SaveTables.Pockets[b2w2 ? "B2W2" : "BW"])
+            for (int i = 0; i < pk.Slots; i++)
+            {
+                uint at = sb + 0x18400 + (uint)pk.Offset + (uint)(4 * i);
+                if (U16(at) != item) continue;
+                int n = U16(at + 2) - count;
+                if (n < 1) return false;
+                Write16(at + 2, n);
+                return true;
+            }
+        return false;
+    }
+    // a party Pokémon (by PID) in the save data the game plays from: Gen 5 keeps no other copy of the party outside battles
+    public string EditMon(uint pid, Func<byte[], PkEdit.Layout, string> change)
+    {
+        uint sb = SaveBase();
+        int count = sb == 0 ? 0 : (int)U32(sb + 0x18E04);
+        if (count < 1 || count > 6) return "Load your save first";
+        for (int i = 0; i < count; i++)
+        {
+            uint a = sb + 0x18E08 + (uint)(220 * i);
+            if (U32(a) != pid) continue;
+            byte[] o = PkEdit.Open(Bytes(a, 220), PkEdit.G5);
+            if (o == null) return "Couldn't read it – try again";
+            string err = change(o, PkEdit.G5);
+            if (err != null) return err;
+            byte[] w = PkEdit.Close(o, PkEdit.G5);
+            if (!In(a, 220)) return "Couldn't read it – try again";
+            Marshal.Copy(w, 0, ram + (int)(a - Base), 220);
+            return null;
+        }
+        return "It isn't in your party";
+    }
     // the game's options: one byte at the start of the trainer block (save +0x19400 – B/W and B2/W2): bits 0-1 text speed
     // (0 slow, 1 mid, 2 fast), bit 6 battle style (1 = Set). Found in White by switching them in the options screen (0x01 →
     // 0x42); a Black 2 / White 2-engine save played on Fast + Set has 0x42 there too. The game plays from this copy, so it
@@ -410,5 +447,87 @@ class Battle5
             if (s.FoeSpecies == 0) { s.FoeSpecies = m.Species; s.FoeLevel = m.Level; s.FoeHp = hp; s.FoeMaxHp = max; }
             s.Foes.Add(new[] { i, m.Species, m.Level, hp, max });
         }
+    }
+}
+
+// Changing a party Pokémon in the game's memory (several Rare Candies at once): decrypt, change, fix the checksum, encrypt
+// again. Gen 5 PK5: 136 stored bytes keyed by the checksum (block order by the PID) + 84 party bytes keyed by the PID;
+// Gen 6 / 7 PK6 / PK7: 232 stored + 28 party bytes, both keyed by the encryption constant (PKHeX's layouts).
+static class PkEdit
+{
+    public class Layout { public int Stored, Block, Moves, Pp, Level, Hp, Stats; public bool Gen5; }
+    // party offsets are from the end of the stored part: status u32, level, …, HP, then max HP Atk Def Spe SpA SpD
+    public static readonly Layout G5 = new Layout { Stored = 136, Block = 32, Moves = 0x28, Pp = 0x30, Level = 4, Hp = 6, Stats = 8, Gen5 = true };
+    public static readonly Layout G67 = new Layout { Stored = 232, Block = 56, Moves = 0x5A, Pp = 0x62, Level = 4, Hp = 8, Stats = 10 };
+    const int Exp = 0x10;
+    static readonly string[] Orders = { "ABCD", "ABDC", "ACBD", "ACDB", "ADBC", "ADCB", "BACD", "BADC", "BCAD", "BCDA", "BDAC", "BDCA",
+                                        "CABD", "CADB", "CBAD", "CBDA", "CDAB", "CDBA", "DABC", "DACB", "DBAC", "DBCA", "DCAB", "DCBA" };
+    static void Crypt(byte[] d, int from, int to, uint seed)
+    {
+        for (int i = from; i < to; i += 2)
+        {
+            seed = unchecked(seed * 0x41C64E6D + 0x6073);
+            ushort v = (ushort)(BitConverter.ToUInt16(d, i) ^ (seed >> 16));
+            d[i] = (byte)v; d[i + 1] = (byte)(v >> 8);
+        }
+    }
+    static int U16(byte[] d, int o) { return BitConverter.ToUInt16(d, o); }
+    static void Put16(byte[] d, int o, int v) { d[o] = (byte)v; d[o + 1] = (byte)(v >> 8); }
+
+    // the bytes as they are in memory -> plain (blocks in ABCD order, party part decrypted); null if the checksum is wrong
+    public static byte[] Open(byte[] raw, Layout l)
+    {
+        byte[] d = (byte[])raw.Clone();
+        uint key = BitConverter.ToUInt32(d, 0);
+        ushort chk = BitConverter.ToUInt16(d, 6);
+        Crypt(d, 8, l.Stored, l.Gen5 ? chk : key);
+        Crypt(d, l.Stored, d.Length, key);
+        byte[] o = (byte[])d.Clone();
+        string order = Orders[(int)(((key >> 13) & 31) % 24)];
+        for (int k = 0; k < 4; k++) Array.Copy(d, 8 + k * l.Block, o, 8 + "ABCD".IndexOf(order[k]) * l.Block, l.Block);
+        int sum = 0;
+        for (int i = 8; i < l.Stored; i += 2) sum += U16(o, i);
+        return (ushort)sum == chk ? o : null;
+    }
+    // plain -> the bytes for memory, with a new checksum
+    public static byte[] Close(byte[] o, Layout l)
+    {
+        int sum = 0;
+        for (int i = 8; i < l.Stored; i += 2) sum += U16(o, i);
+        Put16(o, 6, (ushort)sum);
+        uint key = BitConverter.ToUInt32(o, 0);
+        byte[] d = (byte[])o.Clone();
+        string order = Orders[(int)(((key >> 13) & 31) % 24)];
+        for (int k = 0; k < 4; k++) Array.Copy(o, 8 + "ABCD".IndexOf(order[k]) * l.Block, d, 8 + k * l.Block, l.Block);
+        Crypt(d, 8, l.Stored, l.Gen5 ? (ushort)sum : key);
+        Crypt(d, l.Stored, d.Length, key);
+        return d;
+    }
+
+    // a new level: EXP, level and stats (Showdown order HP Atk Def SpA SpD Spe); HP goes up by what max HP gains, as a Rare
+    // Candy does. Fainted Pokémon aren't raised (a Nuzlocke's dead stay dead).
+    public static string LevelUp(byte[] o, Layout l, int level, uint exp, int[] sd)
+    {
+        int e = l.Stored, old = o[e + l.Level], hp = U16(o, e + l.Hp), max = U16(o, e + l.Stats);
+        if (sd == null || sd.Length < 6 || sd.Any(x => x < 1 || x > 999)) return "Its stats didn't work out";
+        if (level <= old || level > 100) return "It's already level " + old;
+        if (hp == 0) return "It has fainted";
+        int[] g = { sd[0], sd[1], sd[2], sd[5], sd[3], sd[4] };   // the game's order: HP Atk Def Spe SpA SpD
+        o[Exp] = (byte)exp; o[Exp + 1] = (byte)(exp >> 8); o[Exp + 2] = (byte)(exp >> 16); o[Exp + 3] = (byte)(exp >> 24);
+        o[e + l.Level] = (byte)level;
+        for (int k = 0; k < 6; k++) Put16(o, e + l.Stats + 2 * k, g[k]);
+        Put16(o, e + l.Hp, Math.Min(g[0], hp + Math.Max(0, g[0] - max)));
+        return null;
+    }
+    // a move into a slot (0-3) with full PP and no PP Ups
+    public static string SetMove(byte[] o, Layout l, int slot, int move, int pp)
+    {
+        if (slot < 0 || slot > 3 || move <= 0 || move > 1000) return "That move doesn't fit";
+        for (int k = 0; k < 4; k++) if (k != slot && U16(o, l.Moves + 2 * k) == move) return "It already knows that move";
+        if (slot > 0 && U16(o, l.Moves + 2 * (slot - 1)) == 0) return "That move doesn't fit";   // no gaps
+        Put16(o, l.Moves + 2 * slot, move);
+        o[l.Pp + slot] = (byte)Math.Max(1, Math.Min(64, pp));
+        o[l.Pp + 4 + slot] = 0;
+        return null;
     }
 }

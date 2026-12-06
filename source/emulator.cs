@@ -947,6 +947,7 @@ class EmuWindow : Form
             core.Run();
             if (fw.ElapsedMilliseconds > 500) Log.Write("test: frame " + i + " took " + fw.ElapsedMilliseconds + " ms");
             if (musicTest != null) musicTest.Frame(i);
+            TestCandy(i);
             if (i % 120 == 0 && png != null) File.WriteAllText(png + ".progress", "frame " + i);
             int shotEvery; if (int.TryParse(Environment.GetEnvironmentVariable("WESH_SHOTS"), out shotEvery) && i % shotEvery == 0 && png != null)
                 lock (frameLock) if (frame != null) frame.Save(png + "-" + i.ToString("D5") + ".png", ImageFormat.Png);
@@ -1420,6 +1421,46 @@ class EmuWindow : Form
                 case "revive": Toast(live.GiveItem(29, 99) ? "99 Max Revives are in your bag" : "Couldn't find your bag – load your save first"); break;
                 case "money": Toast(live.SetMoney(live is LiveReader7 ? 9999999u : 999999u) ? "Money set to ₽" + (live is LiveReader7 ? "9,999,999" : "999,999") : "Couldn't find your money – load your save first"); break;
             }
+        });
+    }
+
+    // ---- several Rare Candies at once: the page works out the new level's EXP and stats and asks for it; the candies come out of
+    // the bag (all but the last: the game's own level-up with it does the evolution and the last level's move). Then each move
+    // learned on the way, one at a time ("learn"). Answers with {t: "candy", ok, text}.
+    void EditMon(Dictionary<string, object> m)
+    {
+        string what = Convert.ToString(m["t"]);
+        Job(() =>
+        {
+            Action<bool, string> answer = (ok, text) => { if (ws != null) ws.SendText(Json.Serialize(new Dictionary<string, object> { { "t", "candy" }, { "what", what }, { "ok", ok }, { "text", text } })); };
+            try
+            {
+                if (live == null) { answer(false, "Load your save first"); return; }
+                LiveState s = null;
+                if (tracker != null) lock (tracker.Lock) s = tracker.Last;
+                if (s == null) s = live.Read();
+                if (s.InBattle) { answer(false, "Finish the battle first"); return; }
+                uint pid = Convert.ToUInt32(Convert.ToString(m["pid"]), 16);
+                string err;
+                if (what == "learn")
+                {
+                    int slot = Convert.ToInt32(m["slot"]), move = Convert.ToInt32(m["move"]), pp = Convert.ToInt32(m["pp"]);
+                    err = live.EditMon(pid, (o, l) => PkEdit.SetMove(o, l, slot, move, pp));
+                    answer(err == null, err ?? "");
+                    return;
+                }
+                int level = Convert.ToInt32(m["level"]), candies = Convert.ToInt32(m["candies"]);
+                uint exp = Convert.ToUInt32(m["exp"]);
+                int[] stats = ((System.Collections.IEnumerable)m["stats"]).Cast<object>().Select(x => Convert.ToInt32(x)).ToArray();
+                int have = live.ItemCount(50);
+                if (candies < 1) { answer(false, "Nothing to do"); return; }
+                if (have < candies + 1) { answer(false, "That takes " + (candies + 1) + " Rare Candies – your bag has " + Math.Max(0, have)); return; }
+                err = live.EditMon(pid, (o, l) => PkEdit.LevelUp(o, l, level, exp, stats));
+                if (err == null && !live.TakeItem(50, candies)) Log.Write("rare candies: levelled up but couldn't take " + candies + " candies");
+                if (err == null) Log.Write("rare candies: " + pid.ToString("x8") + " to level " + level + " (" + candies + " candies)");
+                answer(err == null, err ?? "");
+            }
+            catch (Exception e) { Log.Write("rare candies failed: " + e); answer(false, "That didn't work: " + e.Message); }
         });
     }
 
@@ -2089,6 +2130,7 @@ class EmuWindow : Form
             case "loadstate": LoadState(Convert.ToString(m["slot"])); return;
             case "states": SendStates(); return;
             case "cheat": Cheat(Convert.ToString(m["what"])); return;
+            case "levelup": case "learn": EditMon(m); return;
             case "clock": Clock(Convert.ToInt32(m["hours"]), Convert.ToInt32(m["days"])); return;
             case "quit":
                 BeginInvokeSafe(() =>
@@ -2190,6 +2232,39 @@ class EmuWindow : Form
         catch (Exception e) { Log.Write("play failed: " + e); MessageBox.Show("Couldn't start the game:\n\n" + e.Message, Program.Name); return 1; }
         Application.Run(w);
         return 0;
+    }
+
+    // testing: WESH_CANDY = "frame|party slot|level|exp|hp,atk,def,spa,spd,spe|candies[|move slot:move:pp]" levels a party
+    // Pokémon up at that frame the way the Rare Candy panel does (the log says how it went); the run goes on after it
+    IGameReader testReader;
+    void TestCandy(int i)
+    {
+        string t = Environment.GetEnvironmentVariable("WESH_CANDY");
+        if (string.IsNullOrEmpty(t)) return;
+        string[] p = t.Split('|');
+        if (i != int.Parse(p[0])) return;
+        try
+        {
+            if (testReader == null)
+            {
+                if (is3ds) { LiveReader7 r = StartLive3ds(); if (r != null && r.M.Gen == 6) r.Calibrate(); testReader = r; }
+                else testReader = new LiveReader(core.MemData(2), core.MemSize(2), DexReader.Gen5(romPath).Code);
+            }
+            LiveState s = testReader.Read();
+            for (int k = 0; k < 20 && !s.Ok; k++) { Thread.Sleep(250); s = testReader.Read(); }
+            LiveMon m = s.Party[int.Parse(p[1])];
+            int[] st = p[4].Split(',').Select(int.Parse).ToArray();
+            int candies = int.Parse(p[5]);
+            if (testReader.ItemCount(50) < candies + 1) testReader.GiveItem(50, candies + 1);
+            Log.Write("test candy: ivs " + string.Join(",", m.Ivs) + " evs " + string.Join(",", m.Evs) + " nature " + m.Nature + " form " + m.Form);
+            Log.Write("test candy: " + m.Species + " Lv" + m.Level + " exp " + m.Exp + " HP " + m.Hp + "/" + m.MaxHp + " moves " + string.Join(",", m.Moves) + "; candies " + testReader.ItemCount(50));
+            string err = testReader.EditMon(m.Pid, (o, l) => PkEdit.LevelUp(o, l, int.Parse(p[2]), uint.Parse(p[3]), st));
+            bool took = err == null && testReader.TakeItem(50, candies);
+            if (err == null && p.Length > 6) { string[] mv = p[6].Split(':'); err = testReader.EditMon(m.Pid, (o, l) => PkEdit.SetMove(o, l, int.Parse(mv[0]), int.Parse(mv[1]), int.Parse(mv[2]))); }
+            LiveMon a = testReader.Read().Party.FirstOrDefault(x => x.Pid == m.Pid);
+            Log.Write("test candy: " + (err ?? "ok") + ", took " + took + " -> " + (a == null ? "gone" : a.Species + " Lv" + a.Level + " exp " + a.Exp + " HP " + a.Hp + "/" + a.MaxHp + " moves " + string.Join(",", a.Moves)) + "; candies " + testReader.ItemCount(50));
+        }
+        catch (Exception e) { Log.Write("test candy failed: " + e); }
     }
 
     // testing: run headless, then report what the live reader sees

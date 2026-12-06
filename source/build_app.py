@@ -34,7 +34,7 @@ from vw2_species import NAMES, LEGENDARY
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP_NAME = "Weshonator 3000"
-APP_VERSION = "1.33.0"
+APP_VERSION = "1.34.0"
 REPO = "ImHyde22/Weshonator"
 RELEASE_DIR = os.path.join(HERE, "release")
 RELEASE_ASSET = "Weshonator-3000.exe"                     # no spaces: GitHub would rename it

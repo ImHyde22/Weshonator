@@ -293,6 +293,7 @@
   /* moves in their type's colour */
   .mvname, .kv span.mvname { color: color-mix(in srgb, var(--tc) 85%, #fff); font-weight: 700; }   /* beats ".kv span" (grey labels) */
   .mvnum { color: var(--muted); font-size: 12px; margin-left: 4px; font-variant-numeric: tabular-nums; }
+  .zmove { display: block; margin-top: 6px; padding: 5px 8px; border-left: 3px solid var(--accent2); background: color-mix(in srgb, var(--accent2) 10%, transparent); border-radius: 4px; }
   .ivs b.plusv { color: var(--ok); }
   select.mvsel { border: 1px solid color-mix(in srgb, var(--tc) 80%, transparent) !important;
                  border-left: 4px solid var(--tc) !important; }
@@ -486,6 +487,18 @@
   .g-pop button.sel { border-color: var(--accent2); color: var(--accent2); }
   .g-pop .step { margin: 4px 0 2px; }
   .g-choices { flex-wrap: wrap; gap: 4px; } .g-choices button { padding: 4px 9px; }
+  .g-candy { width: 300px; max-height: 70vh; overflow-y: auto; }
+  .g-candy .cd-mon { display: flex; align-items: center; gap: 6px; }
+  .g-candy .cd-mon .micon { width: 32px; height: 32px; margin: -6px 0; }
+  .g-candy .cd-mon .grow { flex: 1; } .g-candy .cd-mon small { color: var(--muted); }
+  .g-candy button:disabled { opacity: .45; }
+  .g-candy .cd-to { display: flex; align-items: center; gap: 6px; margin: 2px 0; }
+  .g-candy .cd-to input[type=range] { flex: 1; } .g-candy .cd-to b { min-width: 52px; font-variant-numeric: tabular-nums; }
+  .g-candy .cd-moves { margin: 2px 0; padding-left: 0; list-style: none; font-size: 12.5px; }
+  .g-candy .cd-moves li { padding: 1px 0; } .g-candy .cd-moves .lv { color: var(--muted); display: inline-block; min-width: 42px; }
+  .g-candy .cd-moves .known { color: var(--muted); text-decoration: line-through; }
+  .g-candy .cd-go { text-align: center !important; font-weight: 600; border-color: var(--accent2); }
+  .g-candy .cd-err { color: var(--bad, #e06666); font-size: 12.5px; }
 
   .g-states { width: 460px; }
   .g-states .grid8 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
@@ -1443,6 +1456,7 @@
         <span class="g-sep"></span>
         <button data-pop="gClock" title="Game clock">🕐</button>
         <button data-pop="gCheats" title="Cheats">🍬</button>
+        <button data-pop="gCandy" title="Rare Candies: level a Pokémon up several levels at once">🆙</button>
         <span class="g-break" style="flex:1"></span>
         <label class="g-vol" title="Volume">🔊<input type="range" id="gVol" min="0" max="100" value="60"></label>
         <button id="gFull" title="Borderless window (F11)">⛶</button>
@@ -1501,6 +1515,7 @@
           <button data-cheat="repel">🌫️ 99 Max Repels</button>
           <button data-cheat="money">💰 ₽999,999</button>
         </div>
+        <div class="g-pop card g-candy" id="gCandy" hidden></div>
       </div>
       <div id="lkAsk" class="lk-ask" hidden></div>
       <div id="gRun"><p class="hint">Your run shows up here once the game is loaded.</p></div>
@@ -2943,9 +2958,89 @@ function moveDetail(id) {
   const extra = moveExtra(mv[0], fx || DEX.move_desc[id]);
   if (extra) fx = ((fx || DEX.move_desc[id] || "").replace(/^No additional effect\.$/, "") + " " + extra).trim();
   if (fx && mv[6]) fx = fx.replace(/\s*\(priority [^)]*\)/i, "").replace(/\s*Priority [+−-]?\d+\./, "");   // shown after it anyway
-  return esc(fx || DEX.move_desc[id] || "No description.") + (prio ? `<span style="color:var(--accent2)">${prio}</span>` : "");
+  return esc(fx || DEX.move_desc[id] || "No description.") + (prio ? `<span style="color:var(--accent2)">${prio}</span>` : "") + zDetail(id);
 }
 
+// Z-Moves (Sun / Moon, Ultra Sun / Ultra Moon), from Pokémon Showdown's move data: the moves whose Z power isn't the usual
+// conversion of their power, the variable multi-hit moves (power × 3 before converting), and what a status move's Z-Power does.
+const Z_FIXED = { bonerush: 140, bulletseed: 140, coreenforcer: 140, crushgrip: 190, doublehit: 140, doubleironbash: 180, electroball: 160, endeavor: 160, finalgambit: 180, fissure: 180, flail: 160, flyingpress: 170, frustration: 160, geargrind: 180, grassknot: 160, guillotine: 180, gyroball: 160, heatcrash: 160, heavyslam: 160, hex: 160, horndrill: 180, iciclespear: 140, landswrath: 185, lowkick: 160, magnitude: 140, megadrain: 120, multiattack: 185, naturalgift: 160, pinmissile: 140, powertrip: 160, punishment: 160, return: 160, reversal: 160, rockblast: 140, scaleshot: 140, sheercold: 180, storedpower: 160, surgingstrikes: 140, tachyoncutter: 180, tailslap: 140, terrainpulse: 160, thousandarrows: 180, tripleaxel: 120, triplekick: 120, trumpcard: 160, vcreate: 220, weatherball: 160, wringout: 190 };
+const Z_MULTI = new Set(["armthrust", "barrage", "cometpunch", "doubleslap", "furyattack", "furyswipes", "spikecannon", "watershuriken"]);
+const Z_STATUS = (() => {
+  const g = {
+    "resets the user's lowered stats": "acidarmor agility amnesia attract autotomize barrier batonpass calmmind coil cottonguard cottonspore darkvoid disable doubleteam dragondance endure floralhealing followme healorder healpulse helpinghand irondefense kingsshield leechseed milkdrink minimize moonlight morningsun nastyplot perishsong protect quiverdance ragepowder recover rest rockpolish roost shedtail shellsmash shiftgear shoreup slackoff softboiled spore substitute swagger swallow swordsdance synthesis tailglow",
+    "raises the user's critical-hit ratio by 2 stages": "acupressure foresight heartswap sleeptalk tailwind",
+    "raises the user's Speed by 1 stage": "afteryou auroraveil electricterrain encore gastroacid grasswhistle guardsplit guardswap hail hypnosis lockon lovelykiss powersplit powerswap quash raindance roleplay safeguard sandstorm scaryface sing skillswap sleeppowder speedswap stickyweb stringshot sunnyday supersonic toxicthread worryseed yawn",
+    "raises the user's Speed by 2 stages": "allyswitch bestow mefirst recycle snatch switcheroo trick",
+    "raises the user's Defense by 1 stage": "aquaring babydolleyes banefulbunker block charm defendorder fairylock featherdance flowershield grassyterrain growl harden matblock nobleroar painsplit playnice poisongas poisonpowder quickguard reflect roar spiderweb spikes spikyshield stealthrock strengthsap tearfullook tickle torment toxic toxicspikes venomdrench wideguard withdraw",
+    "fully restores the user's HP": "aromatherapy bellydrum conversion2 haze healbell mist psychup refresh spite stockpile teleport transform",
+    "raises the user's Sp. Def by 2 stages": "aromaticmist captivate imprison magiccoat powder",
+    "raises the user's Attack by 1 stage": "bulkup honeclaws howl laserfocus leer meditate odorsleuth powertrick rototiller screech sharpen tailwhip taunt topsyturvy willowisp workup",
+    "raises the user's evasiveness by 1 stage": "camouflage detect flash kinesis luckychant magnetrise sandattack smokescreen",
+    "raises all of the user's stats by 1 stage": "celebrate conversion forestscurse geomancy happyhour holdhands purify sketch trickortreat",
+    "raises the user's Sp. Def by 1 stage": "charge confide cosmicpower craftyshield eerieimpulse entrainment flatter glare ingrain lightscreen magicroom magneticflux meanlook mistyterrain mudsport spotlight stunspore thunderwave watersport whirlwind wish wonderroom",
+    "raises the user's Sp. Atk by 1 stage": "confuseray electrify embargo faketears gearup gravity growth instruct iondeluge metalsound mindreader miracleeye nightmare psychicterrain reflecttype simplebeam soak sweetkiss teeterdance telekinesis",
+    "raises the user's accuracy by 1 stage": "copycat defensecurl defog focusenergy mimic sweetscent trickroom",
+    "fully restores HP if the user is a Ghost type, otherwise Attack +1": "curse",
+    "makes the user the center of attention": "destinybond grudge",
+    "raises the user's Sp. Atk by 2 stages": "healblock psychoshift",
+    "fully restores the HP of the Pokémon that switches in": "memento partingshot",
+    "raises the user's Attack by 2 stages": "mirrormove",
+    "raises the user's Attack by 3 stages": "splash",
+  }, out = {};
+  for (const [fx, keys] of Object.entries(g)) keys.split(" ").forEach(k => out[k] = fx);
+  return out;
+})();
+const Z_TYPE = { Normal: "Breakneck Blitz", Fighting: "All-Out Pummeling", Flying: "Supersonic Skystrike", Poison: "Acid Downpour",
+  Ground: "Tectonic Rage", Rock: "Continental Crush", Bug: "Savage Spin-Out", Ghost: "Never-Ending Nightmare", Steel: "Corkscrew Crash",
+  Fire: "Inferno Overdrive", Water: "Hydro Vortex", Grass: "Bloom Doom", Electric: "Gigavolt Havoc", Psychic: "Shattered Psyche",
+  Ice: "Subzero Slammer", Dragon: "Devastating Drake", Dark: "Black Hole Eclipse", Fairy: "Twinkle Tackle" };
+// the exclusive Z-Moves: base move → [Z-Move, Z-Crystal, who, power (0 = no fixed power), what else it does]
+const Z_SIG = {
+  thunderbolt: [["Stoked Sparksurfer", "Aloraichium Z", "Alolan Raichu", 175, "Paralyzes the target."],
+                ["10,000,000 Volt Thunderbolt", "Pikashunium Z", "Pikachu in a cap", 195, "High critical-hit ratio."]],
+  spiritshackle: [["Sinister Arrow Raid", "Decidium Z", "Decidueye", 180]],
+  lastresort: [["Extreme Evoboost", "Eevium Z", "Eevee", 0, "Raises all of the user's stats by 2 stages."]],
+  darkestlariat: [["Malicious Moonsault", "Incinium Z", "Incineroar", 180]],
+  clangingscales: [["Clangorous Soulblaze", "Kommonium Z", "Kommo-o", 185, "Raises all of the user's stats by 1 stage. Hits all opposing Pokémon."]],
+  moongeistbeam: [["Menacing Moonraze Maelstrom", "Lunalium Z", "Lunala or Dawn Wings Necrozma", 200, "Ignores the target's ability."]],
+  stoneedge: [["Splintered Stormshards", "Lycanium Z", "Lycanroc", 190, "Ends any terrain."]],
+  spectralthief: [["Soul-Stealing 7-Star Strike", "Marshadium Z", "Marshadow", 195]],
+  psychic: [["Genesis Supernova", "Mewnium Z", "Mew", 185, "Sets Psychic Terrain for 5 turns."]],
+  playrough: [["Let's Snuggle Forever", "Mimikium Z", "Mimikyu", 190]],
+  volttackle: [["Catastropika", "Pikanium Z", "Pikachu", 210]],
+  sparklingaria: [["Oceanic Operetta", "Primarium Z", "Primarina", 195]],
+  gigaimpact: [["Pulverizing Pancake", "Snorlium Z", "Snorlax", 210]],
+  sunsteelstrike: [["Searing Sunraze Smash", "Solganium Z", "Solgaleo or Dusk Mane Necrozma", 200, "Ignores the target's ability."]],
+  naturesmadness: [["Guardian of Alola", "Tapunium Z", "the Tapus", 0, "Takes 3/4 of the target's current HP."]],
+  photongeyser: [["Light That Burns the Sky", "Ultranecrozium Z", "Ultra Necrozma", 200, "Uses Attack if it's higher; ignores the target's ability."]],
+};
+const Z_NAMES = new Set([...Object.values(Z_TYPE), ...Object.values(Z_SIG).flat().map(z => z[0])].map(textKey));
+function zPower(key, bp) {                                  // a damaging move's Z power (Gen 7 rules)
+  if (Z_FIXED[key]) return Z_FIXED[key];
+  if (Z_MULTI.has(key)) bp *= 3;
+  if (bp <= 1) return 100;                                  // fixed-damage and variable-power moves without their own value
+  return bp >= 140 ? 200 : bp >= 130 ? 195 : bp >= 120 ? 190 : bp >= 110 ? 185 : bp >= 100 ? 180 : bp >= 90 ? 175
+       : bp >= 80 ? 160 : bp >= 70 ? 140 : bp >= 60 ? 120 : 100;
+}
+// the Z version of a move, for the games that have Z-Moves (Gen 7); "" elsewhere
+function zDetail(id) {
+  const mv = DEX.moves[id];
+  if (!mv || GEN() < 7) return "";
+  const key = textKey(mv[0]);
+  if (Z_NAMES.has(key) || key === "struggle") return "";
+  const type = DEX.types[mv[1]] || "";
+  const lines = [];
+  if (mv[2] === 0) {                                        // status move: the move plus its Z-Power effect
+    const fx = Z_STATUS[key];
+    if (fx) lines.push(`<b>Z-${esc(mv[0])}</b> (${esc(type)} Z-Crystal): ${esc(fx[0].toUpperCase() + fx.slice(1))}, then uses ${esc(mv[0])}.`);
+  } else if (Z_TYPE[type]) {
+    const cat = mv[2] === 1 ? "physical" : "special";
+    lines.push(`<b>${esc(Z_TYPE[type])}</b> (${esc(type)} Z-Crystal): ${zPower(key, mv[3])} power, ${cat}, never misses.`);
+  }
+  (Z_SIG[key] || []).forEach(([name, crystal, who, pow, more]) =>
+    lines.push(`<b>${esc(name)}</b> (${esc(crystal)}, ${esc(who)} only): ${pow ? pow + " power" + (mv[2] ? ", " + (mv[2] === 1 ? "physical" : "special") : "") + ". " : ""}${esc(more || "")}`.trim()));
+  return lines.length ? `<span class="zmove">${lines.join("<br>")}</span>` : "";
+}
 // Items: exact numbers for the common battle items; other items keep the game's own text
 const GEN = () => (DEX.count <= 649 ? 5 : DEX.count <= 721 ? 6 : 7);
 const ITEM_FX = {
@@ -4844,6 +4939,7 @@ function gamePop(id) {
   if (id) $(id).hidden = !$(id).hidden;
   if (id === "gStates" && !$(id).hidden) gameSend({ t: "states" });
   if (id === "gMenu" && !$(id).hidden) gameIntroShow();
+  if (id === "gCandy" && !$(id).hidden) candyRender();
 }
 document.addEventListener("click", (e) => { if (!e.target.closest(".g-bar")) gamePop(null); });
 $("gBar").addEventListener("click", (e) => {
@@ -4860,6 +4956,121 @@ $("gBar").addEventListener("click", (e) => {
   if (b.dataset.load) askNear(b, "Load it? Anything since then is lost.", "Load").then(ok => { if (ok) { gameSend({ t: "loadstate", slot: b.dataset.load }); gamePop(null); } });
   if (b.dataset.hour || b.dataset.season) gameClock(b.dataset.hour, b.dataset.season);
 });
+// ---- several Rare Candies at once: pick a party Pokémon and the level it should reach. Weshonator raises it to one level
+// below (the EXP, level and stats the game would give it; the candies come out of the bag) and the last candy is used in the
+// game, which does that level's move and any evolution. Then each move it would have learned on the way, in level order.
+const CANDY = { key: null, to: 0, busy: false, learn: null, pending: null, err: "" };
+let candyCapOn = localStorage.getItem("weshonator-candycap") !== "0";
+function candyCap() {                                   // the next level cap of the run (Nuzlocke caps), or null
+  const r = G.run, F = r && lkFightList(r);
+  if (!F) return null;
+  const beaten = new Set(r.beaten || []), f = F.find(x => x[4] && !beaten.has(x[0]));
+  return f ? { lv: f[3], name: f[1] } : null;
+}
+function candyMoves(idx, from, to) {                    // level-up moves after `from` up to `to`, in level order
+  const l = (DEX.mons[idx] || [])[4] || [], out = [];
+  for (let i = 0; i + 1 < l.length; i += 2) if (l[i] > from && l[i] <= to) out.push({ lv: l[i], move: l[i + 1] });
+  return out.sort((a, b) => a.lv - b.lv);
+}
+const candyMoveName = (id) => (DEX.moves[id] || ["?"])[0];
+function candyRender() {
+  const el = $("gCandy");
+  if (CANDY.learn) return candyRenderLearn(el);
+  const party = G.party || [];
+  if (!party.length) { el.innerHTML = `<p class="step">Rare Candies</p><p class="hint">Your party shows up here once the game is loaded.</p>`; return; }
+  const p = party.find(x => x.key === CANDY.key);
+  el.innerHTML = `<p class="step">Rare Candies</p><p class="hint" style="margin:0 0 4px">Pick a Pokémon and the level it should reach.</p>` +
+    party.map(x => `<button class="cd-mon ${x.key === CANDY.key ? "sel" : ""}" data-candy="pick" data-key="${esc(x.key)}" ${x.hp ? "" : "disabled"}>${monIcon(x.species)}<span class="grow">${esc(x.nick || candyMonName(x))}</span><small>${x.hp ? "Lv " + x.level : "fainted"}</small></button>`).join("") +
+    (p && p.hp ? candyPlan(p) : "") + (CANDY.err ? `<p class="cd-err">${esc(CANDY.err)}</p>` : "");
+}
+const candyMonName = (p) => (DEX.mons[memberIndex(p)] || ["Pokémon"])[0];
+function candyPlan(p) {
+  const idx = memberIndex(p), cap = candyCap(), now = calcStats({ ...p, maxHp: 0 });
+  if (!now || now[0] !== p.maxHp) return `<p class="hint">Weshonator can't work out its stats, so use the candies in the game for this one.</p>`;
+  const top = cap && candyCapOn ? Math.min(100, cap.lv) : 100, lo = p.level + 2;
+  const capRow = cap ? `<label class="hint"><input type="checkbox" data-candy="cap" ${candyCapOn ? "checked" : ""}> Stop at the level cap (Lv ${cap.lv}, ${esc(cap.name)})</label>` : "";
+  if (lo > top) return capRow + `<p class="hint">${p.level >= top ? "It's at the level cap already." : "Only one level to go – use a Rare Candy in the game."}</p>`;
+  CANDY.to = Math.max(lo, Math.min(top, CANDY.to || Math.min(top, p.level + 5)));
+  const T = CANDY.to, moves = candyMoves(idx, p.level, T), known = new Set(p.moves || []);
+  const list = moves.map(x => `<li class="${known.has(x.move) ? "known" : ""}"><span class="lv">Lv ${x.lv}</span>${esc(candyMoveName(x.move))}${x.lv === T ? ` <small class="hint">(with the last candy, in the game)</small>` : ""}</li>`).join("");
+  return `<div class="cd-to"><span class="hint">Lv ${p.level} →</span><input type="range" min="${lo}" max="${top}" value="${T}" data-candy="to"><b id="gCandyTo">Lv ${T}</b></div>
+    ${capRow}
+    <p class="hint" style="margin:2px 0" id="gCandyHow">${candyHow(p, T)}</p>
+    ${moves.length ? `<p class="hint" style="margin:4px 0 0">Moves on the way – you choose for each one:</p><ul class="cd-moves">${list}</ul>` : `<p class="hint" style="margin:2px 0">No new moves on the way.</p>`}
+    <button class="cd-go" data-candy="go" ${CANDY.busy ? "disabled" : ""}>${CANDY.busy ? "Levelling up…" : `🍬 Level up to ${T - 1} now`}</button>`;
+}
+const candyHow = (p, T) => `Takes ${T - p.level} Rare Candies. Weshonator uses ${T - p.level - 1} now (Lv ${T - 1}); use the last one in the game for Lv ${T}, so the game does that level's move and any evolution.`;
+function candyGo() {
+  const p = (G.party || []).find(x => x.key === CANDY.key);
+  if (!p || CANDY.busy) return;
+  const T = CANDY.to, L = T - 1, idx = memberIndex(p), stats = calcStats({ ...p, level: L, maxHp: 0 });
+  if (!stats || L <= p.level) return;
+  CANDY.busy = true; CANDY.err = "";
+  CANDY.pending = { key: p.key, pid: p.key.replace(/^live-/, ""), from: p.level, to: T, idx, moves: (p.moves || [0, 0, 0, 0]).slice(0, 4), name: p.nick || candyMonName(p) };
+  while (CANDY.pending.moves.length < 4) CANDY.pending.moves.push(0);
+  gameSend({ t: "levelup", pid: CANDY.pending.pid, level: L, exp: expFor((DEX.mons[idx] || [])[9] || 0, L), stats, candies: L - p.level });
+  candyRender();
+}
+function candyAnswer(m) {
+  CANDY.busy = false;
+  const L = CANDY.learn;
+  if (!m.ok) { CANDY.err = m.text || "That didn't work."; if (L) L.err = CANDY.err; candyRender(); return; }
+  CANDY.err = "";
+  if (m.what === "levelup" && CANDY.pending) {
+    const q = CANDY.pending;
+    CANDY.learn = { ...q, queue: candyMoves(q.idx, q.from, q.to - 1), log: [], err: "" };
+  } else if (m.what === "learn" && L && L.queue.length) {
+    const x = L.queue.shift(), old = L.moves[L.slot];
+    L.log.push(`Learned ${candyMoveName(x.move)}` + (old ? ` (forgot ${candyMoveName(old)})` : ""));
+    L.moves[L.slot] = x.move; L.err = "";
+  }
+  candyRender();
+}
+function candyRenderLearn(el) {
+  const L = CANDY.learn;
+  while (L.queue.length && L.moves.includes(L.queue[0].move)) L.queue.shift();          // knows it already
+  const head = `<p class="step">${esc(L.name)} is Lv ${L.to - 1}</p>`;
+  if (!L.queue.length) {
+    el.innerHTML = head + (L.log.length ? `<ul class="cd-moves">${L.log.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : "") +
+      `<p class="hint">Now open your bag and use one more Rare Candy on it for Lv ${L.to}. Save in the game to keep it.</p><button class="cd-go" data-candy="close">Done</button>`;
+    return;
+  }
+  const x = L.queue[0], mv = DEX.moves[x.move] || ["?"], name = mv[0], count = L.moves.filter(Boolean).length;
+  const info = `${esc(DEX.types[mv[1]] || "")} · ${["Status", "Physical", "Special"][mv[2]] || ""}${mv[3] > 1 ? " · " + mv[3] + " power" : ""}${mv[5] ? " · " + mv[5] + " PP" : ""}`;
+  el.innerHTML = head + `<p style="margin:2px 0">Lv ${x.lv}: it wants to learn <b>${esc(name)}</b></p><p class="hint" style="margin:0 0 4px">${info}</p>` +
+    (count < 4 ? `<button class="cd-go" data-candy="learn" data-slot="${count}" ${CANDY.busy ? "disabled" : ""}>Learn ${esc(name)}</button>`
+      : `<p class="hint" style="margin:2px 0">Forget a move for it:</p>` + L.moves.map((id, k) => `<button data-candy="learn" data-slot="${k}" ${CANDY.busy ? "disabled" : ""}>Forget ${esc(candyMoveName(id))}</button>`).join("")) +
+    `<button data-candy="skip" ${CANDY.busy ? "disabled" : ""}>Don't learn ${esc(name)}</button>` +
+    (L.queue.length > 1 ? `<p class="hint" style="margin:4px 0 0">Then: ${L.queue.slice(1).map(y => `Lv ${y.lv} ${esc(candyMoveName(y.move))}`).join(", ")}</p>` : "") +
+    (L.err ? `<p class="cd-err">${esc(L.err)}</p>` : "");
+}
+$("gCandy").addEventListener("click", (e) => {
+  e.stopPropagation();                                  // re-rendering detaches the button: keep the pop-up open
+  const b = e.target.closest("[data-candy]");
+  if (!b || b.disabled) return;
+  const a = b.dataset.candy, L = CANDY.learn;
+  if (a === "pick") { CANDY.key = b.dataset.key; CANDY.to = 0; CANDY.err = ""; }
+  else if (a === "cap") { candyCapOn = b.checked; try { localStorage.setItem("weshonator-candycap", candyCapOn ? "1" : "0"); } catch (err) {} }
+  else if (a === "go") return candyGo();
+  else if (a === "learn" && L && L.queue.length) {
+    const x = L.queue[0];
+    L.slot = +b.dataset.slot; CANDY.busy = true; L.err = "";
+    gameSend({ t: "learn", pid: L.pid, slot: L.slot, move: x.move, pp: (DEX.moves[x.move] || [])[5] || 10 });
+  }
+  else if (a === "skip" && L && L.queue.length) { L.log.push(`Skipped ${candyMoveName(L.queue.shift().move)}`); L.err = ""; }
+  else if (a === "close") { CANDY.learn = null; CANDY.to = 0; gamePop(null); return; }
+  else return;
+  candyRender();
+});
+$("gCandy").addEventListener("input", (e) => {          // dragging: only the labels change (re-rendering would drop the slider)
+  if (e.target.dataset.candy !== "to") return;
+  const p = (G.party || []).find(x => x.key === CANDY.key);
+  CANDY.to = +e.target.value;
+  $("gCandyTo").textContent = "Lv " + CANDY.to;
+  if (p) $("gCandyHow").textContent = candyHow(p, CANDY.to);
+});
+$("gCandy").addEventListener("change", (e) => { if (e.target.dataset.candy === "to") { CANDY.to = +e.target.value; candyRender(); } });
+
 // game clock: time of day = an hour offset to that hour; season = whole months ahead (Black/White change season every month)
 function gameClock(hour, season) {
   const now = new Date();
@@ -4942,8 +5153,11 @@ function gameNote(m) {
     G.fightJson = fj; G.run = m; gameRenderRun();
     if (moved && G.pane === "dex") { teamJson = ""; teamPull(); }      // the Pokédex's battle box follows the battle right away
   }
+  if (m.t === "candy") candyAnswer(m);
   if (m.t === "party") {
     // the Pokédex's team and PC, live from the game (souldew isn't running)
+    G.party = m.party || [];
+    if (!$("gCandy").hidden && !CANDY.busy && !CANDY.learn) candyRender();
     teamJson = "";
     pcMembers = (m.pc || []).filter(b => DEX.mons[b.species]).map(b => ({ ...b, level: levelFromExp(b.species, b.exp) }));
     renderTeam({ party: m.party, location: m.location });
@@ -5203,61 +5417,72 @@ const B2W2_FIGHTS = [
   ["b2grimsley", "Elite Four Grimsley", "Pokémon League", 58, 1], ["b2caitlin", "Elite Four Caitlin", "Pokémon League", 58, 1],
   ["b2iris", "Champion Iris", "Pokémon League", 59, 1],
   ["b2alder", "Alder", "After the story", 62], ["b2hugh9", "Rival Hugh", "After the story", 64], ["b2cynthia", "Cynthia", "Undella Town", 78]];
-// ---- Blaze Black 2 / Volt White 2 Redux: the Black 2 / White 2 story with Redux's teams. 6th / 7th field: the trainer's number in
-// the ROM in Normal / Challenge Mode (Challenge Mode's gym leaders, Elite Four and Iris are trainers of their own, as in Black 2 /
-// White 2). The level shown is that trainer's strongest in the ROM being played (r.trainerLevels), so other Redux versions stay
-// right; the 4th field is the Volt White 2 Redux level here, for when the ROM's isn't known yet.
-const REDUX_FIGHTS = [   // id, name, where, level, cap fight, trainer (Normal), trainer (Challenge)
+// ---- Blaze Black 2 / Volt White 2 Redux, in story order. Found in the Volt White 2 Redux ROM's event scripts (trainer battle
+// = command 0x85, tag battle = 0x86, the zone table gives the place) and checked against the Redux wiki. 6th / 7th field: the
+// trainer(s) in Normal / Challenge Mode – a list = several opponents (tag battles, two at once: the strongest counts); no
+// Challenge entry = the same trainer. The level shown is the strongest in the ROM being played (r.trainerLevels), so other
+// Redux versions stay right; the 4th field is this Redux version's, for when the ROM's isn't known yet. 8th field: "c" only in
+// Challenge Mode, "o" optional (never shown as the next fight).
+const REDUX_FIGHTS = [   // id, name, where, level, cap fight, trainer(s) Normal, trainer(s) Challenge, c / o
   ["rxhugh1", "Rival Hugh", "Aspertia City", 5, 0, 161], ["rxhugh2", "Rival Hugh", "Floccesy Ranch", 10, 0, 166],
-  ["rxcheren", "Gym Leader Cheren", "Aspertia City", 13, 1, 156, 764], ["rxroxie", "Gym Leader Roxie", "Virbank City", 20, 1, 157, 765],
-  ["rxhugh3", "Rival Hugh", "Castelia Sewers", 24, 0, 588], ["rxburgh", "Gym Leader Burgh", "Castelia City", 27, 1, 154, 766],
-  ["rxcolress1", "Colress", "Route 4", 28, 0, 358], ["rxelesa", "Gym Leader Elesa", "Nimbasa City", 36, 1, 153, 767],
-  ["rxrood", "Rood (Team Plasma)", "Driftveil City", 41, 0, 346], ["rxclay", "Gym Leader Clay", "Driftveil City", 43, 1, 158, 768],
-  ["rxhugh4", "Rival Hugh", "Plasma Frigate (Driftveil City)", 40, 0, 368], ["rxskyla", "Gym Leader Skyla", "Mistralton City", 52, 1, 155, 769],
-  ["rxhugh5", "Rival Hugh", "Undella Town", 54, 0, 378], ["rxzinzolin1", "Zinzolin (with Hugh)", "Lacunosa Town", 56, 0, 704],
-  ["rxhugh6", "Rival Hugh", "Lacunosa Town", 52, 0, 701],
-  ["rxdrayden", "Gym Leader Drayden", "Opelucid City", 61, 1, 159, 770], ["rxzinzolin2", "Zinzolin", "Opelucid City", 60, 0, 584],
-  ["rxshadow1", "Shadow Triad", "Opelucid City", 60, 0, 583],
-  ["rxmarlon", "Gym Leader Marlon", "Humilau City", 64, 1, 160, 771], ["rxzinzolin3", "Zinzolin", "Plasma Frigate", 64, 0, 347],
-  ["rxshadow2", "Shadow Triad", "Giant Chasm (Plasma Frigate)", 66, 0, 348], ["rxcolress2", "Colress", "Plasma Frigate", 66, 0, 344],
-  ["rxhugh7", "Rival Hugh", "Giant Chasm", 63, 0, 794], ["rxghetsis", "Ghetsis", "Giant Chasm", 68, 0, 345],
-  ["rxhugh8", "Rival Hugh", "Victory Road", 73, 0, 684], ["rxlance", "Lance (Challenge Mode: you must battle him)", "Victory Road", 72, 0, 846],
-  ["rxshauntal", "Elite Four Shauntal", "Pokémon League", 74, 1, 38, 772], ["rxmarshal", "Elite Four Marshal", "Pokémon League", 74, 1, 39, 774],
-  ["rxgrimsley", "Elite Four Grimsley", "Pokémon League", 74, 1, 40, 773], ["rxcaitlin", "Elite Four Caitlin", "Pokémon League", 74, 1, 41, 775],
+  ["rxgrunt1", "Team Plasma Grunts (double battle)", "Floccesy Ranch", 10, 0, null, 884, "c"],
+  ["rxroxanne", "Roxanne (before badge 1)", "Aspertia City (Trainers' School)", 11, 0, 824, 825, "o"],
+  ["rxcheren", "Gym Leader Cheren", "Aspertia City", 13, 1, 156, 764],
+  ["rxbrawly", "Brawly (gives a Meditite Egg)", "Virbank City", 18, 0, 826, 827, "o"],
+  ["rxroxie", "Gym Leader Roxie", "Virbank City", 20, 1, 157, 765], ["rxbrycen", "Brycen", "Virbank City", 20, 0, 848, 847],
+  ["rxsewers", "Team Plasma Grunts (tag battle with Hugh)", "Castelia Sewers", 23, 0, [342, 356]],
+  ["rxguardian", "??? – Victini's guardian (double battle)", "Liberty Garden", 27, 0, null, 844, "co"],
+  ["rxwattson", "Wattson (before badge 3)", "Castelia City (Café Sonata)", 26, 0, 828, 829, "o"],
+  ["rxburgh", "Gym Leader Burgh", "Castelia City", 27, 1, 154, 766], ["rxcolress1", "Colress", "Route 4", 28, 0, 358],
+  ["rxlenora", "Lenora (Challenge Mode: with Hawes)", "Nimbasa City", 30, 0, 849, [850, 851]],
+  ["rxsubway", "Subway Bosses Ingo & Emmet (tag battle)", "Nimbasa City", 32, 0, [732, 733], null, "o"],
+  ["rxflannery", "Flannery (before badge 4)", "Nimbasa City (Big Stadium)", 35, 0, 830, 831, "o"],
+  ["rxelesa", "Gym Leader Elesa", "Nimbasa City", 36, 1, 153, 767], ["rxrood", "Rood (Team Plasma)", "Driftveil City", 41, 0, 346],
+  ["rxnorman", "Norman (before badge 5)", "Driftveil City", 42, 0, 832, 833, "o"],
+  ["rxclay", "Gym Leader Clay", "Driftveil City", 43, 1, 158, 768],
+  ["rxfrigate1", "Team Plasma Grunts (two tag battles, with Hugh and Cheren)", "Plasma Frigate (Driftveil City)", 40, 0, [376, 377, 374, 375]],
+  ["rxhugh3", "Rival Hugh", "Chargestone Cave (entrance)", 44, 0, 853],
+  ["rxcolress2", "Colress", "Twist Mountain (Mistralton side)", 48, 0, 867, 868],
+  ["rxjuan", "Juan (before badge 6)", "Mistralton City", 51, 0, 834, 835, "o"],
+  ["rxskyla", "Gym Leader Skyla", "Mistralton City", 52, 1, 155, 769],
+  ["rxbianca", "Bianca", "Reversal Mountain (entrance)", 51, 0, 4, 852], ["rxhugh4", "Rival Hugh", "Undella Town", 54, 0, 378],
+  ["rxlacunosa", "Zinzolin & a Grunt (tag battle with Hugh)", "Lacunosa Town", 56, 0, [705, 704]],
+  ["rxbenga", "Benga", "Route 12", 56, 0, 885, 845],
+  ["rxwinona", "Winona (before badge 7)", "Opelucid City", 59, 0, 836, 837, "o"],
+  ["rxdrayden", "Gym Leader Drayden", "Opelucid City", 61, 1, 159, 770],
+  ["rxzinzolin2", "Zinzolin", "Opelucid City", 60, 0, 584], ["rxshadow1", "Shadow Triad", "Opelucid City", 60, 0, 583],
+  ["rxtateliza", "Tate & Liza (before badge 8)", "Humilau City", 63, 0, [838, 839], [840, 841], "o"],
+  ["rxmarlon", "Gym Leader Marlon", "Humilau City", 64, 1, 160, 771],
+  ["rxmelody", "Boss Trainers Melody & Nikola", "Relic Passage", 70, 0, [887, 888], null, "o"],
+  ["rxfrigate2", "Zinzolin & Grunts (tag battles with Hugh)", "Plasma Frigate", 64, 0, [797, 347, 798, 799]],
+  ["rxzinzolin3", "Zinzolin", "Plasma Frigate", 66, 0, 497], ["rxcolress3", "Colress", "Plasma Frigate", 66, 0, 344],
+  ["rxshadow2", "Shadow Triad", "Plasma Frigate", 66, 0, 348], ["rxghetsis", "Ghetsis", "Giant Chasm", 68, 0, 345],
+  ["rxlance", "Lance", "Victory Road", 72, 0, null, 846, "c"], ["rxhugh5", "Rival Hugh", "Victory Road", 73, 0, 684],
+  ["rxshauntal", "Elite Four Shauntal", "Pokémon League", 74, 1, 38, 772], ["rxgrimsley", "Elite Four Grimsley", "Pokémon League", 74, 1, 40, 773],
+  ["rxmarshal", "Elite Four Marshal", "Pokémon League", 74, 1, 39, 774], ["rxcaitlin", "Elite Four Caitlin", "Pokémon League", 74, 1, 41, 775],
   ["rxiris", "Champion Iris", "Pokémon League", 75, 1, 341, 776],
-  ["rxalder", "Alder", "After the story", 78, 0, 582], ["rxhugh9", "Rival Hugh", "After the story", 78, 0, 693],
-  ["rxblue", "Blue", "Wellspring Cave", 85, 0, 856], ["rxe4re", "Elite Four (rematch)", "Pokémon League", 88, 0, 143, 777],
-  ["rxirisre", "Champion Iris (rematch)", "Pokémon League", 92, 0, 536, 781], ["rxcynthia", "Cynthia", "Undella Town", 92, 0, 456],
-  ["rxred", "Red", "Faraway Island", 100, 0, 864]];
+  // after the story
+  ["rxn", "N (Zekrom / Reshiram)", "N's Castle", 100, 0, [5, 6]], ["rxalder", "Alder", "Floccesy Town", 78, 0, 582],
+  ["rxhugh6", "Rival Hugh", "Undella Town", 78, 0, 693], ["rxhugh7", "Rival Hugh", "Driftveil City", 84, 0, 696],
+  ["rxbianca2", "Bianca", "Route 1", 90, 0, 706], ["rxcheren2", "Cheren", "Route 5", 90, 0, 709],
+  ["rxe4re", "Elite Four (rematch)", "Pokémon League", 88, 0, [143, 144, 145, 146], [777, 778, 779, 780]],
+  ["rxirisre", "Champion Iris (rematch)", "Pokémon League", 92, 0, 536, 781],
+  ["rxstriaton", "Cilan, Cress & Chili (one after another – the Orbs)", "Striaton City", 84, 0, [857, 858, 859], null, "o"],
+  ["rxstriatontag", "Chili, Cress & Cilan (tag battle)", "Striaton City", 84, 0, [494, 495, 496], null, "o"],
+  ["rxshadow3", "Shadow Triad (Keldeo's statue)", "Icirrus City", 83, 0, [687, 688, 689], null, "o"],
+  ["rxblue", "Blue (in front of Mewtwo)", "Wellspring Cave", 85, 0, 856, null, "o"],
+  ["rxleaders", "Gym leader rematches", "Nacrene City", 89, 0, [814, 815, 816, 817, 818, 819, 820, 821], null, "o"],
+  ["rxcolress4", "Colress", "Plasma Frigate", 88, 0, 813, null, "o"], ["rxcynthia", "Cynthia", "Undella Town", 92, 0, 456, null, "o"],
+  ["rxchampions", "Wallace & Steven", "Icirrus City (Pokémon Fan Club)", 92, 0, [842, 843], null, "o"],
+  ["rxnq1", "N? (Looker's quest)", "Route 18", 90, 0, 861], ["rxclair", "Clair (Looker's quest – Lustrous Orb)", "Twist Mountain", 85, 0, 860],
+  ["rxfinal", "N? and Ghetsis? (end of Looker's quest)", "Nature Preserve", 94, 0, [862, 863]],
+  ["rxhilbert", "Hilbert / Hilda", "Nature Preserve", 100, 0, [822, 823], null, "o"],
+  ["rxred", "Red", "Faraway Island", 100, 0, 864, null, "o"], ["rxdevs", "Drayano & AphexCubed", "Unity Tower", 95, 0, [865, 866], null, "o"]];
 const lkRedux = (r) => {
   const lv = (r && r.trainerLevels) || {}, ch = !!(r && r.challenge);
-  return REDUX_FIGHTS.map(f => { const id = ch && f[6] ? f[6] : f[5], l = lv[id] ?? lv[f[5]] ?? f[3]; return [f[0], f[1], f[2], l, f[4]]; });
-};
-// Omega Ruby / Alpha Sapphire: levels from the game's own trainer data; Maxie / Magma in Omega Ruby, Archie / Aqua in Alpha Sapphire
-const ORAS_FIGHTS = [
-  ["orrival1", "Rival May / Brendan", "Route 103", 5], ["orroxanne", "Gym Leader Roxanne", "Rustboro City", 14, 1],
-  ["orbrawly", "Gym Leader Brawly", "Dewford Town", 16, 1], ["orrival2", "Rival May / Brendan", "Route 110", 20],
-  ["orwattson", "Gym Leader Wattson", "Mauville City", 21, 1], ["oradmin1", "Tabitha (OR) / Shelly (AS)", "Mt. Chimney", 24],
-  ["orboss1", "Maxie (OR) / Archie (AS)", "Mt. Chimney", 27], ["orflannery", "Gym Leader Flannery", "Lavaridge Town", 28, 1],
-  ["ornorman", "Gym Leader Norman", "Petalburg City", 30, 1], ["orrival3", "Rival May / Brendan", "Route 119", 33],
-  ["orwinona", "Gym Leader Winona", "Fortree City", 35, 1], ["orrival4", "Rival May / Brendan", "Lilycove City", 39],
-  ["orboss2", "Maxie (OR) / Archie (AS)", "Seafloor Cavern", 43],
-  ["orlegend", "Groudon (OR) / Kyogre (AS)", "Cave of Origin", 45],
-  ["ortateliza", "Gym Leaders Tate & Liza", "Mossdeep City", 45, 1], ["orwallace", "Gym Leader Wallace", "Sootopolis City", 46, 1],
-  ["orwally1", "Wally", "Victory Road", 48], ["ore4sidney", "Elite Four Sidney", "Pokémon League", 52, 1],
-  ["ore4phoebe", "Elite Four Phoebe", "Pokémon League", 53, 1], ["ore4glacia", "Elite Four Glacia", "Pokémon League", 54, 1],
-  ["ore4drake", "Elite Four Drake", "Pokémon League", 55, 1], ["orsteven", "Champion Steven", "Pokémon League", 59, 1],
-  ["orrival5", "Rival May / Brendan", "After the story", 50], ["oradmin2", "Courtney (OR) / Matt (AS)", "Delta Episode", 55],
-  ["orzinnia1", "Zinnia", "Delta Episode", 57], ["orzinnia2", "Zinnia (Lorekeeper)", "Sky Pillar · Delta Episode", 62],
-  ["orrayquaza", "Rayquaza", "Sky Pillar", 70], ["ordeoxys", "Deoxys", "Space · Delta Episode", 80],
-  ["orwally2", "Wally", "Pokémon League (rematch)", 66], ["ore4re", "Elite Four (rematch)", "Pokémon League", 75],
-  ["orstevenre", "Champion Steven (rematch)", "Pokémon League", 79], ["orwally3", "Wally", "Battle Resort", 81]];
-// the names for the version being played: Maxie or Archie, and May for a boy (Brendan for a girl)
-const lkOras = (r) => {
-  const as = /alpha/i.test((r && r.version) || ""), or = /omega/i.test((r && r.version) || ""), g = r ? r.gender : -1;
-  const name = (s) => s.replace(/^(.+?) \(OR\) \/ (.+?) \(AS\)$/, (m, a, b) => as ? b : or ? a : m)
-    .replace("May / Brendan", g === 0 ? "May" : g === 1 ? "Brendan" : "May / Brendan");
-  return ORAS_FIGHTS.map(f => [f[0], name(f[1]), f[2], f[3], f[4]]);
+  const top = (ids) => { const l = [].concat(ids).map(i => lv[i]).filter(x => x != null); return l.length ? Math.max(...l) : null; };
+  return REDUX_FIGHTS.filter(f => ch || !String(f[7] || "").includes("c"))
+    .map(f => { const ids = ch && f[6] != null ? f[6] : f[5]; return [f[0], f[1], f[2], top(ids) ?? f[3], f[4], String(f[7] || "").includes("o")]; });
 };
 // the run's game's fights: Ultra Sun / Ultra Moon, Sun / Moon, X / Y, Black / White, Black 2 / White 2, Redux
 const lkFightList = (r) => { const g = (r && r.game) || ""; return /ultra/i.test(g) ? USUM_FIGHTS : /sun|moon/i.test(g) ? SM_FIGHTS : /^x \/ y$/i.test(g) ? XY_FIGHTS
@@ -5296,19 +5521,24 @@ const FIGHT_WHO = { hau1: "hau", hau2: "hau", hau3: "hau", hau4: "hau", hau5: "h
   b2shadow1: "shadowtriad", b2shadow2: "shadowtriad", b2ghetsis: "ghetsis", b2shauntal: "shauntal", b2marshal: "marshal", b2grimsley: "grimsley",
   b2caitlin: "caitlin", b2iris: "iris-gen5bw2", b2alder: "alder", b2cynthia: "cynthia",
   // Redux
-  rxhugh1: "hugh", rxhugh2: "hugh", rxhugh3: "hugh", rxhugh4: "hugh", rxhugh5: "hugh", rxhugh6: "hugh", rxhugh7: "hugh", rxhugh8: "hugh", rxhugh9: "hugh",
+  rxhugh1: "hugh", rxhugh2: "hugh", rxhugh3: "hugh", rxhugh4: "hugh", rxhugh5: "hugh", rxhugh6: "hugh", rxhugh7: "hugh",
   rxcheren: "cheren-gen5bw2", rxroxie: "roxie", rxburgh: "burgh", rxelesa: "elesa-gen5bw2", rxclay: "clay", rxskyla: "skyla", rxdrayden: "drayden", rxmarlon: "marlon",
-  rxcolress1: "colress", rxcolress2: "colress", rxrood: "rood", rxzinzolin1: "zinzolin", rxzinzolin2: "zinzolin", rxzinzolin3: "zinzolin",
-  rxshadow1: "shadowtriad", rxshadow2: "shadowtriad", rxghetsis: "ghetsis", rxlance: "lance", rxshauntal: "shauntal", rxmarshal: "marshal",
-  rxgrimsley: "grimsley", rxcaitlin: "caitlin", rxiris: "iris-gen5bw2", rxalder: "alder", rxblue: "blue", rxe4re: "shauntal", rxirisre: "iris-gen5bw2",
-  rxcynthia: "cynthia", rxred: "red",
-  // Omega Ruby / Alpha Sapphire (no Hoenn pictures bundled yet – the legendary fights show the Pokémon)
-  orlegend: 383, orrayquaza: 384, ordeoxys: 386,                                                         // 382 = Kyogre in Alpha Sapphire (lkWho)
+  rxgrunt1: "plasmagrunt", rxsewers: "plasmagrunt", rxfrigate1: "plasmagrunt", rxfrigate2: "zinzolin", rxlacunosa: "zinzolin", rxguardian: 494,
+  rxroxanne: "roxanne", rxbrawly: "brawly", rxbrycen: "brycen", rxwattson: "wattson", rxlenora: "lenora", rxsubway: "ingo", rxflannery: "flannery",
+  rxnorman: "norman", rxjuan: "juan", rxbianca: "bianca", rxbenga: "benga", rxwinona: "winona", rxtateliza: "tate",
+  rxcolress1: "colress", rxcolress2: "colress", rxcolress3: "colress", rxcolress4: "colress", rxrood: "rood", rxzinzolin2: "zinzolin", rxzinzolin3: "zinzolin",
+  rxshadow1: "shadowtriad", rxshadow2: "shadowtriad", rxshadow3: "shadowtriad", rxghetsis: "ghetsis", rxlance: "lance", rxshauntal: "shauntal", rxmarshal: "marshal",
+  rxgrimsley: "grimsley", rxcaitlin: "caitlin", rxiris: "iris-gen5bw2", rxn: "n", rxalder: "alder", rxbianca2: "bianca", rxcheren2: "cheren-gen5bw2",
+  rxe4re: "shauntal", rxirisre: "iris-gen5bw2", rxstriaton: "cilan", rxstriatontag: "cilan", rxblue: "blue", rxleaders: "drayden", rxcynthia: "cynthia",
+  rxchampions: "wallace", rxnq1: "n", rxclair: "clair", rxfinal: "ghetsis", rxhilbert: "hilbert", rxred: "red",
 };
 function lkWho(f, cls) {
   let w = FIGHT_WHO[f[0]];
   if (w === "serena" && typeof G !== "undefined" && G.run && G.run.gender === 1) w = "calem";   // X / Y: a girl's rival is Calem
-  if (w === 383 && typeof G !== "undefined" && G.run && /alpha sapphire/i.test(G.run.version || "")) w = 382;
+  if (typeof G !== "undefined" && G.run && /^or/.test(f[0])) {          // Omega Ruby / Alpha Sapphire
+    if (w === "may" && G.run.gender === 1) w = "brendan";
+    if (/alpha sapphire/i.test(G.run.version || "")) w = ({ 383: 382, tabitha: "shelly", courtney: "matt", "maxie-gen6": "archie-gen6" })[w] ?? w;
+  }
   if (typeof w === "number") return `<span class="lk-who ${cls || ""}">${monIcon(w)}</span>`;
   return w && TRAINER_PICS[w] ? `<img class="lk-who ${cls || ""}" src="${TRAINER_PICS[w]}" alt="" title="${esc(f[1])}">` : "";
 }
@@ -5316,7 +5546,7 @@ function lkFights(r) {
   const FIGHTS = lkFightList(r);
   if (!FIGHTS) return "";
   const beaten = new Set(r.beaten || []), left = FIGHTS.filter(f => !beaten.has(f[0]));
-  const cap = left.find(f => f[4]), next = left[0], top = Math.max(0, ...(r.team || []).map(m => m.level || 0));
+  const cap = left.find(f => f[4]), next = left.find(f => !f[5]), top = Math.max(0, ...(r.team || []).map(m => m.level || 0));
   const chip = (f) => f[4] ? `<span class="lk-capflag">cap ${f[3]}</span>` : `<span class="lk-capflag lvl">Lv ${f[3]}</span>`;
   const mode = /redux$/i.test(r.game || "") ? `<label class="lk-mode" title="Challenge Mode's gym leaders, Elite Four and Iris have other teams – it turns on by itself after a fight against one"><input type="checkbox" data-lkchallenge ${r.challenge ? "checked" : ""}><span>Challenge Mode</span></label>` : "";
   const all = LK.fights ? `<div class="lk-all">${mode}${FIGHTS.map(f => `<label class="${beaten.has(f[0]) ? "done" : ""}"><input type="checkbox" data-lkfight="${f[0]}" ${beaten.has(f[0]) ? "checked" : ""}>

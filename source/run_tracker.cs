@@ -51,7 +51,11 @@ class RunTracker
     readonly DexReader.Gen5Names names;
     bool challengeSeen;
     Dictionary<string, int> storyLevels;
-    // Redux: every story trainer's strongest level, by trainer number – the page's fights take their levels from it, so a
+    // Redux: trainers only Challenge Mode has (its gym leaders, Elite Four, Iris; the Challenge teams of Redux's own fights;
+    // Lance, Victini's guardian, the Floccesy Ranch grunts) – a fight against one means the run plays Challenge Mode
+    static readonly HashSet<int> ChallengeOnly = new HashSet<int>(Enumerable.Range(764, 18).Concat(new[] {
+        825, 827, 829, 831, 833, 835, 837, 840, 841, 844, 845, 846, 847, 850, 851, 852, 868, 884 }));
+    // Redux: every trainer's strongest level, by trainer number – the page's fights take their levels from it, so a
     // newer Redux version with other levels stays right
     public Dictionary<string, int> StoryLevels()
     {
@@ -59,7 +63,7 @@ class RunTracker
         {
             storyLevels = new Dictionary<string, int>();
             foreach (DexReader.Trainer7 t in names.Trainers)
-                if (t.Story && t.Team.Count > 0) storyLevels[t.Id.ToString()] = t.Team.Max(m => m[2]);
+                if (t.Team.Count > 0) storyLevels[t.Id.ToString()] = t.Team.Max(m => m[2]);     // Redux's own fights aren't all story trainers
         }
         return storyLevels;
     }
@@ -330,20 +334,20 @@ class RunTracker
         FX(7, "Cover Fossil", 564, "From Roark (random) or found · revived at Relic Castle · Lv 25 · normally Tirtouga"),
         FX(8, "Plume Fossil", 566, "From Roark (random) or found · revived at Relic Castle · Lv 25 · normally Archen") };
     // ---- Omega Ruby / Alpha Sapphire (Serebii's legendary, gift and soaring / Mirage pages; levels as in the games). The
-    // fossils are revived at the Devon Corporation in Rustboro City. Version-only ones say so; one encounter for both
+    // fossils are revived at the Devon Corporation in Rustboro City (Serebii's Rock Smash list for the Mirage spots). Version-only ones say so; one encounter for both
     // versions' species (Alt). The Mirage spots' legendaries need the ones named in their text in the party.
     static readonly Special[] FossilsOras = new[] {
         FX(3, "Root Fossil", 345, "Route 111 desert (pick it or the Claw Fossil) · Devon Corporation, Rustboro City · normally Lileep"),
         FX(4, "Claw Fossil", 347, "Route 111 desert (pick it or the Root Fossil) · Devon Corporation, Rustboro City · normally Anorith"),
-        FX(1, "Helix Fossil", 138, "Rock Smash rocks (rare) · Devon Corporation, Rustboro City · normally Omanyte"),
-        FX(2, "Dome Fossil", 140, "Rock Smash rocks (rare) · Devon Corporation, Rustboro City · normally Kabuto"),
-        FX(0, "Old Amber", 142, "Rock Smash rocks (rare) · Devon Corporation, Rustboro City · normally Aerodactyl"),
-        FX(5, "Skull Fossil", 408, "Rock Smash rocks (rare) · Devon Corporation, Rustboro City · normally Cranidos"),
-        FX(6, "Armor Fossil", 410, "Rock Smash rocks (rare) · Devon Corporation, Rustboro City · normally Shieldon"),
-        FX(7, "Cover Fossil", 564, "Rock Smash rocks (rare) · Devon Corporation, Rustboro City · normally Tirtouga"),
-        FX(8, "Plume Fossil", 566, "Rock Smash rocks (rare) · Devon Corporation, Rustboro City · normally Archen"),
-        FX(9, "Jaw Fossil", 696, "Rock Smash rocks (rare) · Devon Corporation, Rustboro City · normally Tyrunt"),
-        FX(10, "Sail Fossil", 698, "Rock Smash rocks (rare) · Devon Corporation, Rustboro City · normally Amaura") };
+        FX(1, "Helix Fossil", 138, "Rock Smash rocks in the Mirage spots (rare), Alpha Sapphire · Devon Corporation, Rustboro City · normally Omanyte"),
+        FX(2, "Dome Fossil", 140, "Rock Smash rocks in the Mirage spots (rare), Omega Ruby · Devon Corporation, Rustboro City · normally Kabuto"),
+        FX(0, "Old Amber", 142, "Rock Smash rocks in the Mirage spots (rare) · Devon Corporation, Rustboro City · normally Aerodactyl"),
+        FX(5, "Skull Fossil", 408, "Rock Smash rocks in the Mirage spots (rare), Alpha Sapphire · Devon Corporation, Rustboro City · normally Cranidos"),
+        FX(6, "Armor Fossil", 410, "Rock Smash rocks in the Mirage spots (rare), Omega Ruby · Devon Corporation, Rustboro City · normally Shieldon"),
+        FX(7, "Cover Fossil", 564, "Rock Smash rocks in the Mirage spots (rare), Alpha Sapphire · Devon Corporation, Rustboro City · normally Tirtouga"),
+        FX(8, "Plume Fossil", 566, "Rock Smash rocks in the Mirage spots (rare), Omega Ruby · Devon Corporation, Rustboro City · normally Archen"),
+        FX(9, "Jaw Fossil", 696, "not in the Rock Smash lists – by trade · Devon Corporation, Rustboro City · normally Tyrunt"),
+        FX(10, "Sail Fossil", 698, "not in the Rock Smash lists – by trade · Devon Corporation, Rustboro City · normally Amaura") };
     static Special[] BuildLegendsOras()
     {
         List<Special> l = new List<Special>();
@@ -564,7 +568,7 @@ class RunTracker
             who = hits.FirstOrDefault(t => t.Team.Count == s.Foes.Count) ?? hits.FirstOrDefault();
             if (who != null && !who.Story && hits.Any(t => t.Story && t.Team.Count == who.Team.Count)) who = hits.First(t => t.Story && t.Team.Count == who.Team.Count);
             // Redux: the gym leaders, Elite Four and Iris of Challenge Mode are trainers of their own (764-781) – this run plays it
-            if (who != null && who.Id >= 764 && who.Id <= 781 && Data.Game == ReduxGame && !Data.Challenge)
+            if (who != null && ChallengeOnly.Contains(who.Id) && Data.Game == ReduxGame && !Data.Challenge)
             { Data.Challenge = true; challengeSeen = true; Log.Write("run: Challenge Mode (" + who.ClassName + " " + who.Name + ")"); }
         }
         else if (!s.Trainer)
