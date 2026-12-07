@@ -11,7 +11,7 @@
 // loaded into RAM (byte for byte the ROM's file: that names it), with their read position, wait, loops, volume, program…
 // DsMusic copies all of it into a DsSeqSynth, the sounding notes too, and carries on from there. While fast-forward runs
 // it keeps looking: another sequence (battle, new area) is blended over to, the game's own fades and muted tracks are
-// followed. Only sequences named SEQ_BGM… are played – no jingles, no sound effects, no cries.
+// followed. Only sequences named SEQ_BGM… (and Boundless Black 2's own SEQ_MUSIC_…) are played – no jingles, no sound effects, no cries.
 // Built with app_launcher.cs (C# 5, .NET Framework 4).
 using System;
 using System.Collections.Generic;
@@ -44,6 +44,21 @@ class DsSdat
     public readonly List<Seq> Seqs = new List<Seq>();
     readonly byte[] info, fat;
     readonly int[] recOff = new int[8];
+    readonly int[] recEnd = new int[8];
+
+    // where info record `rec`'s entry `id` (`size` bytes) is, or -1. Standard: count, then an offset per entry. Boundless Black 2's
+    // sound archive (the tool that built it marks INFO with "B2CT") packs the tracks, banks and wave archives instead: count, u16,
+    // u16 first id with an entry, then the entries from that id on, back to back (nothing before it) – told apart by the size.
+    int Entry(int rec, int id, int size)
+    {
+        int r = recOff[rec], n = I32(info, r);
+        if (id < 0 || id >= n) return -1;
+        int first = U16(info, r + 6);
+        if (first <= n && recEnd[rec] - r == 8 + (n - first) * size)
+            return id < first ? -1 : r + 8 + (id - first) * size;
+        int p = I32(info, r + 4 + 4 * id);
+        return p <= 0 || p + size > info.Length ? -1 : p;
+    }
 
     static int I32(byte[] b, long o) { return BitConverter.ToInt32(b, (int)o); }
     static int U16(byte[] b, long o) { return BitConverter.ToUInt16(b, (int)o); }
@@ -106,12 +121,13 @@ class DsSdat
         fat = Read(fs, off + fatOff, fatLen);
         byte[] symb = symbOff > 0 && symbLen > 0x40 ? Read(fs, off + symbOff, symbLen) : null;
         for (int i = 0; i < 8; i++) recOff[i] = I32(info, 8 + 4 * i);
+        for (int i = 0; i < 8; i++) recEnd[i] = i < 7 && recOff[i + 1] > recOff[i] ? recOff[i + 1] : info.Length;
         int n = I32(info, recOff[0]);
         int names = symb == null ? 0 : I32(symb, 8), nn = names > 0 ? I32(symb, names) : 0;
         for (int i = 0; i < n; i++)
         {
-            int p = I32(info, recOff[0] + 4 + 4 * i);
-            if (p <= 0 || p + 12 > info.Length) continue;
+            int p = Entry(0, i, 12);
+            if (p < 0) continue;
             Seq s = new Seq { Id = i, File = U16(info, p), Bank = U16(info, p + 4), Vol = info[p + 6], Prio = info[p + 7], Player = info[p + 9] };
             if (i < nn)
             {
@@ -125,17 +141,14 @@ class DsSdat
     // a bank: its file and its (up to four) wave archives' files (-1: none)
     public int[] Bank(int id)
     {
-        int n = I32(info, recOff[2]);
-        if (id < 0 || id >= n) return null;
-        int p = I32(info, recOff[2] + 4 + 4 * id);
-        if (p <= 0 || p + 12 > info.Length) return null;
+        int p = Entry(2, id, 12);
+        if (p < 0) return null;
         int[] r = new int[5];
         r[0] = U16(info, p);
-        int nw = I32(info, recOff[3]);
         for (int k = 0; k < 4; k++)
         {
-            int w = U16(info, p + 4 + 2 * k), wp = w < nw ? I32(info, recOff[3] + 4 + 4 * w) : 0;
-            r[1 + k] = wp > 0 && wp + 4 <= info.Length ? U16(info, wp) : -1;
+            int w = U16(info, p + 4 + 2 * k), wp = w == 0xFFFF ? -1 : Entry(3, w, 4);
+            r[1 + k] = wp >= 0 ? U16(info, wp) : -1;
         }
         return r;
     }
@@ -143,10 +156,8 @@ class DsSdat
     // a player's channels (bit per DS sound channel; 0: all)
     public int PlayerChannels(int id)
     {
-        int n = I32(info, recOff[4]);
-        if (id < 0 || id >= n) return 0xFFFF;
-        int p = I32(info, recOff[4] + 4 + 4 * id);
-        if (p <= 0 || p + 8 > info.Length) return 0xFFFF;
+        int p = Entry(4, id, 8);
+        if (p < 0) return 0xFFFF;
         int m = U16(info, p + 2);
         return m == 0 ? 0xFFFF : m;
     }
@@ -840,7 +851,8 @@ class DsMusic : IFastMusic
         t.Start();
     }
 
-    static bool IsBgm(DsSdat.Seq s) { return s.Name.IndexOf("BGM", StringComparison.OrdinalIgnoreCase) >= 0; }
+    // …BGM… names; Boundless Black 2 adds its own music as SEQ_MUSIC_…
+    static bool IsBgm(DsSdat.Seq s) { return s.Name.IndexOf("BGM", StringComparison.OrdinalIgnoreCase) >= 0 || s.Name.StartsWith("SEQ_MUSIC_", StringComparison.OrdinalIgnoreCase); }
 
     // does this ROM have music this can play? (a sound archive whose sequences have names, some of them …BGM…)
     public static bool Has(string romPath)

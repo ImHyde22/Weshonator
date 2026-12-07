@@ -84,12 +84,13 @@ static partial class Watcher
                 Log.Write("installed Universal Pokemon Randomizer ZX 4.6.1");
             }
             // our small front end for it (+ its hack-safe Gen 5 handler), shipped inside the .exe
-            foreach (string name in new[] { "WeshUpr.class", "WeshGen5.class" })
+            string[] names = typeof(Watcher).Assembly.GetManifestResourceNames().Where(x => x.StartsWith("weshupr/") && x.EndsWith(".class")).ToArray();
+            if (!names.Contains("weshupr/WeshUpr.class") || !names.Contains("weshupr/WeshGen5.class")) throw new InvalidDataException("WeshUpr.class missing from the app");
+            foreach (string name in names)
                 using (Stream s = typeof(Watcher).Assembly.GetManifestResourceStream(name))
                 {
-                    if (s == null) throw new InvalidDataException(name + " missing from the app");
                     byte[] b = new byte[s.Length]; s.Read(b, 0, b.Length);
-                    string cls = Path.Combine(ToolDir, name);
+                    string cls = Path.Combine(ToolDir, name.Substring(8));
                     if (!File.Exists(cls) || !File.ReadAllBytes(cls).SequenceEqual(b)) File.WriteAllBytes(cls, b);
                 }
             toolState = "";

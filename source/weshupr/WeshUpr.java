@@ -5,6 +5,7 @@
 import com.dabomstew.pkrandom.*;
 import com.dabomstew.pkrandom.romhandlers.*;
 import com.dabomstew.pkrandom.constants.Gen5Constants;
+import com.dabomstew.pkrandom.pokemon.*;
 import java.io.*;
 import java.lang.reflect.*;
 import java.util.*;
@@ -41,7 +42,7 @@ public class WeshUpr
                                     new Gen4RomHandler.Factory(), new Gen3RomHandler.Factory(), new Gen2RomHandler.Factory(), new Gen1RomHandler.Factory() };
         RomHandler h = null;
         if (new Gen5RomHandler.Factory().isLoadable(rom)) { WeshGen5.enableFairy(); h = new WeshGen5(RandomSource.instance()); }   // DS: hack-safe
-        else for (RomHandler.Factory f : fs) if (f.isLoadable(rom)) { h = f.create(RandomSource.instance()); break; }
+        else for (RomHandler.Factory f : fs) if (f.isLoadable(rom)) { h = EasyEvos.create(f, RandomSource.instance()); break; }
         if (h == null) { System.out.println("ERROR unsupported rom"); System.exit(2); }
         if (!h.loadRom(rom)) { System.out.println("ERROR could not load rom"); System.exit(2); }
         if (a.length > 5 && !h.loadGameUpdate(a[5])) { System.out.println("ERROR could not load update"); System.exit(2); }
@@ -56,7 +57,11 @@ public class WeshUpr
         PrintStream ps = new PrintStream(log, false, "UTF-8");
         new Randomizer(s, h, bundle, dir).randomize(outDir, ps, seed);
         ps.close();
-        try (FileOutputStream o = new FileOutputStream(logPath)) { o.write(log.toByteArray()); }
+        String text = new String(log.toByteArray(), "UTF-8");
+        for (String[] ft : EasyEvos.done)                         // UPR's lines still say "at level 37" / "holding ..." / "with ... in the party"
+            text = text.replaceAll("(?m)^(" + java.util.regex.Pattern.quote(ft[0]) + "\\s+-> " + java.util.regex.Pattern.quote(ft[1]) + ")\\s+(?:at level|by leveling|using).*$",
+                "$1 on the next level-up (no trade needed)");
+        try (FileOutputStream o = new FileOutputStream(logPath)) { o.write(text.getBytes("UTF-8")); }
         System.out.println("OK " + (System.currentTimeMillis() - t0) + " ms");
     }
 
@@ -103,6 +108,13 @@ class WeshGen5 extends Gen5RomHandler
     boolean fairy, staticsBroken, startersBroken, tutorsBroken, shopsBroken, retailArm9;
 
     WeshGen5(Random r) { super(r); }
+
+    @Override public void removeImpossibleEvolutions(Settings s)
+    {
+        List<Evolution> t = EasyEvos.trades(this, s);
+        super.removeImpossibleEvolutions(s);
+        EasyEvos.instant(t);
+    }
 
     static void enableFairy()
     {
@@ -323,5 +335,55 @@ class WeshGen5 extends Gen5RomHandler
             catch (IOException e) { throw e; }
             catch (Exception e) { throw new IllegalStateException("couldn't keep the Fairy type: " + e); }
         super.writeNARC(name, narc);
+    }
+}
+
+// "Easier evolutions" (makeEvolutionsEasier) in a SoulLink Nuzlocke: trade evolutions - plain, holding an item, and
+// Karrablast / Shelmet - of Pokemon that have no other evolution evolve on the next level-up, no item and no partner Pokemon needed (UPR makes them Lv 37 /
+// level up holding the item / level up with the other one in the party). The trade evolutions are noted before UPR's
+// removeImpossibleEvolutions (it changes the same Evolution objects in place) and turned into "level 1" after it.
+// UPR's own condenseLevelEvolutions(40, 30) still runs after this: fully evolved by Lv 40 (stones stay stones).
+class EasyEvos
+{
+    static final List<String[]> done = new ArrayList<String[]>();   // from / to names, for the spoiler log
+
+    static RomHandler create(RomHandler.Factory f, Random r)
+    {
+        if (f instanceof Gen7RomHandler.Factory) return new Gen7RomHandler(r) { @Override public void removeImpossibleEvolutions(Settings s) { List<Evolution> t = trades(this, s); super.removeImpossibleEvolutions(s); instant(t); } };
+        if (f instanceof Gen6RomHandler.Factory) return new Gen6RomHandler(r) { @Override public void removeImpossibleEvolutions(Settings s) { List<Evolution> t = trades(this, s); super.removeImpossibleEvolutions(s); instant(t); } };
+        if (f instanceof Gen4RomHandler.Factory) return new Gen4RomHandler(r) { @Override public void removeImpossibleEvolutions(Settings s) { List<Evolution> t = trades(this, s); super.removeImpossibleEvolutions(s); instant(t); } };
+        if (f instanceof Gen3RomHandler.Factory) return new Gen3RomHandler(r) { @Override public void removeImpossibleEvolutions(Settings s) { List<Evolution> t = trades(this, s); super.removeImpossibleEvolutions(s); instant(t); } };
+        if (f instanceof Gen2RomHandler.Factory) return new Gen2RomHandler(r) { @Override public void removeImpossibleEvolutions(Settings s) { List<Evolution> t = trades(this, s); super.removeImpossibleEvolutions(s); instant(t); } };
+        if (f instanceof Gen1RomHandler.Factory) return new Gen1RomHandler(r) { @Override public void removeImpossibleEvolutions(Settings s) { List<Evolution> t = trades(this, s); super.removeImpossibleEvolutions(s); instant(t); } };
+        return f.create(r);
+    }
+
+    static List<Evolution> trades(RomHandler h, Settings s)
+    {
+        List<Evolution> l = new ArrayList<Evolution>();
+        if (!s.isMakeEvolutionsEasier()) return l;
+        for (Pokemon p : h.getPokemonInclFormes())
+            // only a Pokemon's one evolution: with another branch (Slowpoke, Poliwhirl, Clamperl) "next level-up" would always
+            // pick this one, so those keep UPR's way (a stone / levelling up holding the item) and stay a choice
+            if (p != null && p.evolutionsFrom.size() == 1) for (Evolution e : p.evolutionsFrom)
+                if (e.type == EvolutionType.TRADE || e.type == EvolutionType.TRADE_ITEM || e.type == EvolutionType.TRADE_SPECIAL) l.add(e);
+        return l;
+    }
+
+    static void instant(List<Evolution> l)
+    {
+        int n = 0;
+        for (final Evolution e : l)
+        {
+            // an item trade became two entries (holding it by day / by night): keep one
+            java.util.function.Predicate<Evolution> twin = x -> x != e && x.from == e.from && x.to == e.to
+                && (x.type == EvolutionType.LEVEL_ITEM_DAY || x.type == EvolutionType.LEVEL_ITEM_NIGHT || x.type == EvolutionType.LEVEL_WITH_OTHER || x.type == EvolutionType.LEVEL);
+            e.from.evolutionsFrom.removeIf(twin);
+            e.to.evolutionsTo.removeIf(twin);
+            e.type = EvolutionType.LEVEL; e.extraInfo = 1; e.level = 1;
+            done.add(new String[] { e.from.fullName(), e.to.fullName() });
+            n++;
+        }
+        if (n > 0) System.out.println("easy trade evolutions: " + n + " now evolve on the next level-up");
     }
 }

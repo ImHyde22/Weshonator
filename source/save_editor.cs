@@ -1,5 +1,5 @@
 // Weshonator 3000 – save editor (like PKHeX, not live): reads a souldew run's in-game save and writes edits back.
-// Gen 5 (Black/White, Black 2/White 2, Volt White 2 Redux), Gen 6 (X/Y), Gen 7 (Sun/Moon, Ultra Sun/Ultra Moon).
+// Gen 5 (Black/White, Black 2/White 2, Volt White 2 Redux, Boundless Black 2), Gen 6 (X/Y), Gen 7 (Sun/Moon, Ultra Sun/Ultra Moon).
 // Layouts, checksums and the Gen 7 save signature follow PKHeX.Core (kwsch/PKHeX, GPLv3).
 // Built with app_launcher.cs (C# 5, .NET Framework 4).
 using System;
@@ -20,7 +20,13 @@ static class SaveEditor
         public int Inventory, Money, Bp, BpSize, Badges = -1, Tid, OtName, OtLen;
         public int SigAt = -1, SigTable, SigTableLen, BlockCount;
         public int[][] Gen5Blocks;               // [offset, length, checksum at, mirror]
+        public int Gen5Table, Gen5TableLen, Gen5TableChk, MaxSpecies;
+        public bool Bb2;                         // Boundless Black 2: 40 boxes, abilities past 255
+        public SaveTables.Pocket[] Bag;
     }
+
+    // box b's 30 Pokémon. Boundless Black 2 keeps boxes 25-40 after Black 2's blocks, from 0x25F00 (where B2 has its checksum table)
+    static int BoxAt(Layout l, int b) { return l.Bb2 && b >= 24 ? 0x25F00 + 0x1000 * (b - 24) : l.Box + b * l.BoxStride; }
 
     // ---------------------------------------------------------------- layouts
     static readonly int[][] Bw5 = {
@@ -32,10 +38,52 @@ static class SaveEditor
         new[] { 0x19400, 0x00B0, 0x194B2, 0x25F36 }, new[] { 0x21100, 0x00F0, 0x211F2, 0x25F68 },
         new[] { 0x21B00, 0x01AC, 0x21CAE, 0x25F72 } };
 
-    static Layout Detect(byte[] s)
+    // rom: the run's game, for Boundless Black 2's own items (which bag pocket each one goes in); may be null
+    static Layout Detect(byte[] s, string rom = null)
+    {
+        Layout l = DetectSize(s);
+        if (l.MaxSpecies == 0) l.MaxSpecies = l.Gen == 5 ? 649 : l.Gen == 6 ? 721 : 807;
+        l.Bag = SaveTables.Pockets[l.Pockets];
+        if (l.Bb2 && rom != null) try { l.Bag = Bb2Bag(rom, l.Bag); } catch (Exception e) { Log.Write("save editor: BB2 item pockets: " + e.Message); }
+        return l;
+    }
+
+    // Black 2's pockets, plus every item the ROM's item data puts in that pocket (u16 at 8, bits 7-10: 0 items, 1 medicine,
+    // 2 TMs, 3 berries, 4 key items) – so the hack's own items (Mega Stones, TM96+…) can be added too
+    static SaveTables.Pocket[] Bb2Bag(string romPath, SaveTables.Pocket[] b2)
+    {
+        byte[] rom = File.ReadAllBytes(romPath);
+        int[] data = new Nds(rom).NarcMembers("a/0/2/4");
+        string[] byPocket = { "Items", "Medicine", "TMs & HMs", "Berries", "Key Items" };
+        Dictionary<string, HashSet<ushort>> legal = b2.ToDictionary(p => p.Name, p => new HashSet<ushort>(p.Legal));
+        for (int i = 1; i < data.Length / 2 && i <= 0x3FF; i++)
+        {
+            if (data[2 * i + 1] - data[2 * i] < 36 || !Enumerable.Range(data[2 * i], 36).Any(k => rom[k] != 0)) continue;
+            int pk = (BitConverter.ToUInt16(rom, data[2 * i] + 8) >> 7) & 0xF;
+            if (pk < byPocket.Length && legal.ContainsKey(byPocket[pk]) && !legal.Values.Any(x => x.Contains((ushort)i)))
+                legal[byPocket[pk]].Add((ushort)i);
+        }
+        return b2.Select(p => new SaveTables.Pocket { Name = p.Name, Offset = p.Offset, Slots = p.Slots, Max = p.Max,
+            Legal = legal[p.Name].OrderBy(x => x).ToArray() }).ToArray();
+    }
+
+    static Layout DetectSize(byte[] s)
     {
         switch (s.Length)
         {
+            case 0x100000:
+            {
+                // Boundless Black 2 (1 MB): Black 2's blocks where B2 has them, boxes 25-40 from 0x25F00, the checksum table
+                // (90 entries: B2's first 73, boxes 25-40, one of the hack's) at 0x36200, a second copy 0xC5000 later. The hack's Pokédex extension
+                // (0x80000-0xC2000, "B2DEXEXT"…) holds a SHA-256 seal of the main save: Bb2Reseal.
+                ushort party = Crc16Ccitt(s, 0x18E00, 0x534);
+                if (BitConverter.ToUInt16(s, 0x36234) != party) break;
+                int[][] blocks = B2w2_5.Select(b => new[] { b[0], b[1], b[2], b[3] - 0x25F00 + 0x36200 }).ToArray();
+                return new Layout { Gen = 5, Bb2 = true, Game = "Boundless Black 2", Pockets = "B2W2", Size = s.Length, Party = 0x18E08,
+                    PartyCountAt = 0x18E04, PartySize = 220, Stored = 136, Box = 0x400, Boxes = 40, BoxStride = 0x1000, Inventory = 0x18400,
+                    Tid = 0x19414, OtName = 0x19404, OtLen = 16, BpSize = 2, Money = 0x21100, Badges = 0x21104, Bp = 0x21B00,
+                    Gen5Blocks = blocks, Gen5Table = 0x36200, Gen5TableLen = 0xB4, Gen5TableChk = 0x362C2, MaxSpecies = 1200 };
+            }
             case 0x80000:
             {
                 // B2W2 keeps its checksum table at 0x25F00, BW at 0x23F00: see which one matches the party block
@@ -43,8 +91,10 @@ static class SaveEditor
                 bool b2w2 = BitConverter.ToUInt16(s, 0x25F34) == party && BitConverter.ToUInt16(s, 0x23F34) != party;
                 Layout l = new Layout { Gen = 5, Size = s.Length, Party = 0x18E08, PartyCountAt = 0x18E04, PartySize = 220, Stored = 136,
                     Box = 0x400, Boxes = 24, BoxStride = 0x1000, Inventory = 0x18400, Tid = 0x19414, OtName = 0x19404, OtLen = 16, BpSize = 2 };
-                if (b2w2) { l.Game = "Black 2 / White 2"; l.Pockets = "B2W2"; l.Money = 0x21100; l.Badges = 0x21104; l.Bp = 0x21B00; l.Gen5Blocks = B2w2_5; }
-                else { l.Game = "Black / White"; l.Pockets = "BW"; l.Money = 0x21200; l.Badges = 0x21204; l.Bp = 0x21D00; l.Gen5Blocks = Bw5; }
+                if (b2w2) { l.Game = "Black 2 / White 2"; l.Pockets = "B2W2"; l.Money = 0x21100; l.Badges = 0x21104; l.Bp = 0x21B00; l.Gen5Blocks = B2w2_5;
+                          l.Gen5Table = 0x25F00; l.Gen5TableLen = 0x94; l.Gen5TableChk = 0x25FA2; }
+                else { l.Game = "Black / White"; l.Pockets = "BW"; l.Money = 0x21200; l.Badges = 0x21204; l.Bp = 0x21D00; l.Gen5Blocks = Bw5;
+                       l.Gen5Table = 0x23F00; l.Gen5TableLen = 0x8C; l.Gen5TableChk = 0x23F9A; }
                 return l;
             }
             case 0x65600:
@@ -70,10 +120,10 @@ static class SaveEditor
     }
 
     // ---------------------------------------------------------------- reading
-    public static Dictionary<string, object> Load(string path)
+    public static Dictionary<string, object> Load(string path, string rom = null)
     {
         byte[] s = File.ReadAllBytes(path);
-        Layout l = Detect(s);
+        Layout l = Detect(s, rom);
         if (l.Gen >= 6 && !BlocksValid(s, l)) throw new InvalidDataException("the save's checksums don't match – not touching it");
         if (l.Gen == 5 && !Gen5BlocksValid(s, l)) throw new InvalidDataException("the save's checksums don't match – not touching it");
         int tid = BitConverter.ToUInt16(s, l.Tid), sid = BitConverter.ToUInt16(s, l.Tid + 2);
@@ -96,14 +146,14 @@ static class SaveEditor
         for (int b = 0; b < l.Boxes; b++)
             for (int k = 0; k < 30; k++)
             {
-                Dictionary<string, object> p = ReadMon(s, l.Box + b * l.BoxStride + k * l.Stored, l, tid, sid);
+                Dictionary<string, object> p = ReadMon(s, BoxAt(l, b) + k * l.Stored, l, tid, sid);
                 if (p == null) continue;
                 p["box"] = b + 1; p["slot"] = k + 1;
                 boxes.Add(p);
             }
 
         List<object> bag = new List<object>();
-        foreach (SaveTables.Pocket pk in SaveTables.Pockets[l.Pockets])
+        foreach (SaveTables.Pocket pk in l.Bag)
         {
             List<object> items = new List<object>();
             for (int i = 0; i < pk.Slots; i++)
@@ -143,7 +193,7 @@ static class SaveEditor
             { "species", sp }, { "form", (g5 ? d[0x40] : d[0x1D]) >> 3 },
             { "nick", ReadString(d, g5 ? 0x48 : 0x40, g5 ? 11 : 13, g5 ? 0xFFFF : 0) }, { "nicknamed", (iv >> 31) != 0 },
             { "egg", ((iv >> 30) & 1) != 0 }, { "exp", BitConverter.ToUInt32(d, 0x10) },
-            { "ability", g5 ? d[0x15] : d[0x14] }, { "abilityNum", g5 ? ((d[0x42] & 1) != 0 ? 4 : 0) : d[0x15] & 7 },
+            { "ability", g5 ? d[0x15] | (Bb2HighAbility(d) ? d[0x47] << 8 : 0) : d[0x14] }, { "abilityNum", g5 ? ((d[0x42] & 1) != 0 ? 4 : 0) : d[0x15] & 7 },
             { "nature", g5 ? d[0x41] : d[0x1C] }, { "item", BitConverter.ToUInt16(d, 0x0A) },
             { "moves", Enumerable.Range(0, 4).Select(k => (int)BitConverter.ToUInt16(d, mvAt + 2 * k)).ToArray() },
             { "ivs", Showdown(ivs) }, { "evs", Showdown(Enumerable.Range(0, 6).Select(k => (int)d[evAt + k]).ToArray()) },
@@ -157,12 +207,14 @@ static class SaveEditor
     // edits: { party: [mon…] (the whole new party, in order), box: [{box, slot, mon|null}], bag: [{name, items:[[id,n]…]}],
     //          trainer: {money, bp, badges} }.  mon: { raw (base64, the original decrypted data or a template), fresh (new
     //          Pokémon from a template), fields: {...}, stats: [hp, atk, def, spa, spd, spe] (party), level }
-    public static string Apply(string path, Dictionary<string, object> edits)
+    public static string Apply(string path, Dictionary<string, object> edits, string rom = null)
     {
         byte[] s = File.ReadAllBytes(path);
-        Layout l = Detect(s);
+        Layout l = Detect(s, rom);
         if (l.Gen >= 6 && !BlocksValid(s, l)) throw new InvalidDataException("the save's checksums don't match – not touching it");
         if (l.Gen == 5 && !Gen5BlocksValid(s, l)) throw new InvalidDataException("the save's checksums don't match – not touching it");
+        int bb2Slot = l.Bb2 ? Bb2Slot(s) : -1;
+        if (l.Bb2 && bb2Slot < 0) throw new InvalidDataException("the save's Boundless Black 2 seal doesn't match – not touching it");
         int tid = BitConverter.ToUInt16(s, l.Tid), sid = BitConverter.ToUInt16(s, l.Tid + 2);
         List<string> done = new List<string>();
         Random rng = new Random();
@@ -188,7 +240,7 @@ static class SaveEditor
                 if (b < 0 || b >= l.Boxes || k < 0 || k >= 30) throw new InvalidDataException("bad box slot");
                 object m; e.TryGetValue("mon", out m);
                 byte[] mon = m is Dictionary<string, object> ? BuildMon((Dictionary<string, object>)m, l, tid, sid, rng, false) : new byte[l.Stored];
-                WriteEncrypted(s, l.Box + b * l.BoxStride + k * l.Stored, mon, l);
+                WriteEncrypted(s, BoxAt(l, b) + k * l.Stored, mon, l);
             }
             done.Add("boxes");
         }
@@ -196,7 +248,7 @@ static class SaveEditor
         {
             foreach (Dictionary<string, object> e in (ArrayList)v)
             {
-                SaveTables.Pocket pk = SaveTables.Pockets[l.Pockets].FirstOrDefault(x => x.Name == (string)e["name"]);
+                SaveTables.Pocket pk = l.Bag.FirstOrDefault(x => x.Name == (string)e["name"]);
                 if (pk == null) throw new InvalidDataException("unknown pocket");
                 ArrayList items = (ArrayList)e["items"];
                 if (items.Count > pk.Slots) throw new InvalidDataException(pk.Name + ": too many different items (max " + pk.Slots + ")");
@@ -259,9 +311,11 @@ static class SaveEditor
         }
 
         FixChecksums(s, l);
+        if (l.Bb2) Bb2Reseal(s, bb2Slot);
         // check our own work before touching the file
         if (l.Gen >= 6 && !BlocksValid(s, l)) throw new InvalidDataException("internal error: checksums didn't come out right");
         if (l.Gen == 5 && !Gen5BlocksValid(s, l)) throw new InvalidDataException("internal error: checksums didn't come out right");
+        if (l.Bb2 && Bb2Slot(s) != bb2Slot) throw new InvalidDataException("internal error: the Boundless Black 2 seal didn't come out right");
         string tmp = path + ".weshonator-tmp";
         File.WriteAllBytes(tmp, s);
         File.Copy(tmp, path, true);
@@ -291,7 +345,7 @@ static class SaveEditor
         if (f != null)
         {
             int sp = Convert.ToInt32(f["species"]);
-            if (sp < 1 || sp > (l.Gen == 5 ? 649 : l.Gen == 6 ? 721 : 807)) throw new InvalidDataException("bad species " + sp);
+            if (sp < 1 || sp > l.MaxSpecies) throw new InvalidDataException("bad species " + sp);
             Put16(d, 8, sp);
             int formAt = g5 ? 0x40 : 0x1D;
             d[formAt] = (byte)((d[formAt] & 7) | (Convert.ToInt32(f["form"]) << 3));
@@ -299,6 +353,12 @@ static class SaveEditor
             Put32(d, 0x10, (uint)Convert.ToInt64(f["exp"]));
             int ability = Convert.ToInt32(f["ability"]), abilityNum = Convert.ToInt32(f["abilityNum"]);
             if (g5) { d[0x15] = (byte)ability; d[0x42] = (byte)((d[0x42] & ~1) | (abilityNum == 4 ? 1 : 0)); }
+            if (g5 && l.Bb2 && ability > 255)
+            {   // Boundless Black 2: abilities past 255 keep their high byte at 0x47 behind a "B2A" mark (as the game writes it)
+                d[0x44] = (byte)'B'; d[0x45] = (byte)'2'; d[0x46] = (byte)'A'; d[0x47] = (byte)(ability >> 8);
+            }
+            else if (g5 && l.Bb2 && Bb2HighAbility(d)) Array.Clear(d, 0x44, 4);       // back to a plain one
+            else if (ability > 255) throw new InvalidDataException("bad ability " + ability);
             else { d[0x14] = (byte)ability; d[0x15] = (byte)((d[0x15] & ~7) | (abilityNum == 2 || abilityNum == 4 ? abilityNum : 1)); }
             d[g5 ? 0x41 : 0x1C] = (byte)Convert.ToInt32(f["nature"]);
             int friend = Math.Max(0, Math.Min(255, Convert.ToInt32(f["friendship"])));
@@ -479,6 +539,79 @@ static class SaveEditor
         return true;
     }
 
+    // ---------------------------------------------------------------- Boundless Black 2's seal
+    // The hack keeps data of its own ("B2DEXEXT": two 0x20000 slots at 0x80000 / 0xA0000, the newer one – count at +0x14 – in use,
+    // each ending in "B2DEX-COMMIT-v1!") and treats the save as missing unless the slot's SHA-256 at +0x34 matches the main save:
+    // SHA-256 of "B2DEX-native-v2\0", then for each of the 90 blocks u32 number, u32 size and its bytes, then the checksum table
+    // with its footer (0xC4 bytes at 0x36200). The slot's own SHA-256 at +0x54 covers its 0x80-byte header (that field zeroed)
+    // and its data (size at +0xC). Read from the hack's code; block offsets and sizes as the game lays them out (from RAM).
+    static readonly int[] Bb2Blocks = {
+        0x0, 0x3E0, 0x400, 0xFF0, 0x1400, 0xFF0, 0x2400, 0xFF0, 0x3400, 0xFF0, 0x4400, 0xFF0, 0x5400, 0xFF0, 0x6400, 0xFF0, 0x7400, 0xFF0,
+        0x8400, 0xFF0, 0x9400, 0xFF0, 0xA400, 0xFF0, 0xB400, 0xFF0, 0xC400, 0xFF0, 0xD400, 0xFF0, 0xE400, 0xFF0, 0xF400, 0xFF0, 0x10400,
+        0xFF0, 0x11400, 0xFF0, 0x12400, 0xFF0, 0x13400, 0xFF0, 0x14400, 0xFF0, 0x15400, 0xFF0, 0x16400, 0xFF0, 0x17400, 0xFF0, 0x18400,
+        0x9EC, 0x18E00, 0x534, 0x19400, 0xB0, 0x19500, 0xA8, 0x19600, 0x1338, 0x1AA00, 0x7C4, 0x1B200, 0xD54, 0x1C000, 0x94, 0x1C100,
+        0x658, 0x1C800, 0xA94, 0x1D300, 0x1AC, 0x1D500, 0x3EC, 0x1D900, 0x5C, 0x1DA00, 0x1E0, 0x1DC00, 0xA8, 0x1DD00, 0x460, 0x1E200,
+        0x1400, 0x1F700, 0x2A4, 0x1FA00, 0xE0, 0x1FB00, 0x34C, 0x1FF00, 0x4E0, 0x20400, 0xF8, 0x20500, 0x2FC, 0x20800, 0x94, 0x20900,
+        0x35C, 0x20D00, 0x1D4, 0x20F00, 0x1E0, 0x21100, 0xF0, 0x21200, 0x1B4, 0x21400, 0x4DC, 0x21900, 0x34, 0x21A00, 0x3C, 0x21B00,
+        0x1AC, 0x21D00, 0xB90, 0x22900, 0xAC, 0x22A00, 0x850, 0x23300, 0x284, 0x23600, 0x10, 0x23700, 0xA8, 0x23800, 0x16C, 0x23A00, 0x80,
+        0x23B00, 0xFC, 0x23C00, 0x16A8, 0x25300, 0x498, 0x25800, 0x60, 0x25900, 0xFC, 0x25A00, 0x3E4, 0x25E00, 0xF0, 0x25F00, 0xFF0,
+        0x26F00, 0xFF0, 0x27F00, 0xFF0, 0x28F00, 0xFF0, 0x29F00, 0xFF0, 0x2AF00, 0xFF0, 0x2BF00, 0xFF0, 0x2CF00, 0xFF0, 0x2DF00, 0xFF0,
+        0x2EF00, 0xFF0, 0x2FF00, 0xFF0, 0x30F00, 0xFF0, 0x31F00, 0xFF0, 0x32F00, 0xFF0, 0x33F00, 0xFF0, 0x34F00, 0xFF0, 0x35F00, 0x290 };
+
+    static byte[] Bb2Seal(byte[] s)
+    {
+        using (SHA256 h = SHA256.Create())
+        {
+            byte[] salt = Encoding.ASCII.GetBytes("B2DEX-native-v2\0");
+            h.TransformBlock(salt, 0, salt.Length, null, 0);
+            for (int i = 0; i < Bb2Blocks.Length / 2; i++)
+            {
+                byte[] head = new byte[8];
+                Put32(head, 0, (uint)i); Put32(head, 4, (uint)Bb2Blocks[2 * i + 1]);
+                h.TransformBlock(head, 0, 8, null, 0);
+                h.TransformBlock(s, Bb2Blocks[2 * i], Bb2Blocks[2 * i + 1], null, 0);
+            }
+            h.TransformFinalBlock(s, 0x36200, 0xC4);
+            return h.Hash;
+        }
+    }
+
+    // the slot the game uses: right marks, its own hash right, its seal = this main save; the newer one if both are. -1: none.
+    static int Bb2Slot(byte[] s)
+    {
+        byte[] seal = Bb2Seal(s);
+        int best = -1;
+        foreach (int sb in new[] { 0x80000, 0xA0000 })
+        {
+            if (Encoding.ASCII.GetString(s, sb, 8) != "B2DEXEXT" || Encoding.ASCII.GetString(s, sb + 0x1FFF0, 16) != "B2DEX-COMMIT-v1!") continue;
+            int size = BitConverter.ToInt32(s, sb + 0xC);
+            if (size < 0x80 || size > 0x1FFF0) continue;
+            if (!seal.SequenceEqual(s.Skip(sb + 0x34).Take(32)) || !Bb2SlotHash(s, sb, size).SequenceEqual(s.Skip(sb + 0x54).Take(32))) continue;
+            if (best < 0 || BitConverter.ToUInt32(s, sb + 0x14) > BitConverter.ToUInt32(s, best + 0x14)) best = sb;
+        }
+        return best;
+    }
+
+    static byte[] Bb2SlotHash(byte[] s, int sb, int size)
+    {
+        byte[] head = new byte[0x80];
+        Array.Copy(s, sb, head, 0, 0x80);
+        Array.Clear(head, 0x54, 32);
+        using (SHA256 h = SHA256.Create())
+        {
+            h.TransformBlock(head, 0, 0x80, null, 0);
+            h.TransformFinalBlock(s, sb + 0x80, size);
+            return h.Hash;
+        }
+    }
+
+    // after an edit: the slot the game used gets the new main save's seal and its own hash again
+    static void Bb2Reseal(byte[] s, int sb)
+    {
+        Array.Copy(Bb2Seal(s), 0, s, sb + 0x34, 32);
+        Array.Copy(Bb2SlotHash(s, sb, BitConverter.ToInt32(s, sb + 0xC)), 0, s, sb + 0x54, 32);
+    }
+
     static bool Gen5BlocksValid(byte[] s, Layout l)
     {
         foreach (int[] b in l.Gen5Blocks)
@@ -491,16 +624,20 @@ static class SaveEditor
         if (l.Gen == 5)
         {
             List<int[]> blocks = new List<int[]>(l.Gen5Blocks);
-            int table = l.Gen5Blocks[0][3] - 0x32;                     // 0x23F00 / 0x25F00
-            for (int b = 0; b < l.Boxes; b++)
-                blocks.Add(new[] { 0x400 + 0x1000 * b, 0xFF0, 0x13F2 + 0x1000 * b, table + 2 + 2 * b });
+            int table = l.Gen5Table;                                    // 0x23F00 / 0x25F00 / 0x36200
+            for (int b = 0; b < l.Boxes; b++)                          // boxes 25-40 (BB2): entries 73-88 (89 is a hack block)
+                blocks.Add(new[] { BoxAt(l, b), 0xFF0, BoxAt(l, b) + 0xFF2, b < 24 ? table + 2 + 2 * b : table + 0x92 + 2 * (b - 24) });
             foreach (int[] b in blocks)
             {
                 ushort c = Crc16Ccitt(s, b[0], b[1]);
                 Put16(s, b[2], c); Put16(s, b[3], c);
             }
-            int tableLen = table == 0x23F00 ? 0x8C : 0x94, tableChk = table == 0x23F00 ? 0x23F9A : 0x25FA2;
-            Put16(s, tableChk, Crc16Ccitt(s, table, tableLen));        // the checksum table's own checksum, last
+            Put16(s, l.Gen5TableChk, Crc16Ccitt(s, table, l.Gen5TableLen));   // the checksum table's own checksum, last
+            // Boundless Black 2: the game keeps its second copy (0xC5000) the same as the first (same save count in both
+            // footers) – make it the edited one too, so the game can't fall back to the old data
+            if (l.Bb2 && BitConverter.ToUInt32(s, 0x362B4) == BitConverter.ToUInt32(s, 0xC5000 + 0x362B4)
+                      && BitConverter.ToUInt32(s, 0x362B8) == 0x362C4 && BitConverter.ToUInt32(s, 0xC5000 + 0x362B8) == 0x362C4)
+                Array.Copy(s, 0, s, 0xC5000, 0x362C4);
             return;
         }
         if (l.SigAt >= 0) Array.Clear(s, l.SigAt, 0x80);
@@ -598,10 +735,10 @@ static class SaveEditor
     // ---------------------------------------------------------------- self-test (testing only, writes nothing)
     // Re-encrypts every party / box Pokémon, rewrites the bag through the same code paths, recomputes all checksums
     // (and the Gen 7 signature) and compares with the original file: a correct writer reproduces it byte for byte.
-    public static string SelfTest(string path)
+    public static string SelfTest(string path, string rom = null)
     {
         byte[] orig = File.ReadAllBytes(path), s = (byte[])orig.Clone();
-        Layout l = Detect(s);
+        Layout l = Detect(s, rom);
         int mons = 0;
         Action<int, int> redo = (off, size) =>
         {
@@ -620,17 +757,21 @@ static class SaveEditor
             mons++;
         };
         for (int i = 0; i < Math.Min(6, (int)s[l.PartyCountAt]); i++) redo(l.Party + i * l.PartySize, l.PartySize);
-        for (int b = 0; b < l.Boxes; b++) for (int k = 0; k < 30; k++) redo(l.Box + b * l.BoxStride + k * l.Stored, l.Stored);
+        for (int b = 0; b < l.Boxes; b++) for (int k = 0; k < 30; k++) redo(BoxAt(l, b) + k * l.Stored, l.Stored);
+        int bb2Slot = l.Bb2 ? Bb2Slot(s) : -1;
+        if (l.Bb2 && bb2Slot < 0) throw new InvalidDataException("Boundless Black 2 seal doesn't match");
         FixChecksums(s, l);
+        if (l.Bb2) Bb2Reseal(s, bb2Slot);
         List<string> diffs = new List<string>();
         for (int i = 0; i < s.Length && diffs.Count < 12; i++)
             if (s[i] != orig[i]) diffs.Add("0x" + i.ToString("X5") + ": " + orig[i].ToString("X2") + "→" + s[i].ToString("X2"));
         int total = 0; for (int i = 0; i < s.Length; i++) if (s[i] != orig[i]) total++;
         return l.Game + ": " + mons + " Pokémon re-encrypted; " + (total == 0 ? "IDENTICAL to the original" : total + " bytes differ: " + string.Join(", ", diffs))
-               + "; load: " + (Load(path)["party"] as List<object>).Count + " in party";
+               + "; load: " + (Load(path, rom)["party"] as List<object>).Count + " in party";
     }
 
     // ---------------------------------------------------------------- helpers
+    static bool Bb2HighAbility(byte[] d) { return d[0x44] == 'B' && d[0x45] == '2' && d[0x46] == 'A'; }
     static void Put16(byte[] d, int at, int v) { d[at] = (byte)v; d[at + 1] = (byte)(v >> 8); }
     static void Put32(byte[] d, int at, uint v) { Array.Copy(BitConverter.GetBytes(v), 0, d, at, 4); }
     static int[] Ints(object o, int n)

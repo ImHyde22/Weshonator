@@ -47,7 +47,7 @@ static partial class Bb2Randomizer
             case 32: return "Lv " + v + " (day)"; case 33: return "Lv " + v + " (night)"; case 43: return "Lv " + v + " (dusk)";
             case 34: return "Lv " + (v & 0xFF) + " with a type in the party"; case 35: return "Lv " + v + " in the rain";
             case 38: return v + " steps"; case 42: return "friendship + a Fairy move";
-            default: return LevelValue.Contains(m) ? "Lv " + v : "special";
+            default: return m == 4 && v == 1 ? "next level-up" : LevelValue.Contains(m) ? "Lv " + v : "special";
         }
     }
 
@@ -68,6 +68,7 @@ static partial class Bb2Randomizer
         string mode = str("evolutionsMod") ?? "UNCHANGED";
         bool easier = flag("changeImpossibleEvolutions", false) || flag("makeEvolutionsEasier", false);
         bool noTime = flag("removeTimeBasedEvolutions", false);
+        bool instant = flag("makeEvolutionsEasier", false);
         int fixedTrade = 0, fixedTime = 0, randomized = 0;
         Func<int[], int> free = x => { for (int k = 0; k < 7; k++) if (x[3 * k] == 0) return k; return -1; };
 
@@ -144,21 +145,33 @@ static partial class Bb2Randomizer
                 for (int k = 0; k < 7; k++)
                 {
                     int m = x[3 * k];
-                    if (m == 5) { x[3 * k] = 4; x[3 * k + 1] = 37; fixedTrade++; }
-                    else if (m == 7)
-                    {   // Karrablast / Shelmet: level up with the other one in the party
-                        int other = tradeFor.FirstOrDefault(o => o != sp);
-                        if (other > 0) { x[3 * k] = 22; x[3 * k + 1] = other; } else { x[3 * k] = 4; x[3 * k + 1] = 37; }
+                    if (m == 5 || m == 6 || m == 7)
+                    {   // trades – plain, holding an item, Karrablast / Shelmet: with "easier" (SoulLink Nuzlocke) the next level-up,
+                        // no item and no partner Pokémon; "impossible evolutions" only: UPR's way (Lv 37 / level up holding the item /
+                        // level up with the other one in the party)
+                        // (only when it's the Pokémon's one evolution – a branch like Slowpoke's would otherwise always win)
+                        if (instant && Enumerable.Range(0, 7).Count(j => x[3 * j] != 0) == 1) { x[3 * k] = 4; x[3 * k + 1] = 1; }
+                        else if (m == 5) { x[3 * k] = 4; x[3 * k + 1] = 37; }
+                        else if (m == 7)
+                        {
+                            int other = tradeFor.FirstOrDefault(o => o != sp);
+                            if (other > 0) { x[3 * k] = 22; x[3 * k + 1] = other; } else { x[3 * k] = 4; x[3 * k + 1] = 37; }
+                        }
+                        else
+                        {
+                            int f = free(x);
+                            x[3 * k] = 19;
+                            if (f >= 0) { x[3 * f] = 20; x[3 * f + 1] = x[3 * k + 1]; x[3 * f + 2] = x[3 * k + 2]; }
+                        }
                         fixedTrade++;
                     }
-                    else if (m == 6)
-                    {   // trade holding an item: level up holding it, day and night
-                        int f = free(x);
-                        x[3 * k] = 19;
-                        if (f >= 0) { x[3 * f] = 20; x[3 * f + 1] = x[3 * k + 1]; x[3 * f + 2] = x[3 * k + 2]; }
-                        fixedTrade++;
+                    else if (LevelValue.Contains(m) && m != 45 && instant)
+                    {   // fully evolved by Lv 40 (UPR's condenseLevelEvolutions(40, 30)): a middle stage by Lv 30, the last by Lv 40
+                        int to = x[3 * k + 2] & 0x7FF;
+                        bool middle = to > 0 && to < n && Enumerable.Range(0, 7).Any(j => t[to][3 * j] != 0);
+                        int cap = middle ? 30 : 40;
+                        if (x[3 * k + 1] > cap) x[3 * k + 1] = cap;
                     }
-                    else if (LevelValue.Contains(m) && m != 45 && x[3 * k + 1] > 40 && flag("makeEvolutionsEasier", false)) x[3 * k + 1] = 40;
                 }
             }
         }

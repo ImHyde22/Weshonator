@@ -47,6 +47,7 @@ class EmuSettings
         Core = new Dictionary<string, string> {
             { "melonds_show_cursor", "disabled" }, { "melonds_screen_layout1", "top-bottom" }, { "melonds_number_of_screen_layouts", "1" },
             { "melonds_screen_gap", "0" }, { "melonds_firmware_language", "en" }, { "melonds_show_current_layout", "disabled" },
+            { "melonds_render_mode", "opengl" },                         // graphics card: ~40% faster fast-forward; CPU if OpenGL fails
             { "citra_graphics_api", "OpenGL" }, { "citra_resolution_factor", "1" },
             { "citra_is_new_3ds", "New 3DS" } };                            // like souldew (also the core's default)
         Bind = new Dictionary<string, List<string>>();

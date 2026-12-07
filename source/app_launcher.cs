@@ -121,21 +121,21 @@ static class Program
             if (args.Length >= 3 && args[0] == "--save-test")       // testing: save editor round trip (writes nothing)
             {
                 string msg;
-                try { msg = "OK " + SaveEditor.SelfTest(args[1]); } catch (Exception e) { msg = "FAIL " + e; }
+                try { msg = "OK " + SaveEditor.SelfTest(args[1], args.Length >= 4 ? args[3] : null); } catch (Exception e) { msg = "FAIL " + e; }
                 File.WriteAllText(args[2], msg, new UTF8Encoding(false));
                 return 0;
             }
             if (args.Length >= 4 && args[0] == "--save-apply")      // testing: apply edits (JSON file) to a save copy
             {
                 string msg;
-                try { msg = "OK " + SaveEditor.Apply(args[1], new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<Dictionary<string, object>>(File.ReadAllText(args[2]))); }
+                try { msg = "OK " + SaveEditor.Apply(args[1], new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<Dictionary<string, object>>(File.ReadAllText(args[2])), args.Length >= 5 ? args[4] : null); }
                 catch (Exception e) { msg = "FAIL " + e; }
                 File.WriteAllText(args[3], msg, new UTF8Encoding(false));
                 return 0;
             }
             if (args.Length >= 3 && args[0] == "--save-load")       // testing: what the editor reads, as JSON
             {
-                try { File.WriteAllText(args[2], new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Serialize(SaveEditor.Load(args[1])), new UTF8Encoding(false)); }
+                try { File.WriteAllText(args[2], new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Serialize(SaveEditor.Load(args[1], args.Length >= 4 ? args[3] : null)), new UTF8Encoding(false)); }
                 catch (Exception e) { File.WriteAllText(args[2], "FAIL " + e); }
                 return 0;
             }
@@ -1772,13 +1772,20 @@ static partial class Watcher
         return save;
     }
 
+    // the run's game file (the save editor reads Boundless Black 2's item pockets from it), or null
+    static string RomOf(string id)
+    {
+        RunInfo r = Runs().FirstOrDefault(x => x.Id == id);
+        return r != null && r.Rom != null && File.Exists(r.Rom) ? r.Rom : null;
+    }
+
     public static string SaveLoad(string id)
     {
         try
         {
             string err, save = SavePathFor(id, out err);
             if (save == null) return Err(err);
-            Dictionary<string, object> d = SaveEditor.Load(save);
+            Dictionary<string, object> d = SaveEditor.Load(save, RomOf(id));
             d["saved"] = File.GetLastWriteTime(save).ToString("yyyy-MM-dd HH:mm");
             d["running"] = GameRunning();
             d["backups"] = Backups(id);
@@ -1797,7 +1804,7 @@ static partial class Watcher
             if (save == null) return Err(err);
             Dictionary<string, object> edits = Json.Deserialize<Dictionary<string, object>>(body);
             string backup = BackupSave(id, save, Path.GetFileName(save));
-            string msg = SaveEditor.Apply(save, edits);
+            string msg = SaveEditor.Apply(save, edits, RomOf(id));
             Log.Write("save edit " + save + ": " + msg + " (backup " + backup + ")");
             return Json.Serialize(new Dictionary<string, object> { { "ok", true }, { "message", msg }, { "backup", backup } });
         }
@@ -2000,11 +2007,66 @@ static partial class Watcher
                     { "run", runName }, { "location", Get(where, "name") },
                     { "party", Get(live, "party") }, { "at", Get(live, "at") },
                     // the battle souldew sees right now: { kind: "wild"|"trainer", species, level } (none outside battles)
-                    { "fight", Get(where, "fight") }, { "whereAt", Get(where, "at") } });
+                    { "fight", Get(where, "fight") }, { "whereAt", Get(where, "at") }, { "partners", DocPartners(doc, slot) } });
             }
             catch { return null; }                                 // being written: the page asks again soon
         }
         return null;
+    }
+
+    // the other players of a souldew run (SoulLink): name, team and place, as souldew last heard from them
+    static List<object> DocPartners(Dictionary<string, object> doc, string mySlot)
+    {
+        List<object> list = new List<object>();
+        foreach (string k in doc.Keys.Where(x => x.StartsWith("player:")).OrderBy(x => x, StringComparer.Ordinal))
+        {
+            string slot = k.Substring(7);
+            if (slot == mySlot) continue;
+            Dictionary<string, object> player = Get(Get(doc, k) as Dictionary<string, object>, "v") as Dictionary<string, object>;
+            Dictionary<string, object> live = Get(Get(doc, "live:" + slot) as Dictionary<string, object>, "v") as Dictionary<string, object>;
+            Dictionary<string, object> where = Get(Get(doc, "where:" + slot) as Dictionary<string, object>, "v") as Dictionary<string, object>;
+            if (live == null) continue;
+            list.Add(new Dictionary<string, object> { { "name", Get(player, "name") }, { "party", Get(live, "party") }, { "place", Get(where, "name") },
+                { "links", DocLinks(doc, mySlot, slot, Get(live, "party") as System.Collections.ArrayList) } });
+        }
+        return list;
+    }
+
+    // SoulLink pairs: my catch in an area is linked with the partner's catch in the same area. Keyed by the first part of my
+    // catch's key (the Pokémon's PID in hex – the same as the team's "key" start and the PC's "pc-<pid>"), the partner's
+    // Pokémon as it is now (from its live team if it's in it, else as caught/evolved), dead when the pair is lost.
+    static Dictionary<string, object> DocLinks(Dictionary<string, object> doc, string mySlot, string slot, System.Collections.ArrayList theirParty)
+    {
+        Dictionary<string, object> links = new Dictionary<string, object>();
+        if (string.IsNullOrEmpty(mySlot)) return links;
+        string tail = ":" + mySlot;
+        foreach (string k in doc.Keys)
+        {
+            if (!k.StartsWith("enc:") || !k.EndsWith(tail)) continue;
+            string area = k.Substring(4, k.Length - 4 - tail.Length);
+            Dictionary<string, object> mine = Get(Get(doc, k) as Dictionary<string, object>, "v") as Dictionary<string, object>;
+            Dictionary<string, object> theirs = Get(Get(doc, "enc:" + area + ":" + slot) as Dictionary<string, object>, "v") as Dictionary<string, object>;
+            string myKey = Get(mine, "key") as string;
+            if (theirs == null || string.IsNullOrEmpty(myKey) || (Get(theirs, "outcome") as string) != "caught") continue;
+            Dictionary<string, object> pair = Get(Get(doc, "pair:" + area) as Dictionary<string, object>, "v") as Dictionary<string, object>;
+            Dictionary<string, object> areaInfo = Get(Get(doc, "area:" + area) as Dictionary<string, object>, "v") as Dictionary<string, object>;
+            string theirKey = Get(theirs, "key") as string;
+            Dictionary<string, object> now = null;
+            if (theirParty != null && !string.IsNullOrEmpty(theirKey))
+                foreach (object o in theirParty)
+                {
+                    Dictionary<string, object> m = o as Dictionary<string, object>;
+                    if (m != null && (Get(m, "key") as string) == theirKey) { now = m; break; }
+                }
+            Dictionary<string, object> link = new Dictionary<string, object> {
+                { "species", now != null ? Get(now, "species") : Get(theirs, "species") }, { "form", now != null ? Get(now, "form") : Get(theirs, "form") },
+                { "nick", now != null ? Get(now, "nick") : Get(theirs, "nickname") }, { "level", now != null ? Get(now, "level") : Get(theirs, "level") },
+                { "inTeam", now != null }, { "dead", (Get(pair, "state") as string) == "dead" },
+                { "area", area == "starter" ? "Starter" : Get(areaInfo, "name") } };
+            if (now != null) { link["hp"] = Get(now, "hp"); link["maxHp"] = Get(now, "maxHp"); link["moves"] = Get(now, "moves"); }
+            links[myKey.Split('-')[0].ToLowerInvariant()] = link;
+        }
+        return links;
     }
 
     // the built-in game writes <Home>/nuzlocke/<run>.live.json every few seconds while it runs (team, place)
@@ -2030,7 +2092,27 @@ static partial class Watcher
                     p["key"] = "live" + i;
                     party.Add(p);
                 }
-            return Json.Serialize(new Dictionary<string, object> { { "run", null }, { "location", Get(live, "place") }, { "party", party }, { "at", Get(live, "at") }, { "fight", Get(live, "fight") } });
+            return Json.Serialize(new Dictionary<string, object> { { "run", null }, { "location", Get(live, "place") }, { "party", party }, { "at", Get(live, "at") },
+                { "fight", Get(live, "fight") }, { "partners", OwnRunPartners(runId) } });
+        }
+        catch { return null; }
+    }
+
+    // a souldew SoulLink run played in Weshonator's own game: the partner's team still comes from souldew's doc.json
+    static List<object> OwnRunPartners(string runId)
+    {
+        try
+        {
+            if (string.IsNullOrEmpty(runId) || !Directory.Exists(Paths.Runs)) return null;
+            string dir = Path.Combine(Paths.Runs, runId), file = Path.Combine(dir, "doc.json");
+            if (!File.Exists(file)) return null;
+            string slot = MySlot(dir, ReadText(Path.Combine(Paths.SoulLink, "install-id.txt"))) ?? OnlySlot(dir);
+            if (slot == null) return null;
+            string text;
+            using (FileStream f = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (StreamReader r = new StreamReader(f, Encoding.UTF8))
+                text = r.ReadToEnd();
+            return DocPartners(Json.Deserialize<Dictionary<string, object>>(text), slot);
         }
         catch { return null; }
     }

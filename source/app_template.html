@@ -336,6 +336,22 @@
   .mon[draggable] { cursor: grab; }
   .mon.pcmon { padding: 6px 9px; margin-bottom: 5px; }
   .mon.pcmon b { font-size: 13.5px; }
+  /* SoulLink pair: the card in front, the linked one peeking out below as a dim strip; double-click flips them */
+  .sl-pair { --ptc: #ff6fae; display: grid; margin-bottom: 8px; user-select: none; perspective: 700px; }
+  .pcbox .sl-pair { margin-bottom: 5px; }
+  .sl-pair > .mon { margin-bottom: 0; position: relative; z-index: 1; }
+  .mon.ptcard { border-color: var(--ptc); box-shadow: inset 3px 0 0 var(--ptc); }
+  .mon.ptcard .who { color: var(--ptc); font-weight: 600; }
+  .mon.ptcard.dead { opacity: .55; } .mon.ptcard.dead b { text-decoration: line-through; }
+  .sl-back { display: flex; align-items: center; gap: 6px; margin: 0 10px; padding: 2px 10px 3px; font-size: 12px; cursor: pointer;
+    border: 1px solid var(--line); border-top: 0; border-radius: 0 0 10px 10px; background: var(--panel2); opacity: .62; transition: opacity .15s; }
+  .sl-back:hover { opacity: .9; } .sl-back.them { border-color: var(--ptc); } .sl-back.dead b { text-decoration: line-through; }
+  .sl-back .micon { width: 26px; height: 26px; margin: -4px 0; } .sl-back small { color: var(--muted); margin-left: auto; }
+  .sl-pair.anim > .mon { animation: slFront .34s cubic-bezier(.2,.8,.3,1); transform-origin: 50% 100%; }
+  .sl-pair.anim > .sl-back { animation: slBack .34s ease-out; }
+  @keyframes slFront { from { transform: translateY(16px) rotateX(-70deg) scale(.92); opacity: .2; } to { transform: none; opacity: 1; } }
+  @keyframes slBack { from { transform: translateY(-18px); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .sl-pair.anim > * { animation: none; } }
   .msprite { flex: none; width: 38px; height: 38px; display: grid; place-items: center; overflow: hidden; margin-left: 2px; }
   .msprite img { width: 38px; height: 38px; object-fit: contain; max-width: none; image-rendering: pixelated; pointer-events: none; }
   .msprite img.still { width: 56px; height: 56px; }   /* the still pictures have a wide empty border */
@@ -348,6 +364,17 @@
   .potlv input { flex: 1; accent-color: var(--accent2); min-width: 0; }
   .potlv b { color: var(--text); min-width: 24px; text-align: right; font-variant-numeric: tabular-nums; }
   .dex-team { max-height: calc(100vh - 32px); overflow-y: auto; }
+  .team-find { width: 100%; box-sizing: border-box; margin: 0 0 10px; }
+  .dex-team .find-off { display: none !important; }
+  /* the SoulLink partner's live team: one small chip each */
+  .pt-team { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+  .pt-mon { display: flex; align-items: center; gap: 4px; min-width: 0; padding: 2px 6px 2px 2px; border-radius: 8px; background: var(--panel2);
+            border: 1px solid transparent; color: var(--text); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+  .pt-mon:hover { border-color: var(--accent2); }
+  .pt-mon .micon { width: 28px; height: 28px; margin: -3px 0; flex: none; }
+  .pt-mon b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .pt-mon small { color: var(--muted); font-size: 10.5px; flex: none; }
+  .pt-mon.fainted { opacity: .5; }
   .dragnote { margin-top: 10px; font-size: 12px; }
   /* now battling */
   #battle { border: 1px solid var(--accent); border-radius: 12px; padding: 10px; margin-bottom: 14px;
@@ -1509,6 +1536,10 @@
           <p class="step">Touch cursor</p>
           <button data-gcore="melonds_show_cursor" data-v="disabled">Hidden</button>
           <button data-gcore="melonds_show_cursor" data-v="touching">While touching</button>
+          <p class="step">Drawing</p>
+          <button data-gcore="melonds_render_mode" data-v="software">CPU</button>
+          <button data-gcore="melonds_render_mode" data-v="opengl">Graphics card</button>
+          <p class="hint" style="margin:2px 0 6px">Graphics card: faster fast-forward (about 12x instead of 9x); falls back to CPU by itself if it can't start. Applies after ⏻ Off / ▶ On.</p>
           <div id="gLowExpBox" hidden>
             <p class="step">Levels</p>
             <label class="g-check"><input type="checkbox" id="gLowExp"><span>Battles give only 1 EXP<small class="hint">No overleveling: level up with Rare Candies. EVs still count. Applies after ⏻ Off / ▶ On.</small></span></label>
@@ -1610,9 +1641,15 @@
   <div class="dex-layout">
     <aside class="card dex-team">
       <div id="battle" hidden></div>
+      <input id="teamFind" class="team-find" type="text" spellcheck="false" placeholder="Find your Pokémon – species or nickname" autocomplete="off" hidden>
       <p class="step">My team <span id="teamWhere" class="where"></span></p>
       <div id="team"></div>
       <p id="teamHint" class="hint">Your team shows up here live while you play a run (Play page).</p>
+      <div id="ptWrap" hidden>
+        <p class="step" style="margin-top:12px"><span id="ptName">Partner</span>'s team <span id="ptWhere" class="where"></span></p>
+        <div id="ptTeam" class="pt-team"></div>
+      </div>
+      <p id="findNone" class="hint" hidden></p>
       <div id="pcWrap" hidden>
         <p class="step" style="margin-top:14px">PC <span id="pcSaved" class="where"></span></p>
         <label class="potlv" title="The small number under each stat total: what it would be at this level">
@@ -4069,7 +4106,7 @@ async function lpPull() {
     LP.json = text; LP.run = run; LP.data = JSON.parse(text);
     lpModel();
     if (dexMode === "builder" && !document.activeElement?.closest(".bslot")) renderBuilder();
-    if (dexMode !== "builder") renderTeam(lastTeamInfo);
+    if (dexMode !== "builder") renderTeam(lastTeamInfo); else { renderPartnerTeam(); teamFilter(); }
   } catch (e) {}
 }
 function lpModel() {
@@ -4447,6 +4484,43 @@ $("potLv").addEventListener("input", () => {
   if (dexMode === "builder") renderBuilder();
   try { localStorage.setItem("weshonator-potlv", potLv); } catch (e) {}
 });
+// SoulLink runs (souldew): the partner's Pokémon caught in the same area as this one – /party "partners[0].links", keyed by
+// the Pokémon's PID in hex (team key "<pid>-…", PC key "pc-<pid>")
+function runLinkOf(p) {
+  const pt = lastTeamInfo && Array.isArray(lastTeamInfo.partners) && lastTeamInfo.partners[0];
+  if (!pt || !p || !p.key) return null;
+  let l = pt.links && pt.links[String(p.key).replace(/^pc-/, "").split("-")[0].toLowerCase()];
+  if (!l && p.nick && Array.isArray(pt.party)) {        // no catch record (added by hand / save editor): a pair shares its nickname
+    const nick = String(p.nick).trim().toLowerCase(), same = pt.party.filter(m => m && m.nick && String(m.nick).trim().toLowerCase() === nick);
+    if (same.length === 1) l = { ...same[0], inTeam: true, byName: true };
+  }
+  if (!l || !DEX.mons[l.species]) return null;
+  return { ...l, index: partnerIndex(l), name: pt.name || "Partner" };
+}
+const runFlip = new Set();                               // my cards (keys) showing the partner's Pokémon in front
+function slStrip(name, species, nick, level, them, dead) {
+  return `<div class="sl-back ${them ? "them" : ""} ${dead ? "dead" : ""}" title="Double-click to flip">${monIcon(species)}<b>${esc(nick || "?")}</b>${level ? `<span class="meta">Lv ${level}</span>` : ""}<small>${esc(name)}</small></div>`;
+}
+function partnerCard(l, cls) {
+  const m = DEX.mons[l.index], hp = l.maxHp ? Math.round(100 * l.hp / l.maxHp) : null;
+  const tip = l.name + "'s Pokémon" + (l.area ? " · caught in " + l.area : "") + (l.byName ? " · same nickname (no catch record)" : "")
+    + (l.dead ? " · the pair is lost" : l.inTeam ? "" : " · not in " + l.name + "'s team") + " – double-click to flip back";
+  return `<button class="${cls} ptcard ${l.dead ? "dead" : ""}" data-idx="${l.index}" title="${esc(tip)}">
+    <span class="msprite">${natNo(l.species) > 0 && natNo(l.species) <= 1025 ? spriteImg((DEX.sprite && DEX.sprite[l.index]) || natNo(l.species), 'draggable="false" loading="lazy"') : ""}</span>
+    <div style="flex:1;min-width:0"><b>${esc(l.nick || m[0])}</b>
+      <small><span class="who">${esc(l.name)}</span> · ${l.nick && l.nick !== m[0] ? esc(m[0]) + " · " : ""}${[...new Set(m[2])].map(t => esc(DEX.types[t])).join("/")}</small>
+      ${hp !== null ? `<div class="hpbar"><i style="width:${hp}%;background:${hp > 50 ? "var(--ok)" : hp > 20 ? "#f5c542" : "var(--bad)"}"></i></div>` : ""}</div>
+    <span class="lv">${l.level ? "Lv " + l.level : ""}</span></button>`;
+}
+function withRunLink(p, card, cls = "mon") {
+  const l = runLinkOf(p);
+  if (!l) return card;
+  const mine = DEX.mons[memberIndex(p)] || [];
+  const flipped = runFlip.has(p.key);
+  return `<div class="sl-pair" data-pair="${esc(p.key)}" data-cls="${cls}" data-link="${esc([l.nick || "", DEX.mons[l.index][0], (DEX.mons[l.species] || [])[0] || ""].join("|"))}">${flipped
+    ? partnerCard(l, cls) + slStrip("You", p.species, p.nick || mine[0], p.level, false, false)
+    : card + slStrip(l.name, l.species, l.nick || DEX.mons[l.index][0], l.level, true, l.dead)}</div>`;
+}
 function renderTeam(info) {
   lastTeamInfo = info;
   team = (info && Array.isArray(info.party)) ? info.party : [];
@@ -4455,9 +4529,11 @@ function renderTeam(info) {
   const lpName = esc((LP.data && LP.data.partner && LP.data.partner.name) || "Partner");
   $("team").innerHTML = team.map(p => {                    // SoulLink: each Pokémon with the partner's linked one
     const pr = lpOn() && p.pid != null && LP.pairs.find(x => String(x.a.id) === String(p.pid));
-    return pr ? `<div class="lp-tpair">${monCard(p)}<div class="lp-link">🔗 ${lpMini(lpMember(pr.b, null, "them"), lpName)}</div></div>` : monCard(p);
+    return pr ? `<div class="lp-tpair">${monCard(p)}<div class="lp-link">🔗 ${lpMini(lpMember(pr.b, null, "them"), lpName)}</div></div>` : withRunLink(p, monCard(p));
   }).join("");
   $("dragNote").hidden = !(team.length || pcMembers.length);
+  renderPartnerTeam();
+  teamFilter();
   renderBattle(info && info.fight);
   if (dexMode === "builder" && !document.activeElement?.closest(".bslot")) renderBuilder();
   if (dexState.member) {                               // keep the open page in step with the game
@@ -4509,11 +4585,103 @@ function renderPc(d) {
   pcMembers.forEach(p => { if (!boxes.has(p.box)) boxes.set(p.box, []); boxes.get(p.box).push(p); });
   $("pc").innerHTML = d && d.error ? `<p class="hint">${esc(d.error)}</p>` : !pcMembers.length ? `<p class="hint">Nothing in the PC yet.</p>` :
     [...boxes].map(([box, list], k) => `<details class="pcbox" ${k === 0 ? "open" : ""}><summary>Box ${box} <span class="meta">${list.length}</span></summary>
-      ${list.map(p => monCard(p, "mon pcmon")).join("")}</details>`).join("");
+      ${list.map(p => withRunLink(p, monCard(p, "mon pcmon"), "mon pcmon")).join("")}</details>`).join("");
   $("dragNote").hidden = !(team.length || pcMembers.length);
+  teamFilter();
 }
+
+// ---- the SoulLink partner's live team (from the link data the tray already sends): a small chip per Pokémon ----
+// the partner's live team: from the room run's link data, else from the run's own SoulLink doc (souldew runs: /party "partners")
+function partnerSrc() {
+  if (LP.run === dexRun && dexRun && LP.data && LP.data.partner && Array.isArray(LP.data.partner.team))
+    return { name: LP.data.partner.name, place: LP.data.partner.place, team: LP.data.partner.team };
+  const o = lastTeamInfo && Array.isArray(lastTeamInfo.partners) && lastTeamInfo.partners[0];
+  return o && Array.isArray(o.party) ? { name: o.name, place: o.place, team: o.party } : null;
+}
+function partnerTeam() {
+  const src = partnerSrc();
+  return src ? src.team.filter(p => p && !p.egg && DEX.mons[p.species]) : [];
+}
+function partnerIndex(p) { const list = DEX.forms[p.species] || []; return p.form && DEX.mons[list[p.form - 1]] ? list[p.form - 1] : p.species; }
+function renderPartnerTeam() {
+  const list = partnerTeam(), pt = partnerSrc() || {};
+  $("ptWrap").hidden = !list.length;
+  $("ptName").textContent = pt.name || "Partner";
+  $("ptWhere").textContent = pt.place ? "· " + pt.place : "";
+  $("ptTeam").innerHTML = list.map(p => {
+    const i = partnerIndex(p), name = DEX.mons[i][0];
+    return `<button class="pt-mon ${p.maxHp && !p.hp ? "fainted" : ""}" data-idx="${i}" title="${esc(p.nick && p.nick !== name ? p.nick + " (" + name + ")" : name)}">
+      ${monIcon(p.species)}<b>${esc(p.nick || name)}</b>${p.level ? `<small>${p.level}</small>` : ""}</button>`;
+  }).join("");
+}
+
+// ---- find a Pokémon in the left column (my team, my PC, the partner's team) by species or nickname ----
+function teamFilter() {
+  const box = $("teamFind"), q = box.value.trim().toLowerCase();
+  box.hidden = !(team.length || pcMembers.length || partnerTeam().length);
+  const hit = (...names) => !q || names.some(n => n && String(n).toLowerCase().includes(q));
+  const memberHit = (el) => { const p = el && findMember(el.dataset.key); return !!p && hit(p.nick, (DEX.mons[memberIndex(p)] || [])[0], (DEX.mons[p.species] || [])[0]); };
+  let shown = 0;
+  const linkHit = (el) => { const linked = el.querySelector(".lp-mini b"); return !!q && (!!linked && hit(linked.textContent) || !!el.dataset.link && hit(...el.dataset.link.split("|"))); };
+  const pairHit = (el) => el.dataset.pair ? memberHit({ dataset: { key: el.dataset.pair } }) || linkHit(el) : null;
+  document.querySelectorAll("#team > *").forEach(el => {              // a card, or a card with its linked partner Pokémon
+    const mine = el.classList.contains("mon") ? el : el.querySelector(".mon");
+    const ok = el.dataset.pair ? pairHit(el) : memberHit(mine) || linkHit(el);
+    el.classList.toggle("find-off", !ok); if (ok) shown++;
+  });
+  document.querySelectorAll("#pc .pcbox").forEach(d => {
+    let n = 0;
+    d.querySelectorAll(":scope > .sl-pair, :scope > .mon").forEach(el => {
+      const ok = el.dataset.pair ? pairHit(el) : memberHit(el);
+      el.classList.toggle("find-off", !ok); if (ok) n++;
+    });
+    d.classList.toggle("find-off", !!q && !n);
+    if (q && n) d.open = true;
+    shown += n;
+  });
+  const list = partnerTeam();
+  let theirs = 0;
+  document.querySelectorAll("#ptTeam .pt-mon").forEach((el, k) => {
+    const p = list[k], ok = !!p && hit(p.nick, DEX.mons[partnerIndex(p)][0], (DEX.mons[p.species] || [])[0]);
+    el.classList.toggle("find-off", !ok); if (ok) theirs++;
+  });
+  $("ptWrap").classList.toggle("find-off", !!q && !theirs);
+  shown += theirs;
+  $("findNone").hidden = !q || shown > 0;
+  $("findNone").textContent = `No Pokémon matching “${box.value.trim()}”.`;
+}
+$("teamFind").addEventListener("input", teamFilter);
+$("ptTeam").addEventListener("click", (e) => {
+  const b = e.target.closest(".pt-mon");
+  if (b && DEX.mons[+b.dataset.idx]) { setMode("mon"); showMon(+b.dataset.idx); }
+});
 const findMember = (key) => team.find(p => p.key === key) || pcMembers.find(p => p.key === key);
+// flip a SoulLink pair: on every 2nd click of a click run (2, 4, 6 … – the browser only sends "dblclick" for the 2nd, so
+// fast clicking kept flipping only once). The page on the right follows the front card once the clicking stops.
+let slPageTimer = 0;
+function slFlip(w) {
+  const p = findMember(w.dataset.pair);
+  if (!p) return;
+  if (runFlip.has(p.key)) runFlip.delete(p.key); else runFlip.add(p.key);
+  const t = document.createElement("div");
+  t.innerHTML = withRunLink(p, monCard(p, w.dataset.cls), w.dataset.cls);
+  const n = t.firstElementChild;
+  if (!n) return;
+  n.classList.add("anim"); if (w.classList.contains("find-off")) n.classList.add("find-off");
+  w.replaceWith(n);
+  clearTimeout(slPageTimer);
+  slPageTimer = setTimeout(() => {
+    if (dexMode === "builder" || !n.isConnected) return;
+    const front = n.querySelector(".mon");
+    if (front && front.dataset.idx && DEX.mons[+front.dataset.idx]) { setMode("mon"); showMon(+front.dataset.idx); }
+    else if (front && !front.dataset.idx) { setMode("mon"); showMon(memberIndex(p), p); }
+  }, 300);
+}
 document.querySelector(".dex-team").addEventListener("click", (e) => {
+  const pair = e.target.closest(".sl-pair");
+  if (pair && e.detail >= 2) { if (e.detail % 2 === 0) slFlip(pair); return; }   // a double (or 4th, 6th …) click flips
+  const pc = e.target.closest(".mon.ptcard");
+  if (pc) { if (DEX.mons[+pc.dataset.idx]) { setMode("mon"); showMon(+pc.dataset.idx); } return; }
   const b = e.target.closest(".mon");
   const p = b && findMember(b.dataset.key);
   if (!p || !DEX.mons[p.species]) return;
@@ -4719,6 +4887,7 @@ function setDex(d) {
   teamJson = ""; pcJson = ""; pcMembers = []; renderPc(null); renderTeam(null); pcPull();
   if (dexMode === "mon") renderDex(); else renderList();
   teamPull();
+  try { gamePartyToDex(); } catch (e) {}            // G is declared further down (not there yet on the first setDex)
 }
 async function pickGame(id) {
   dexRun = id;
@@ -4756,7 +4925,7 @@ async function gameStart(info) {
   // a new game: forget the last one's run (its team, level caps, fights) until this game's tracker sends its own
   G.run = null; G.fightJson = null;
   // and its Rare Candy work: a half-done move list belongs to the last game's Pokémon (and an open window would hide this game)
-  G.party = []; Object.assign(CANDY, { key: null, to: 0, busy: false, learn: null, pending: null, err: "" }); candyDlg(false);
+  G.party = []; G.partyMsg = null; Object.assign(CANDY, { key: null, to: 0, busy: false, learn: null, pending: null, err: "" }); candyDlg(false);
   $("gRun").innerHTML = `<p class="hint">Your run shows up here once the game is loaded.</p>`; $("lkAsk").hidden = true;
   if (info.run) { try { localStorage.setItem("weshonator-lastrun", info.run); } catch (e) {} lastRunRender(); }   // the Continue shortcut
   $("gPower").textContent = "⏻ Off"; $("gPower").title = "Turn the game off without leaving – edit the save, then start it again";
@@ -5274,7 +5443,7 @@ function gameNote(m) {
     $("gStatus").textContent = m.paused ? "paused" : "";
     $("gVol").value = m.volume;
     document.querySelectorAll("#gMenu [data-gcore]").forEach(b => b.classList.toggle("sel",
-      (b.dataset.gcore === "melonds_screen_layout1" && b.dataset.v === m.layout) || (b.dataset.gcore === "melonds_show_cursor" && b.dataset.v === m.cursor)));
+      (b.dataset.gcore === "melonds_screen_layout1" && b.dataset.v === m.layout) || (b.dataset.gcore === "melonds_show_cursor" && b.dataset.v === m.cursor) || (b.dataset.gcore === "melonds_render_mode" && b.dataset.v === (m.render || "opengl"))));
   }
   if (m.t === "run") {
     const fj = JSON.stringify(m.fight || null), moved = fj !== G.fightJson;
@@ -5283,16 +5452,11 @@ function gameNote(m) {
   }
   if (m.t === "candy") candyAnswer(m);
   if (m.t === "party") {
-    // the Pokédex's team and PC, live from the game (souldew isn't running)
     G.party = m.party || [];
     G.levelCap = m.levelCap || 0;                       // the game's own cap for Rare Candies (Boundless Black 2), 0: none
     if (!$("gCandy").hidden && !CANDY.busy && !CANDY.learn) candyRender();
-    teamJson = "";
-    pcMembers = (m.pc || []).filter(b => DEX.mons[b.species]).map(b => ({ ...b, level: levelFromExp(b.species, b.exp) }));
-    renderTeam({ party: m.party, location: m.location });
-    renderPc({ saved: null });
-    $("pcSaved").textContent = "· live";
-    if (dexMode === "builder" && !document.activeElement?.closest(".bslot")) renderBuilder();
+    G.partyMsg = m;
+    gamePartyToDex();
   }
 }
 
@@ -5320,6 +5484,18 @@ function gamePane(p) {
     const run = G.info && G.info.run;
     if (!SE.run || (run && SE.run !== run)) seLoadRuns().then(() => { if (run && SE.run !== run && [...$("seRun").options].some(o => o.value === run)) seOpen(run); });
   }
+}
+// the Pokédex's team and PC, live from the running game – only while the Pokédex shows that game's run (another run picked
+// in the Pokédex keeps its own team and PC from the tray)
+function gamePartyToDex() {
+  const m = G.partyMsg;
+  if (!m || !G.ws || !G.info || dexRun !== (G.info.run || "")) return;   // no game on: the tray's data stays
+  teamJson = "";
+  pcMembers = (m.pc || []).filter(b => DEX.mons[b.species]).map(b => ({ ...b, level: levelFromExp(b.species, b.exp) }));
+  renderTeam({ party: m.party, location: m.location, partners: lastTeamInfo && lastTeamInfo.partners });
+  renderPc({ saved: null });
+  $("pcSaved").textContent = "· live";
+  if (dexMode === "builder" && !document.activeElement?.closest(".bslot")) renderBuilder();
 }
 function gameSaveNote() {
   const n = $("gSaveNote");
@@ -6283,7 +6459,7 @@ const RANDO_OPTS = [
     { key: "typesMod", label: "Types", def: "UNCHANGED", options: [["UNCHANGED", "Unchanged"], ["RANDOM_FOLLOW_EVOLUTIONS", "Random (by evolution line)"], ["COMPLETELY_RANDOM", "Completely random"]] },
     { key: "baseStatisticsMod", label: "Base stats", def: "UNCHANGED", options: [["UNCHANGED", "Unchanged"], ["SHUFFLE", "Shuffled"], ["RANDOM", "Random"]] },
     { key: "evolutionsMod", label: "Evolutions", def: "UNCHANGED", options: [["UNCHANGED", "Unchanged"], ["RANDOM", "Random"], ["RANDOM_EVERY_LEVEL", "Random, every level"]] },
-    { key: "makeEvolutionsEasier", label: "Easier evolutions (trade evos by level)", def: true, also: ["changeImpossibleEvolutions"] },
+    { key: "makeEvolutionsEasier", label: "Easier evolutions (trade evos on level-up)", def: true, also: ["changeImpossibleEvolutions"] },
     { key: "removeTimeBasedEvolutions", label: "No day / night evolutions", def: true },
     { key: "updateBaseStatsToGeneration", label: "Update base stats to", def: 0, options: GENS, flag: "updateBaseStats", adv: 1 },
     { key: "baseStatsFollowEvolutions", label: "Base stats follow evolutions", def: true, adv: 1 },
@@ -6469,7 +6645,7 @@ const RANDO_TIPS = {
   typesMod: "Gives Pokémon random types. By evolution line: a whole family keeps the same new types. Completely random: each Pokémon on its own.",
   baseStatisticsMod: "Changes base stats. Shuffled: a Pokémon keeps its numbers but they're moved between HP / Attack / Defense / Sp. Atk / Sp. Def / Speed. Random: new numbers, keeping the same total.",
   evolutionsMod: "Random evolutions: each Pokémon evolves into a random other Pokémon (at the same level / method). Random, every level: it evolves into something new at every single level up.",
-  makeEvolutionsEasier: "Trade evolutions (Machoke, Haunter, Kadabra…) happen by level or item instead, and evolutions that need something impossible in this game get a doable method. Also lowers very high evolution levels.",
+  makeEvolutionsEasier: "Trade evolutions (Machoke, Haunter, Kadabra…) evolve on the next level-up – no trade, no held item, and Karrablast / Shelmet don't need each other. Pokémon with a second way to evolve (Slowpoke, Poliwhirl, Clamperl) keep a choice: a stone or levelling up holding the item. Every Pokémon is fully evolved by Lv 40 (a middle stage by Lv 30); stone evolutions stay stones.",
   removeTimeBasedEvolutions: "Evolutions that need day or night work at any time. Split ones (Eevee → Espeon / Umbreon, Rockruff → Lycanroc forms) become stone evolutions instead.",
   updateBaseStatsToGeneration: "Gives Pokémon the base stats they have in a newer generation (some got buffs later, e.g. the Gen 6 and Gen 7 stat updates).",
   baseStatsFollowEvolutions: "With random / shuffled base stats: evolutions keep their family's stat spread, so a fast Pokémon's evolution is fast too.",
@@ -6565,7 +6741,7 @@ const BB2_TIPS = {
   trainersLevelModifier: RANDO_TIPS.trainersLevelModifier + BB2_LVL,
   useTimeBasedEncounters: "Some places in Boundless Black 2 have other wild Pokémon in each season. On: every season is randomized on its own, so you have to come back in other seasons to find everything. Off: the whole year gets the same new Pokémon.",
   trainersMod: "The Pokémon trainers use. Random: any. Random, spread evenly / even in the story: every Pokémon gets used about equally often across all trainers (both work the same here). Type themed: each trainer gets one random type for their whole team. Themed: gyms & Elite Four: gym leaders, the Elite Four, the Champion and the Subway Bosses each get a different type, everyone else random.",
-  makeEvolutionsEasier: "Trade evolutions happen by level instead (Lv 37), trades holding an item by levelling up while holding it, and Karrablast / Shelmet evolve by levelling up with the other one in your party. Evolutions above level 40 happen at level 40.",
+  makeEvolutionsEasier: "Trade evolutions (Machoke, Haunter, Kadabra…) evolve on the next level-up – no trade, no held item, and Karrablast / Shelmet don't need each other. Pokémon with a second way to evolve (Slowpoke, Poliwhirl, Clamperl) keep a choice: a stone or levelling up holding the item. Every Pokémon is fully evolved by Lv 40 (a middle stage by Lv 30); stone evolutions stay stones.",
   fieldItemsMod: "Items in the Poké Balls you find, hidden items (found with the Dowsing Machine) and the items people give you. Random: any items (medicine, held items, balls, berries…). Shuffled around: the game's own items, moved to different places. Random, even spread: random, but no item comes up twice before every item has come up once. TMs and Mega Stones are only ever shuffled, whatever you pick: each TM becomes another TM and each Mega Stone another Mega Stone – the same swap wherever it is (on the ground, hidden, from people, in shops), so there are just as many as before. HMs and key items stay.",
   shopItemsMod: "The shops that sell more than the basics: department store counters and the hack's own shops. Random: random items. Shuffled: those shops' own items, moved between them. What things cost: see “Fair shop prices”. The TMs and Mega Stones they sell are shuffled with the other TMs and Mega Stones (see “Items on the ground”). Poké Marts that only sell the basics stay as they are.",
   banRegularShopItems: "Random shops don't get the basics (Poké Balls, Potions, Repels, status heals, Escape Ropes), so their slots go to more interesting items. The normal Poké Marts keep selling the basics either way. Off: the basics can also turn up in the random shops.",
@@ -7771,6 +7947,13 @@ const seDirty = () => SE.party.some(m => m.edited || m.moved) || SE.partyChanged
 const seGen = () => (SE.data ? SE.data.gen : 5);
 const seIndex = (m) => { const list = DEX.forms[m.f.species] || []; return m.f.form && list[m.f.form - 1] ? list[m.f.form - 1] : m.f.species; };
 const seLevel = (m) => levelFromExp(m.f.species, m.f.exp);
+// after a species or form change: the new one's ability in the same slot (1st / 2nd / hidden), else its first
+function seFitAbility(f) {
+  const ab = (DEX.mons[seIndex({ f })] || DEX.mons[f.species])[3] || [];
+  const slot = Math.max(0, [1, 2, 4].indexOf(f.abilityNum || 1)), name = ab[slot] && ab[slot] !== "—" ? ab[slot] : ab.find(n => n && n !== "—");
+  if (!name) return;
+  f.ability = Math.max(0, DEX.abilities.indexOf(name)); f.abilityNum = [1, 2, 4][ab.indexOf(name)] || 1;
+}
 const seSpeciesName = (sp) => { const n = (DEX.mons[sp] || ["?"])[0]; return seGen() === 5 ? n.toUpperCase() : n; };
 function seStats(m) {
   return calcStats({ species: m.f.species, form: m.f.form, level: seLevel(m), summary: { ivs: m.f.ivs, evs: m.f.evs, nature: m.f.nature } }, false);
@@ -7974,11 +8157,9 @@ $("sePage").addEventListener("change", (e) => {
     const wasDefault = !f.nicknamed;
     f.species = sp; f.form = 0;
     if (wasDefault) f.nick = seSpeciesName(sp);
-    const ab = DEX.mons[sp][3] || [];
-    const slot = Math.max(0, [1, 2, 4].indexOf(f.abilityNum || 1)), name = ab[slot] && ab[slot] !== "—" ? ab[slot] : ab[0];
-    f.ability = Math.max(0, DEX.abilities.indexOf(name)); f.abilityNum = [1, 2, 4][ab.indexOf(name)] || 1;
+    seFitAbility(f);
     f.exp = expFor(DEX.mons[sp][9] || 0, lv);
-  } else if (t.id === "seForm") f.form = +t.value;
+  } else if (t.id === "seForm") { f.form = +t.value; seFitAbility(f); }     // a Mega / other form has its own abilities
   else if (t.id === "seNick") { f.nick = t.value.trim() || seSpeciesName(f.species); f.nicknamed = f.nick !== seSpeciesName(f.species); }
   else if (t.id === "seLv") f.exp = expFor(DEX.mons[f.species][9] || 0, Math.max(1, Math.min(100, +t.value | 0)));
   else if (t.id === "seNat") f.nature = +t.value;

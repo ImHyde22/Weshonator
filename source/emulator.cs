@@ -443,6 +443,7 @@ class EmuWindow : Form
     readonly object frameLock = new object();
     Bitmap frame;                                               // last finished frame (XRGB8888)
     int pixelFormat = 0;                                        // 0 = 0RGB1555, 1 = XRGB8888, 2 = RGB565
+    string renderAtStart;                                       // melonds_render_mode as the core got it at start
     int fwidth = 256, fheight = 384;
     Rectangle drawRect;
     string saveDir, systemDir;
@@ -784,6 +785,16 @@ class EmuWindow : Form
             else try { File.WriteAllText(VulkanTryFile, DateTime.Now.ToString("s")); } catch { }
         }
         try { StartCore(); }
+        catch (DsGlFailed e)
+        {   // a DS game with the graphics card renderer: OpenGL didn't start, draw with the CPU instead
+            Log.Write("OpenGL didn't start for the DS game (" + e.Message + "), drawing with the CPU");
+            if (gl != null) { try { gl.Dispose(); } catch { } gl = null; }
+            if (core != null) core.Dispose();
+            core = null;
+            hwWanted = false; hwReset = hwDestroy = IntPtr.Zero; renderAtStart = null;
+            dsSoftware = true;
+            StartCore();
+        }
         catch (VulkanFailed e)
         {
             Log.Write("Vulkan didn't start (" + e.Message + "), using OpenGL from now on");
@@ -798,6 +809,8 @@ class EmuWindow : Form
     }
     static void VulkanStarted() { try { File.Delete(VulkanTryFile); } catch { } }
     class VulkanFailed : Exception { public VulkanFailed(string m, Exception inner) : base(m, inner) { } }
+    class DsGlFailed : Exception { public DsGlFailed(string m, Exception inner) : base(m, inner) { } }
+    bool dsSoftware;                                            // OpenGL failed for this DS game: melonDS draws with the CPU
 
     void StartCore()
     {
@@ -840,7 +853,12 @@ class EmuWindow : Form
         else if (hwWanted)
         {   // the framebuffer is as big as the core can ever draw; then the core sets up its renderer
             int mw = Math.Max(fwidth, Math.Min(fwidth * 4, (int)core.Av.Geometry.MaxWidth)), mh = Math.Max(fheight, Math.Min(fheight * 4, (int)core.Av.Geometry.MaxHeight));
-            gl = new GlContext(mw, mh, hwMajor, hwMinor, hwCore, hwDebug);
+            try
+            {
+                if (Environment.GetEnvironmentVariable("WESH_FAILGL") == "1" && !is3ds) throw new Exception("test: OpenGL off");
+                gl = new GlContext(mw, mh, hwMajor, hwMinor, hwCore, hwDebug);
+            }
+            catch (Exception e) { if (is3ds) throw; throw new DsGlFailed(e.Message, e); }
             Log.Write("OpenGL " + gl.Info + ", framebuffer " + mw + "x" + mh);
             if (hwReset != IntPtr.Zero) ((HwVoidFn)Marshal.GetDelegateForFunctionPointer(hwReset, typeof(HwVoidFn)))();
         }
@@ -1139,6 +1157,16 @@ class EmuWindow : Form
         Stopwatch played = Stopwatch.StartNew(), runTime = new Stopwatch();
         if (gl != null) gl.MakeCurrent();
         timeBeginPeriod(1);                                         // Sleep(1) really sleeps ~1 ms
+        // testing: WESH_TURBO=<speed> starts fast-forwarded at that speed (0 = unlimited); WESH_FFPROF=1 logs where each
+        // second's time went (game frames, live reads, save flushes, drawing, waiting)
+        string tv = Environment.GetEnvironmentVariable("WESH_TURBO");
+        int tvi; if (int.TryParse(tv, out tvi)) { settings.FastSpeed = tvi == 0 ? EmuSettings.Unlimited : EmuSettings.Fast(tvi); turbo = true; }
+        bool prof = Environment.GetEnvironmentVariable("WESH_FFPROF") == "1";
+        string pst = prof ? Environment.GetEnvironmentVariable("WESH_STATE") : null;          // with it: "file" loads that state first
+        byte[] pstBytes = string.IsNullOrEmpty(pst) ? null : File.ReadAllBytes(pst.Split('|')[0]);
+        if (pstBytes != null && Environment.GetEnvironmentVariable("WESH_NOFIRST") != "1") { LoadStateBytes(pstBytes); Log.Write("ffprof: state loaded"); }
+        int reloadEvery; int.TryParse(Environment.GetEnvironmentVariable("WESH_RELOADEVERY"), out reloadEvery);   // testing: reload it every N frames
+        double pCore = 0, pLive = 0, pFlush = 0, pPresent = 0, pWait = 0, pTickMax = 0, pCoreMax = 0, pLast = 0; int pTicks = 0, pFrames = 0, pShown = 0;
         try
         {
             while (!stopping)
@@ -1186,11 +1214,22 @@ class EmuWindow : Form
                 }
                 else avgMs = 0;
                 int tickFrames = 0;
-                for (int i = 0; (unlimited ? i == 0 || clock.Elapsed.TotalMilliseconds - tickStart < 15 : i < sp) && !stopping; i++)
+                // fast at a set speed (2-20x): `sp` frames owed per tick, but a tick never runs longer than 15 ms – so a picture
+                // still comes every 60th of a second, like "unlimited". Before, all `sp` frames ran before one picture: when a PC
+                // couldn't fit them in a 60th (10x ≈ 20-40 ms in BB2), pictures came 25-50 a second, unevenly – it stuttered.
+                // Frames that don't fit are carried over (at most one tick's worth), so a hitch is made up, not raced after.
+                bool paced = sp > 1 && !unlimited;
+                ffCredit = paced ? Math.Min(ffCredit + sp, 2.0 * sp) : 0;
+                for (int i = 0; (unlimited ? i == 0 || clock.Elapsed.TotalMilliseconds - tickStart < 15
+                                 : paced ? ffCredit >= 1 && (i == 0 || clock.Elapsed.TotalMilliseconds - tickStart < 15)
+                                 : i < sp) && !stopping; i++)
                 {
+                    if (paced) ffCredit--;
                     audioFrame = i; tickFrames++;
                     runTime.Restart();
                     core.Run();
+                    if (prof) { double cm = runTime.Elapsed.TotalMilliseconds; pCore += cm; if (cm > pCoreMax) pCoreMax = cm; pFrames++; }
+                    if (prof && pstBytes != null && reloadEvery > 0 && frames > 0 && (reloadEvery < 1000 ? frames == reloadEvery : frames % reloadEvery == 0)) { LoadStateBytes(pstBytes); Log.Write("ffprof: state reloaded at frame " + frames); }
                     if (sp == 1 && frames > 300)
                     {   // frames that took longer than two frames' time (shader builds, disk): counted for the log
                         double ms = runTime.Elapsed.TotalMilliseconds;
@@ -1198,9 +1237,10 @@ class EmuWindow : Form
                     }
                     if (touchHold > 0) touchHold--;
                     frames++; fpsFrames++;
-                    if (frames % 300 == 0) FlushSram(false);
+                    if (frames % 300 == 0) { double f0 = clock.Elapsed.TotalMilliseconds; FlushSram(false); pFlush += clock.Elapsed.TotalMilliseconds - f0; }
                     if (live != null && frames % 30 == 0)
-                    {   // twice a second: what the game shows → the run (catches, deaths) and the sidebar
+                    {
+                        double l0 = clock.Elapsed.TotalMilliseconds;   // twice a second: what the game shows → the run (catches, deaths) and the sidebar
                         try
                         {
                             LiveState ls = live.Read();
@@ -1220,13 +1260,16 @@ class EmuWindow : Form
                             if (++liveFails == 1) Log.Write("live read failed: " + e.Message);
                             if (liveFails >= 20) { Log.Write("live read failed 20 times in a row, live data off until the game restarts: " + e.Message); live = null; liveFails = 0; }
                         }
+                        finally { pLive += clock.Elapsed.TotalMilliseconds - l0; }
                     }
                 }
                 lastTickFrames = tickFrames;
                 FastSoundPump(sp, clock.Elapsed.TotalMilliseconds);
                 if (frameReady || repaint)
                 {
+                    double d0 = clock.Elapsed.TotalMilliseconds;
                     Present();                                      // the last frame of this tick into the app window
+                    pPresent += clock.Elapsed.TotalMilliseconds - d0; pShown++;
                     double t = clock.Elapsed.TotalMilliseconds;
                     if (sp == 1 && frames > 300 && lastShown > 0 && t - lastShown > 1.5 * frameMs) lateShown++;
                     lastShown = t; shown++;
@@ -1238,11 +1281,23 @@ class EmuWindow : Form
                     period *= 1 + Math.Max(-0.02, Math.Min(0.02, (wave.Queued - WaveOut.Target) * 0.007));
                 next += period;
                 double now = clock.Elapsed.TotalMilliseconds;
+                if (prof)
+                {
+                    pTicks++; if (now - tickStart > pTickMax) pTickMax = now - tickStart;
+                    if (now - pLast >= 1000)
+                    {
+                        Log.Write("ffprof " + (sp == EmuSettings.Unlimited ? "unlimited" : sp + "x") + ": " + pFrames + " frames, " + pTicks + " ticks, " + pShown + " shown; game " + pCore.ToString("0") +
+                                  " ms (max frame " + pCoreMax.ToString("0.0") + "), live " + pLive.ToString("0") + ", save " + pFlush.ToString("0") + ", draw " + pPresent.ToString("0") +
+                                  ", wait " + pWait.ToString("0") + "; longest tick " + pTickMax.ToString("0") + " ms");
+                        pCore = pLive = pFlush = pPresent = pWait = pTickMax = pCoreMax = 0; pTicks = pFrames = pShown = 0; pLast = now;
+                    }
+                }
                 if (unlimited || now - next > 100) next = now;                   // fell far behind (loading, a hitch): don't race to catch up
                 else
                 {
                     if (next - now > 2) Thread.Sleep((int)(next - now - 1.5));
                     while (clock.Elapsed.TotalMilliseconds < next) Thread.SpinWait(40);   // the last bit exactly
+                    if (prof) pWait += clock.Elapsed.TotalMilliseconds - now;
                 }
             }
         }
@@ -1257,6 +1312,7 @@ class EmuWindow : Form
         if (gl != null) gl.Release();
     }
     volatile int audioFrame;
+    double ffCredit;                                            // fast-forward frames owed (paced speeds)
     TimeStretch stretch; bool stretching; volatile float stretchRatio = 2;
     double lastTickMs, prevTickStart; int lastTickFrames;
     double realSpeed, avgFrames, avgMs; const int FastQueue = 5;                // fast-forward keeps a bit more sound queued (~80 ms): ticks are less even
@@ -1595,6 +1651,8 @@ class EmuWindow : Form
                 string key = Marshal.PtrToStringAnsi(Marshal.ReadIntPtr(data)), val;
                 lock (settings.Lock) if (key == null || !settings.Core.TryGetValue(key, out val)) return false;
                 if (key == "citra_graphics_api" && val != "Software") val = WantVulkan ? "Vulkan" : "OpenGL";
+                if (key == "melonds_render_mode" && dsSoftware) val = "software";
+                if (key == "melonds_render_mode") { if (renderAtStart == null) renderAtStart = val; else val = renderAtStart; }   // the renderer is picked at start: a switch waits for the next start
                 IntPtr p;
                 if (!optStrings.TryGetValue(val, out p)) { p = core.Utf8(val); optStrings[val] = p; }
                 Marshal.WriteIntPtr(data, IntPtr.Size, p);
@@ -1606,7 +1664,7 @@ class EmuWindow : Form
             case 16: case 53: case 54: case 55: case 67: case 68: case 69: return true;   // option lists: accept, use defaults
             case 38: Marshal.WriteIntPtr(data, userP); return true;                 // GET_USERNAME
             case 39: Marshal.WriteInt32(data, 1); return true;                      // GET_LANGUAGE: English
-            case 47: Marshal.WriteInt32(data, 3); return true;                      // GET_AUDIO_VIDEO_ENABLE
+            case 47: Marshal.WriteInt32(data, 3); return true;                      // GET_AUDIO_VIDEO_ENABLE (melonDS draws every frame anyway: "video off" saved nothing, measured)
             case 51: return true;                                                   // GET_INPUT_BITMASKS
             case 32:                                                                // SET_SYSTEM_AV_INFO
                 core.Av = (RetroCore.AvInfo)Marshal.PtrToStructure(data, typeof(RetroCore.AvInfo));
@@ -2151,10 +2209,10 @@ class EmuWindow : Form
     void SendState()
     {
         if (ws == null) return;
-        string layout, cursor;
-        lock (settings.Lock) { settings.Core.TryGetValue("melonds_screen_layout1", out layout); settings.Core.TryGetValue("melonds_show_cursor", out cursor); }
+        string layout, cursor, render;
+        lock (settings.Lock) { settings.Core.TryGetValue("melonds_screen_layout1", out layout); settings.Core.TryGetValue("melonds_show_cursor", out cursor); settings.Core.TryGetValue("melonds_render_mode", out render); }
         ws.SendText(Json.Serialize(new Dictionary<string, object> { { "t", "state" }, { "paused", paused }, { "volume", settings.Volume },
-            { "layout", layout ?? "top-bottom" }, { "cursor", cursor ?? "disabled" }, { "rom", Path.GetFileNameWithoutExtension(romPath) },
+            { "layout", layout ?? "top-bottom" }, { "cursor", cursor ?? "disabled" }, { "render", render ?? "opengl" }, { "rom", Path.GetFileNameWithoutExtension(romPath) },
             { "turbo", turbo }, { "fastSpeed", EmuSettings.Fast(settings.FastSpeed) }, { "fastSound", settings.FastSound }, { "fastMusicOk", is3ds || DsMusicOk }, { "fastCycle", settings.FastCycle }, { "lowExp", saveDir != null && RomPatcher.LowExpWanted(saveDir) }, { "lowExpOk", is3ds || OwnDsRun }, { "lowExpActive", lowExpActive }, { "is3ds", is3ds }, { "clockHours", ClockValue("melonds_start_time_relative_hour_offset") },
             { "clockDays", ClockValue("melonds_start_time_relative_day_offset") }, { "native", Native } }));
         if (Native && frames > 0) SendSize();

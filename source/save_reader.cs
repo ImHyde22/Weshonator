@@ -43,6 +43,7 @@ static class SaveReader
         switch (s.Length)
         {
             case 0x80000: gen5 = true; start = 0x400; boxes = 24; boxSize = 0x1000; size = 136; break;    // Black/White, B2/W2
+            case 0x100000: gen5 = true; start = 0x400; boxes = 40; boxSize = 0x1000; size = 136; break;   // Boundless Black 2 (25-40 from 0x25F00)
             case 0x65600: gen5 = false; start = 0x22600; boxes = 31; boxSize = 30 * 232; size = 232; break; // X/Y
             case 0x6BE00: gen5 = false; start = 0x4E00; boxes = 32; boxSize = 30 * 232; size = 232; break;  // Sun/Moon
             case 0x6CC00: gen5 = false; start = 0x5200; boxes = 32; boxSize = 30 * 232; size = 232; break;  // Ultra Sun/Moon
@@ -52,7 +53,7 @@ static class SaveReader
         for (int b = 0; b < boxes; b++)
             for (int k = 0; k < 30; k++)
             {
-                int off = start + b * boxSize + k * size;
+                int off = (s.Length == 0x100000 && b >= 24 ? 0x25F00 + (b - 24) * boxSize : start + b * boxSize) + k * size;
                 if (off + size > s.Length) continue;
                 Dictionary<string, object> p = gen5 ? Pk5(s, off) : Pk67(s, off);
                 if (p == null) continue;
@@ -101,7 +102,7 @@ static class SaveReader
         uint iv = BitConverter.ToUInt32(d, 0x38);
         if (sp == 0 || (iv & 0x40000000) != 0) return null;                  // empty or an egg
         return Make(pid.ToString("x8"), sp, d[0x40] >> 3, Nick(d, 0x48, 11, 0xFFFF), BitConverter.ToInt32(d, 0x10),
-                    d[0x15], d[0x41], BitConverter.ToUInt16(d, 0x0A), Moves(d, 0x28), Ivs(iv),
+                    d[0x15] | (d[0x44] == 'B' && d[0x45] == '2' && d[0x46] == 'A' ? d[0x47] << 8 : 0), d[0x41], BitConverter.ToUInt16(d, 0x0A), Moves(d, 0x28), Ivs(iv),
                     Showdown(new int[] { d[0x18], d[0x19], d[0x1A], d[0x1B], d[0x1C], d[0x1D] }));
     }
 
