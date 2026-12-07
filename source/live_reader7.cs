@@ -331,18 +331,19 @@ class LiveReader7 : IGameReader
         Array.Copy(Bytes(a + 0x158, 28), 0, raw, 232, 28);
         return raw;
     }
-    List<LiveMon> Party(List<LiveMon> boxes)
+    List<LiveMon> Party(List<LiveMon> boxes) { List<uint> at; return Party(boxes, out at); }
+    // at: where each of them is (the party objects in use – the slots after them hold leftovers)
+    List<LiveMon> Party(List<LiveMon> boxes, out List<uint> at)
     {
         List<LiveMon> l = new List<LiveMon>();
-        uint[] at = PartyAt();
-        for (int i = 0; i < 6; i++)
+        at = new List<uint>();
+        foreach (uint a in PartyAt())
         {
-            uint a = at[i];
             byte[] raw = PartyRaw(a);
             LiveMon m = Mon(raw, true);
             if (m == null || m.Species == 0 || m.Species > M.MaxSpecies) break;
             if (boxes.Any(b => b.Pid == m.Pid) || l.Any(p => p.Pid == m.Pid)) break;   // left behind by a deposit
-            l.Add(m);
+            l.Add(m); at.Add(a);
         }
         return l;
     }
@@ -500,7 +501,9 @@ class LiveReader7 : IGameReader
     public string EditMon(uint pid, Func<byte[], PkEdit.Layout, string> change)
     {
         if (M.Gen == 6 && heap < 0) return "Load your save first";
-        foreach (uint a in PartyAt())
+        List<uint> live;
+        Party(lastBoxes, out live);                         // only the party objects in use: never a deposited Pokémon's leftover
+        foreach (uint a in live)
         {
             if (U32(a) != pid) continue;
             byte[] raw = PartyRaw(a);
@@ -514,9 +517,34 @@ class LiveReader7 : IGameReader
             if (o1 < 0 || o2 < 0) return "Couldn't read it – try again";
             Marshal.Copy(w, 0, fcram + (int)o1, 232);
             Marshal.Copy(w, 232, fcram + (int)o2, 28);
+            Mirror(raw, w);
             return null;
         }
         return "It isn't in your party";
+    }
+    // a menu works on its own copy of the Pokémon (the summary screen: Ultra Moon copies it and writes it back over the party
+    // object when it closes, undoing an edit made meanwhile) – every exact copy of the old bytes gets the new ones too, with
+    // the party bytes where they follow it (right after, or 0x158 in like the party objects)
+    void Mirror(byte[] old, byte[] now)
+    {
+        uint ec = BitConverter.ToUInt32(old, 0);
+        const int Chunk = 0x1000000, Slack = 0x200;
+        byte[] b = new byte[Chunk + Slack];
+        int copies = 0, parts = 0;
+        bool extChanged = !PkEdit.Same(old, 232, now, 232, 28);
+        for (long at = 0; at + 28 <= size; at += Chunk)
+        {
+            int n = (int)Math.Min(Chunk + Slack, size - at);
+            Marshal.Copy(fcram + (int)at, b, 0, n);
+            for (int i = 0; i + 28 <= n && i < Chunk; i += 4)
+            {
+                if (i + 232 <= n && BitConverter.ToUInt32(b, i) == ec && PkEdit.Same(b, i, old, 0, 232)) { Marshal.Copy(now, 0, fcram + (int)(at + i), 232); copies++; }
+                // the party part (level, HP, stats) on its own: Moon's summary keeps it apart from its copy of the Pokémon and
+                // writes it back when it closes. Encrypted with the Pokémon's own key, so a match is that Pokémon's.
+                else if (extChanged && PkEdit.Same(b, i, old, 232, 28)) { Marshal.Copy(now, 232, fcram + (int)(at + i), 28); parts++; }
+            }
+        }
+        if (copies + parts > 0) Log.Write("rare candies: " + copies + " more copies of the Pokémon and " + parts + " of its level and stats updated");
     }
     public bool SetMoney(uint money)
     {
@@ -546,6 +574,49 @@ class LiveReader7 : IGameReader
         uint at = At(M.Bag) + (med ? (uint)M.MedOff : 0u);
         for (int i = 0; i < (med ? M.MedSlots : M.ItemSlots); i++) { uint v = U32(at + (uint)(4 * i)); if (SlotItem(v) == item) return SlotCount(v); }
         return -1;
+    }
+    // testing: every copy of a Pokémon in FCRAM (its encryption constant, then a valid PK7 – encrypted, or plain with its blocks
+    // in order or still shuffled) – where the game keeps the one a menu works on
+    public string Copies(uint ec)
+    {
+        StringBuilder r = new StringBuilder();
+        foreach (uint a in PartyAt()) if (U32(a) == ec) r.Append("party object " + a.ToString("X8") + (Mon(PartyRaw(a), true) != null ? " encrypted" : " NOT encrypted") + "; ");
+        const int Chunk = 0x1000000;
+        byte[] b = new byte[Chunk + 0x200];
+        for (long at = 0; at + 0x200 <= size; at += Chunk)
+        {
+            int n = (int)Math.Min(Chunk + 0x200, size - at);
+            Marshal.Copy(fcram + (int)at, b, 0, n);
+            for (int i = 0; i + 232 <= n && i < Chunk; i += 4)
+            {
+                if (BitConverter.ToUInt32(b, i) != ec) continue;
+                byte[] d = new byte[232]; Array.Copy(b, i, d, 0, 232);
+                ushort chk = BitConverter.ToUInt16(d, 6);
+                int sum = 0; for (int k = 8; k < 232; k += 2) sum += BitConverter.ToUInt16(d, k);
+                string kind = Mon(d, false) != null ? "encrypted" : (ushort)sum == chk ? "plain" : "?";
+                if (kind == "?") continue;
+                if (kind == "encrypted") { byte[] pl = PkEdit.Open(d, PkEdit.G67); if (pl != null) kind += " exp " + BitConverter.ToUInt32(pl, 0x10); }
+                if (kind == "plain") kind += " species " + BitConverter.ToUInt16(d, 8) + " exp " + BitConverter.ToUInt32(d, 0x10) + " moves " + BitConverter.ToUInt16(d, 0x5A) + "," + BitConverter.ToUInt16(d, 0x5C) + "," + BitConverter.ToUInt16(d, 0x5E) + "," + BitConverter.ToUInt16(d, 0x60);
+                r.Append("FCRAM+" + (at + i).ToString("X") + " " + kind + "; ");
+            }
+        }
+        uint pa = PartyAt().FirstOrDefault(x => U32(x) == ec);
+        if (pa != 0)
+        {   // the party part (level, HP, stats) anywhere, encrypted as in the party object or plain (Moon's summary keeps one)
+            byte[] pr = PartyRaw(pa), pp = new byte[28]; Array.Copy(pr, 232, pp, 0, 28);
+            byte[] pl = (byte[])pr.Clone(); Crypt(pl, 232, 260, ec); byte[] pq = new byte[28]; Array.Copy(pl, 232, pq, 0, 28);
+            for (long at = 0; at + 0x200 <= size; at += Chunk)
+            {
+                int n = (int)Math.Min(Chunk + 0x200, size - at);
+                Marshal.Copy(fcram + (int)at, b, 0, n);
+                for (int i = 0; i + 28 <= n && i < Chunk; i += 4)
+                {
+                    if (PkEdit.Same(b, i, pp, 0, 28)) r.Append("EXT FCRAM+" + (at + i).ToString("X") + "; ");
+                    if (PkEdit.Same(b, i, pq, 0, 28)) r.Append("PLAINEXT FCRAM+" + (at + i).ToString("X") + "; ");
+                }
+            }
+        }
+        return r.ToString();
     }
     public byte[] Dump(uint a, int n) { return Bytes(a, n); }                  // testing: game memory for offline searching
     // testing: what the reader knows of where things are
@@ -600,6 +671,7 @@ class LiveReader7 : IGameReader
             byte[] ext = (byte[])raw.Clone();
             Crypt(ext, 232, 260, ec);                               // the party stats: their own key stream from the start
             m.Level = ext[0xEC]; m.Hp = BitConverter.ToUInt16(ext, 0xF0); m.MaxHp = BitConverter.ToUInt16(ext, 0xF2);
+            m.Stats = new[] { 0xF2, 0xF4, 0xF6, 0xFA, 0xFC, 0xF8 }.Select(k => (int)BitConverter.ToUInt16(ext, k)).ToArray();   // game order HP Atk Def Spe SpA SpD
             if (m.Level < 1 || m.Level > 100 || m.MaxHp == 0 || m.Hp > m.MaxHp) return null;
         }
         return m;

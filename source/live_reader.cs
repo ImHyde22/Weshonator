@@ -8,10 +8,23 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 
+// Gen 5 game codes. Black 2 / White 2 and the hacks built on them share their engine; Boundless Black 2 (magickappy, a Black 2
+// hack, game code IMWE) has every Pokémon up to Gen 9 (species ids past 649 in its own order, names from its text), 40 PC boxes,
+// abilities past 255 (PK5 bytes 0x43-0x47 = 01 'B2A' high byte – the BB2 Standalone Save Editor's notes) and a save that the
+// game seals with a SHA-256 (so the save file is never edited from outside).
+static class Gen5Code
+{
+    public const string BoundlessId = "boundless-black-2", BoundlessName = "Boundless Black 2";
+    public static bool Boundless(string code) { return (code ?? "").StartsWith("IMW"); }
+    public static bool B2w2(string code) { code = code ?? ""; return code.StartsWith("IRE") || code.StartsWith("IRD") || Boundless(code); }
+    public static int MaxSpecies(string code) { return Boundless(code) ? 1200 : 649; }
+}
+
 class LiveMon
 {
     public uint Pid, OtId, Exp; public int Species, Form, Level, Hp, MaxHp, Met, Item, Nature, Ability; public bool Egg, Party; public string Nick;
     public int[] Moves = new int[4], Ivs = new int[6], Evs = new int[6];            // IVs / EVs in Showdown order (HP Atk Def SpA SpD Spe)
+    public int[] Stats;                                         // party only: the game's stats, Showdown order
     public int Box = -1, Slot = -1;
 }
 
@@ -21,6 +34,7 @@ class LiveState
     public List<LiveMon> Party = new List<LiveMon>();
     public List<LiveMon> Boxes = new List<LiveMon>();          // filled every few reads
     public int Zone = -1; public bool InBattle;
+    public int LevelCap;                                        // the game's own level cap for Rare Candies (0: none)
     public uint TrainerId;
     public int PlayerGender = -1;                               // 0 boy, 1 girl (3DS games; -1: not known)
     public List<int> Balls;                                     // kinds of Poké Ball in the bag (null: not known)
@@ -34,7 +48,8 @@ class LiveReader : IGameReader
     const uint Base = 0x02000000, Size = 0x400000;
     readonly IntPtr ram;
     readonly string code;
-    readonly bool b2w2, white;
+    readonly bool b2w2, white, boundless;
+    readonly int boxCount;                                      // PC boxes (Boundless Black 2: 40)
     int reads;
     List<LiveMon> lastBoxes = new List<LiveMon>();
 
@@ -84,8 +99,11 @@ class LiveReader : IGameReader
     {
         if (size < Size) throw new InvalidOperationException("no main RAM from the core");
         ram = mainRam; code = gameCode ?? "";
-        b2w2 = code.StartsWith("IRE") || code.StartsWith("IRD");
+        b2w2 = Gen5Code.B2w2(code);
         white = code.StartsWith("IRA") || code.StartsWith("IRD");
+        boundless = Gen5Code.Boundless(code);
+        boxCount = boundless ? 40 : 24;
+        battle.MaxSpecies = Gen5Code.MaxSpecies(code);
     }
 
     readonly Battle5 battle = new Battle5(); bool battleFailed;
@@ -103,9 +121,27 @@ class LiveReader : IGameReader
         {
             uint p = U32(0x02000024);
             if ((p & 0xFF000000) != 0x02000000) return 0;
-            return Base + (p & 0xFFFFFF) + 0x19728 - 0x18E08;
+            // Boundless Black 2's game data keeps 0xD0 more bytes before the save (found from the trainer block)
+            return Base + (p & 0xFFFFFF) + (boundless ? 0x197F8u : 0x19728u) - 0x18E08;
         }
         return (white ? 0x022349D4u : 0x022349B4u) - 0x18E08;
+    }
+
+    // Boundless Black 2's level cap, worked out like its own code (at 0x022141C4): the entry of its table (15 21 28 34 38 45 53 58
+    // 74, at 0x022142D0) for the number of badges (save block 0x21100, +4: one bit each), at least the number at 0x0220B776 (above
+    // 99: no cap). A Rare Candy only works below the cap. Checked in the game: 0 badges, a candy works at Lv 14, not at 15; 1 badge:
+    // at 20, not at 21.
+    int BoundlessCap(uint sb)
+    {
+        byte[] t = Bytes(0x022142D0, 9);
+        for (int k = 0; k < 9; k++) if (t[k] < 1 || t[k] > 100 || (k > 0 && t[k] <= t[k - 1])) return 0;     // not the table: no cap known
+        uint bits = U32(sb + 0x21104) & 0xFF;
+        int n = 0;
+        for (int k = 0; k < 8; k++) n += (int)((bits >> k) & 1);
+        int over = U16(0x0220B776);
+        if (over > 99) return 0;
+        int cap = Math.Max(t[n], over);
+        return cap >= 1 && cap <= 99 ? cap : 0;
     }
 
     public LiveState Read()
@@ -124,24 +160,28 @@ class LiveReader : IGameReader
         s.Ok = true;
         s.TrainerId = U32(sb + 0x19414);                          // TID + SID (trainer data block +0x14)
         // zone: B2/W2 keep it behind the pointer (child zone; a building's town is the parent at +0x41B44);
-        // B/W keep a copy of the zone's header, found by comparing with the ROM's table
+        // B/W keep a copy of the zone's header, found by comparing with the ROM's table. Boundless Black 2's bigger save
+        // pushes the game's heap 0x10800 further (the same blocks in the same order as Volt White 2's, checked in RAM).
+        // Its battle check is Black 2's: the battle overlay has the same code at the same address
         if (b2w2)
         {
             uint p = U32(0x02000024);
-            int z = U16(Base + (p & 0xFFFFFF) + 0x41B5C);
+            int z = U16(Base + (p & 0xFFFFFF) + (boundless ? 0x5235Cu : 0x41B5Cu));
             s.Zone = zoneTable == null || (z + 1) * 48 <= zoneTable.Length ? z : -1;
         }
         else s.Zone = zoneTable != null ? ReadZone() : -1;
         int flag = U16(b2w2 ? (white ? 0x021B5178u : 0x021B5138u) : (white ? 0x021D07B8u : 0x021D0798u));
         s.InBattle = flag == 0x2100 || flag == 0x2101;
+        if (boundless) s.LevelCap = BoundlessCap(sb);
         // the PC: every few reads (720 slots to decrypt)
         if (reads++ % 4 == 0)
         {
             List<LiveMon> boxes = new List<LiveMon>();
-            for (int b = 0; b < 24; b++)
+            for (int b = 0; b < boxCount; b++)
                 for (int k = 0; k < 30; k++)
                 {
-                    byte[] d = Bytes(sb + 0x400 + (uint)(0x1000 * b + 136 * k), 136);
+                    // boxes 25-40 (Boundless Black 2) come after the game's own save blocks, at save 0x25F00
+                    byte[] d = Bytes(sb + (b < 24 ? 0x400 + (uint)(0x1000 * b) : 0x25F00 + (uint)(0x1000 * (b - 24))) + (uint)(136 * k), 136);
                     if (BitConverter.ToUInt32(d, 0) == 0 && BitConverter.ToUInt16(d, 6) == 0) continue;
                     LiveMon m = Mon(d, false);
                     if (m == null || m.Species == 0) continue;
@@ -210,13 +250,25 @@ class LiveReader : IGameReader
         {
             uint a = sb + 0x18E08 + (uint)(220 * i);
             if (U32(a) != pid) continue;
-            byte[] o = PkEdit.Open(Bytes(a, 220), PkEdit.G5);
+            byte[] old = Bytes(a, 220);
+            byte[] o = PkEdit.Open(old, PkEdit.G5);
             if (o == null) return "Couldn't read it – try again";
             string err = change(o, PkEdit.G5);
             if (err != null) return err;
             byte[] w = PkEdit.Close(o, PkEdit.G5);
             if (!In(a, 220)) return "Couldn't read it – try again";
             Marshal.Copy(w, 0, ram + (int)(a - Base), 220);
+            // a menu's own copy of it (written back when the menu closes) gets the change too
+            byte[] all = Bytes(Base, (int)Size);
+            // the party part (level, HP, stats) also on its own, wherever it is: encrypted with the Pokémon's key, so a match is its
+            int copies = 0, parts = 0;
+            bool extChanged = !PkEdit.Same(old, 136, w, 136, 84);
+            for (int c = 0; c + 84 <= all.Length; c += 4)
+            {
+                if (c + 136 <= all.Length && BitConverter.ToUInt32(all, c) == pid && PkEdit.Same(all, c, old, 0, 136)) { Marshal.Copy(w, 0, ram + c, 136); copies++; }
+                else if (extChanged && PkEdit.Same(all, c, old, 136, 84)) { Marshal.Copy(w, 136, ram + c, 84); parts++; }
+            }
+            if (copies + parts > 0) Log.Write("rare candies: " + copies + " more copies of the Pokémon and " + parts + " of its level and stats updated");
             return null;
         }
         return "It isn't in your party";
@@ -297,6 +349,7 @@ class LiveReader : IGameReader
         for (int i = 0; i < 10; i++) { int c = BitConverter.ToUInt16(o, 0x48 + 2 * i); if (c == 0xFFFF || c == 0) break; sb.Append(c == 0x246E ? '♀' : c == 0x246D ? '♂' : (char)c); }
         m.Nick = sb.ToString();
         m.Exp = BitConverter.ToUInt32(o, 0x10); m.Ability = o[0x15]; m.Nature = o[0x41];
+        if (o[0x44] == 'B' && o[0x45] == '2' && o[0x46] == 'A') m.Ability |= o[0x47] << 8;          // Boundless Black 2: abilities past 255
         for (int k = 0; k < 4; k++) m.Moves[k] = BitConverter.ToUInt16(o, 0x28 + 2 * k);
         int[] ivA = new int[6], evA = new int[6];
         for (int k = 0; k < 6; k++) { ivA[k] = (int)((iv >> (5 * k)) & 31); evA[k] = o[0x18 + k]; }
@@ -307,6 +360,7 @@ class LiveReader : IGameReader
             byte[] ext = (byte[])raw.Clone();
             Crypt(ext, 136, 220, pid);
             m.Level = ext[0x8C]; m.Hp = BitConverter.ToUInt16(ext, 0x8E); m.MaxHp = BitConverter.ToUInt16(ext, 0x90);
+            m.Stats = new[] { 0x90, 0x92, 0x94, 0x98, 0x9A, 0x96 }.Select(k => (int)BitConverter.ToUInt16(ext, k)).ToArray();   // game order HP Atk Def Spe SpA SpD
             if (m.Level < 1 || m.Level > 100 || m.MaxHp == 0 || m.Hp > m.MaxHp) return null;
         }
         return m;
@@ -325,6 +379,7 @@ class LiveReader : IGameReader
 class Battle5
 {
     const uint RamBase = 0x02000000, RamSize = 0x400000, PkSize = 220;
+    public int MaxSpecies = 649;                                // the highest species id (Boundless Black 2: more)
     bool on;
     readonly List<uint> copies = new List<uint>();
     readonly HashSet<string> stale = new HashSet<string>();
@@ -344,7 +399,7 @@ class Battle5
             byte[] d = new byte[PkSize];
             Array.Copy(all, i * PkSize, d, 0, PkSize);
             LiveMon m = LiveReader.Mon(d, true);
-            if (m == null || m.Species == 0 || m.Species > 649) return null;
+            if (m == null || m.Species == 0 || m.Species > MaxSpecies) return null;
             l.Add(m);
         }
         return l;
@@ -364,7 +419,7 @@ class Battle5
             byte[] d = new byte[PkSize];
             Array.Copy(all, o + 8, d, 0, PkSize);
             LiveMon m = LiveReader.Mon(d, true);
-            if (m != null && m.Species > 0 && m.Species <= 649) copies.Add(RamBase + (uint)o);
+            if (m != null && m.Species > 0 && m.Species <= MaxSpecies) copies.Add(RamBase + (uint)o);
         }
     }
 
@@ -472,6 +527,7 @@ static class PkEdit
         }
     }
     static int U16(byte[] d, int o) { return BitConverter.ToUInt16(d, o); }
+    public static bool Same(byte[] a, int ai, byte[] b, int bi, int n) { for (int k = 0; k < n; k++) if (a[ai + k] != b[bi + k]) return false; return true; }
     static void Put16(byte[] d, int o, int v) { d[o] = (byte)v; d[o + 1] = (byte)(v >> 8); }
 
     // the bytes as they are in memory -> plain (blocks in ABCD order, party part decrypted); null if the checksum is wrong

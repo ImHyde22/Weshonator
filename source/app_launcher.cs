@@ -581,6 +581,13 @@ static class Sync
                         bin = Watcher.RunArt(run ?? "");
                         status = bin != null ? 200 : 404;
                     }
+                    else if (path == "/sprite")                              // a Pokédex sprite: saved, or fetched now and saved (DexReader.SpriteGet)
+                    {
+                        string n, st; args.TryGetValue("n", out n); args.TryGetValue("s", out st);
+                        if (st == "3d") DexReader.SpriteStart("3d");                  // the whole 3D set, once it's wanted
+                        bin = DexReader.SpriteGet(n, st);
+                        status = bin != null ? 200 : 404;
+                    }
                     else if (path == "/library/art")
                     {
                         string id; args.TryGetValue("id", out id);
@@ -751,7 +758,7 @@ static class Sync
                 }
                 byte[] data = bin ?? Encoding.UTF8.GetBytes(body);
                 byte[] head = Encoding.ASCII.GetBytes("HTTP/1.1 " + status + (status == 200 ? " OK" : " Error") +
-                    "\r\nContent-Type: " + (bin != null ? "image/png" : "application/json; charset=utf-8") + "\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: no-store" +
+                    "\r\nContent-Type: " + (bin != null ? (bin.Length > 3 && bin[0] == (byte)'G' && bin[1] == (byte)'I' ? "image/gif" : "image/png") : "application/json; charset=utf-8") + "\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: no-store" +
                     "\r\nContent-Length: " + data.Length + "\r\nConnection: close\r\n\r\n");
                 ns.Write(head, 0, head.Length);
                 ns.Write(data, 0, data.Length);
@@ -841,12 +848,13 @@ class TrayApp : ApplicationContext
         menu.Items.Add("Exit", null, delegate { icon.Visible = false; try { Friends.PresenceOff(); SoulLink.Stop(); } catch { } ExitThread(); });
         icon.ContextMenuStrip = menu;
 
+        try { DexReader.PixelStart(Watcher.Bb2Rom()); } catch { }                   // the pixel sprites, once
+        try { DexReader.SpriteStart("5"); if (Directory.Exists(DexReader.SpriteDir("3d"))) DexReader.SpriteStart("3d"); } catch { }   // every Pokédex sprite, once, so they work offline
         Log.Write("tray started v" + AppInfo.Version + "; auto-patch " + (settings.AutoPatch ? "on" : "off") + ", runs folder " + Paths.Runs);
         if (justUpdated)
             Notify("Weshonator 3000 updated", "You're now on version " + AppInfo.Version + ".");
-        else if (settings.AutoPatch)
-            Notify("Weshonator 3000 is watching souldew",
-                   "New Volt White 2 Redux runs get their special encounters randomized automatically.");
+        else
+            Notify("Weshonator 3000 is running", "It's in the tray – click the icon to open it.");
         timer = new System.Threading.Timer(delegate { Scan(); }, null, 2000, 3000);
         try { SoulLink.Start(); } catch (Exception e) { Log.Write("soullink start failed: " + e.Message); }
         updateTimer = new System.Threading.Timer(delegate { CheckForUpdates(false); }, null, 15000, 6 * 3600 * 1000);
@@ -1229,7 +1237,7 @@ static partial class Watcher
         { "pokemon-white-2", "White 2" }, { "pokemon-x", "X" }, { "pokemon-y", "Y" }, { "pokemon-omega-ruby", "Omega Ruby" }, { "pokemon-alpha-sapphire", "Alpha Sapphire" }, { "pokemon-sun", "Sun" },
         { "pokemon-moon", "Moon" }, { "pokemon-ultra-sun", "Ultra Sun" }, { "pokemon-ultra-moon", "Ultra Moon" } };
 
-    class RunInfo { public string Id, Dir, Name, Game, Slot, Rom, Log, GameId, Base, Lib, Chain; public DateTime Active; public bool Own, Vw2; }
+    class RunInfo { public string Id, Dir, Name, Game, Slot, Rom, Log, GameId, Base, Lib, Chain; public DateTime Active; public bool Own, Vw2; public string Hack; }
 
     // this player's runs of a game the Pokédex can read, most recently played first
     public static bool RunExists(string id) { return Runs().Any(x => x.Id == id); }
@@ -1268,8 +1276,8 @@ static partial class Watcher
                     Id = Path.GetFileName(dir), Dir = dir, Slot = slot, Rom = Path.Combine(dir, rom), Own = own,
                     Log = log == null ? null : Path.Combine(dir, log),
                     Name = (Get(run, "name") as string) ?? Path.GetFileName(dir),
-                    Game = hack == "volt-white-2-redux" ? "Volt White 2 Redux" : "Pokémon " + GameNames[gameId],
-                    GameId = gameId, Vw2 = hack == "volt-white-2-redux", Base = Get(run, "base") as string, Lib = Get(run, "lib") as string,
+                    Game = hack == "volt-white-2-redux" ? "Volt White 2 Redux" : hack == Gen5Code.BoundlessId ? Gen5Code.BoundlessName : "Pokémon " + GameNames[gameId],
+                    GameId = gameId, Vw2 = hack == "volt-white-2-redux", Hack = hack, Base = Get(run, "base") as string, Lib = Get(run, "lib") as string,
                     Chain = Get(run, "chain") as string, Active = active });
             }
             catch { }                                              // half-written run: skip
@@ -1301,6 +1309,7 @@ static partial class Watcher
             if (g == null) return Err("That game isn't in the library.");
             picked = LibPath(g);
             if (Get(g, "vw2") is bool && (bool)g["vw2"]) kind = "vw2";
+            if ((Get(g, "hack") as string) == Gen5Code.BoundlessId) kind = "bb2";
         }
         else picked = PickFile("New run – pick the game's ROM (.nds) – Weshonator 3000", "DS games (*.nds)|*.nds");
         if (picked == null) return Json.Serialize(new Dictionary<string, object> { { "cancelled", true } });
@@ -1309,12 +1318,13 @@ static partial class Watcher
             string code;
             using (FileStream f = File.OpenRead(picked)) { byte[] h = new byte[16]; f.Read(h, 0, 16); code = Encoding.ASCII.GetString(h, 12, 3); }
             Dictionary<string, string> ids = new Dictionary<string, string> {
-                { "IRB", "pokemon-black" }, { "IRA", "pokemon-white" }, { "IRE", "pokemon-black-2" }, { "IRD", "pokemon-white-2" } };
-            if (!ids.ContainsKey(code)) return Err("That's not Pokémon Black, White, Black 2, White 2 or Volt White 2 Redux (game code " + code + ").");
+                { "IRB", "pokemon-black" }, { "IRA", "pokemon-white" }, { "IRE", "pokemon-black-2" }, { "IRD", "pokemon-white-2" }, { "IMW", "pokemon-black-2" } };
+            if (!ids.ContainsKey(code)) return Err("That's not Pokémon Black, White, Black 2, White 2, Volt White 2 Redux or Boundless Black 2 (game code " + code + ").");
+            bool bb2 = Gen5Code.Boundless(code);                    // Boundless Black 2: played as it is (no ROM patches – its code is its own)
             if (kind == "vw2" && code != "IRD") return Err("That ROM isn't Volt White 2 Redux (it's a different game, code " + code + ").");
             bool vw2 = code == "IRD" && (kind == "vw2" || Patcher.LooksLikeVw2(picked) || Regex.IsMatch(Path.GetFileName(picked), "volt|redux", RegexOptions.IgnoreCase));
             name = (name ?? "").Trim();
-            if (name.Length == 0) name = (vw2 ? "Volt White 2 Redux" : "Pokémon " + GameNames[ids[code]]) + " – " + DateTime.Now.ToString("d MMM yyyy");
+            if (name.Length == 0) name = (vw2 ? "Volt White 2 Redux" : bb2 ? Gen5Code.BoundlessName : "Pokémon " + GameNames[ids[code]]) + " – " + DateTime.Now.ToString("d MMM yyyy");
             if (name.Length > 60) name = name.Substring(0, 60);
             string id;
             using (RandomNumberGenerator r = RandomNumberGenerator.Create()) { byte[] b = new byte[4]; r.GetBytes(b); id = "w" + BitConverter.ToString(b).Replace("-", "").ToLowerInvariant(); }
@@ -1326,16 +1336,36 @@ static partial class Watcher
             List<string> notes = new List<string>();
             Settings s = Settings.Load();
             string msg;
-            if (vw2 && s.AutoPatch) { if (Patcher.PatchFile(rom, s, out msg)) notes.Add(msg); else notes.Add("not randomized: " + msg); }
-            if (!vw2 && s.RomAny && RomPatcher.Patch(rom, s.RomFriendship, s.RomFastEggs, s.RomRareCandies, false, out msg)) notes.Add(msg);
+            // the run's own options (New run → the game's section + Quality of life): "friendship,eggs,candies" go into the ROM;
+            // Volt White 2 Redux's encounters with "vwopts" + "legendary,static,starter,gift,egg,screen". Without them (an older
+            // partner's plan) the tray's switches decide, as before
+            string[] ro = (opts ?? "").Split(',');
+            bool own = ro.Contains("vwopts");
+            if (vw2)
+            {
+                Settings v = s;
+                if (own)
+                {
+                    v = new Settings { Kinds = new HashSet<string>(ro.Where(k => k == "legendary" || k == "static" || k == "starter" || k == "gift" || k == "egg")),
+                                       FastEggs = false, StarterScreen = ro.Contains("screen"), RareCandies = ro.Contains("candies"), MaxFriendship = false };
+                }
+                if ((own || s.AutoPatch) && (v.Kinds.Count > 0 || v.RareCandies))
+                { if (Patcher.PatchFile(rom, v, out msg)) notes.Add(msg); else notes.Add("not randomized: " + msg); }
+            }
+            bool fr = opts != null ? ro.Contains("friendship") : s.RomFriendship, eggs = opts != null ? ro.Contains("eggs") : s.RomFastEggs;
+            bool candies = !vw2 && (opts != null ? ro.Contains("candies") : s.RomRareCandies);
+            if (opts == null && !(!vw2 && !bb2 && s.RomAny)) fr = eggs = candies = false;
+            if ((fr || eggs || candies) && RomPatcher.Patch(rom, fr, eggs, candies, false, out msg)) notes.Add(msg);
             if (opts != null)
             {   // the run's in-game switches (as a 3DS run's extras): kept set while playing / applied when the game starts
                 string[] o = opts.Split(',');
+                RomPatcher.SetRomOpts(dir, opts);                   // its ROM extras, for a partner's run or a new attempt
                 RomPatcher.SetRunSwitch(dir, "battleset", o.Contains("set")); RomPatcher.SetRunSwitch(dir, "textfast", o.Contains("fast"));
                 RomPatcher.SetRunSwitch(dir, "lowexp", o.Contains("exp"));
             }
             Dictionary<string, object> game = new Dictionary<string, object> { { "id", ids[code] } };
             if (vw2) game["hackId"] = "volt-white-2-redux";
+            if (bb2) game["hackId"] = Gen5Code.BoundlessId;
             File.WriteAllText(Path.Combine(dir, "run.json"), Json.Serialize(new Dictionary<string, object> {
                 { "weshonator", 1 }, { "name", name }, { "game", game }, { "created", DateTime.UtcNow.ToString("o") },
                 { "source", Path.GetFileName(picked) }, { "lib", lib }, { "chain", chain },
@@ -1526,6 +1556,14 @@ static partial class Watcher
                     if (line.StartsWith("- ")) { if (items != null) items.Add(line.Substring(2).Trim()); continue; }
                     if (line.Trim().Length == 0) continue;
                     if (name != null && items.Count > 0) shops.Add(new object[] { name, items });
+                    // older Boundless Black 2 runs: "Shop 7: TM65, TM12, …" on one line
+                    System.Text.RegularExpressions.Match one = System.Text.RegularExpressions.Regex.Match(line, @"^(Shop \d+): (.+)$");
+                    if (one.Success)
+                    {
+                        shops.Add(new object[] { Bb2Randomizer.ShopName(int.Parse(one.Groups[1].Value.Substring(5))), one.Groups[2].Value.Split(new[] { ", " }, StringSplitOptions.None).ToList() });
+                        name = null; items = null;
+                        continue;
+                    }
                     name = line.Trim(); items = new List<string>();
                 }
                 if (name != null && items.Count > 0) shops.Add(new object[] { name, items });
@@ -2093,7 +2131,9 @@ static class Patcher
         catch { return false; }
     }
 
-    public static bool PatchFile(string path, Settings settings, out string message)
+    public static bool PatchFile(string path, Settings settings, out string message) { return PatchFile(path, settings, out message, null); }
+    // seed: a randomizer run's own seed (the same seed gives the same specials), else a new one
+    public static bool PatchFile(string path, Settings settings, out string message, int? seed)
     {
         LoadData();
         byte[] rom;
@@ -2128,7 +2168,7 @@ static class Patcher
         }
 
         List<Enc> chosen = encounters.Where(e => settings.Kinds.Contains(e.Kind)).ToList();
-        Random rng = new Random(Guid.NewGuid().GetHashCode());
+        Random rng = new Random(seed ?? Guid.NewGuid().GetHashCode());
         Dictionary<string, int> picks = Pick(chosen, where, rng);
         Dictionary<int, byte[]> changes = new Dictionary<int, byte[]>();
         foreach (Enc e in chosen)
@@ -2258,15 +2298,17 @@ static class Patcher
 
     // Starter screen pictures + colours (a/2/0/2): files 12-14 pictures, 0/2/4 palettes, 1/3/5 darkened palettes.
     // Copies each new starter's front picture (a/0/0/4, file species*20) and colours (species*20+18), in place.
-    static Dictionary<int, byte[]> StarterGraphics(byte[] rom, Nds nds, int[] starters)
+    // pictureGroup: the a/0/0/4 group of a species (default species*20; Boundless Black 2 has its later species elsewhere)
+    internal static Dictionary<int, byte[]> StarterGraphics(byte[] rom, Nds nds, int[] starters, Func<int, int> pictureGroup = null)
     {
         int[] pokes = nds.NarcMembers("a/0/0/4"), screen = nds.NarcMembers("a/2/0/2");
         Dictionary<int, byte[]> changes = new Dictionary<int, byte[]>();
         for (int slot = 0; slot < 3; slot++)
         {
-            int sp = starters[slot];
-            int ps = pokes[2 * (sp * 20)], pe = pokes[2 * (sp * 20) + 1];
-            int cs = pokes[2 * (sp * 20 + 18)], ce = pokes[2 * (sp * 20 + 18) + 1];
+            int sp = starters[slot], gi = pictureGroup != null ? pictureGroup(sp) : sp * 20;
+            if (gi < 0 || 2 * (gi + 18) + 1 >= pokes.Length) return null;
+            int ps = pokes[2 * gi], pe = pokes[2 * gi + 1];
+            int cs = pokes[2 * (gi + 18)], ce = pokes[2 * (gi + 18) + 1];
             byte[] packed = new byte[pe - ps];
             Array.Copy(rom, ps, packed, 0, packed.Length);
             byte[] pic = Lz.Decompress(packed);
@@ -2407,7 +2449,8 @@ static class ItemGift
     public static Dictionary<int, byte[]> BuildForGame(byte[] rom, int item, int amount, out string why)
     {
         string code = Encoding.ASCII.GetString(rom, 0x0C, 3);
-        string narc = code == "IRA" || code == "IRB" ? "a/0/5/7" : code == "IRE" || code == "IRD" ? "a/0/5/6" : null;
+        // Boundless Black 2 (IMW) keeps Black 2's starter script (854 of a/0/5/6, same hook – checked in v1.0.9)
+        string narc = code == "IRA" || code == "IRB" ? "a/0/5/7" : code == "IRE" || code == "IRD" || code == "IMW" ? "a/0/5/6" : null;
         int script = narc == "a/0/5/7" ? 782 : 854;
         why = null;
         if (narc == null) { why = "not Black/White or Black 2/White 2"; return null; }
@@ -2465,10 +2508,28 @@ static class ItemGift
         for (int i = 0; i < 6; i++) ns[Hook + i] = jump[i];
         blobs[Script] = ns.ToArray();
 
-        byte[] newNarc = RebuildNarc(narc, blobs);
-        int used = Math.Max(nds.MaxFatEnd(), BitConverter.ToInt32(rom, 0x80));
-        int newStart = (used + 0x1FF) & ~0x1FF, newEnd = newStart + newNarc.Length;
-        if ((long)newEnd > (128L * 1024) << rom[0x14]) return null;
+        return Place(rom, fid, RebuildNarc(narc, blobs));
+    }
+
+    // puts a file's new contents (data) in place of file fid: where it is if it fits, else after the last used byte – but before a
+    // DSi-enhanced ROM's DSi part. Returns the writes (data, FAT entry, used size, header CRC), or null if there's no room.
+    public static Dictionary<int, byte[]> Place(byte[] rom, int fid, byte[] newNarc)
+    {
+        Nds nds = new Nds(rom);
+        int start = nds.FatStart(fid), end = nds.FatEnd(fid);
+        // DSi-enhanced ROMs (Black 2 / White 2 and their hacks) have a DSi part from 0x90 × 512 KB on, which a DS can't read:
+        // the archive has to end before it (Boundless Black 2: 0x1DB00000, right after the used size – moved there, scripts
+        // past that line couldn't be read and the game froze at Bianca and in the intro)
+        int twl = (rom[0x12] & 2) != 0 ? BitConverter.ToUInt16(rom, 0x90) * 0x80000 : 0;
+        long limit = twl > 0 ? twl : (128L * 1024) << rom[0x14];
+        int newStart, newEnd;
+        if (FitsInPlace(rom, nds, start, end, newNarc.Length, twl)) { newStart = start; newEnd = start + newNarc.Length; }
+        else
+        {
+            int used = Math.Max(nds.MaxFatEnd(), BitConverter.ToInt32(rom, 0x80));
+            newStart = (used + 0x1FF) & ~0x1FF; newEnd = newStart + newNarc.Length;
+            if (newEnd > limit) return null;
+        }
 
         Dictionary<int, byte[]> w = new Dictionary<int, byte[]>();
         w[newStart] = newNarc;
@@ -2485,7 +2546,23 @@ static class ItemGift
         return w;
     }
 
-    static byte[] RebuildNarc(byte[] narc, List<byte[]> members)
+    // the grown archive fits where it is: no file or header part starts before its new end (the gap up to the next file
+    // is padding or, in hacks, leftovers of an older file that nothing points at)
+    static bool FitsInPlace(byte[] rom, Nds nds, int start, int end, int len, int twl)
+    {
+        int newEnd = start + len;
+        if (newEnd <= end) return true;
+        if (newEnd > rom.Length) return false;
+        List<int> starts = new List<int>();
+        int files = BitConverter.ToInt32(rom, 0x4C) / 8;
+        for (int i = 0; i < files; i++) starts.Add(nds.FatStart(i));
+        foreach (int h in new[] { 0x20, 0x30, 0x40, 0x48, 0x50, 0x58, 0x68 }) starts.Add(BitConverter.ToInt32(rom, h));
+        if (twl > 0) { starts.Add(twl); foreach (int h in new[] { 0x1C0, 0x1D0, 0x1E8, 0x1F0, 0x1F8 }) starts.Add(BitConverter.ToInt32(rom, h)); }
+        foreach (int s in starts) if (s >= end && s < newEnd) return false;
+        return true;
+    }
+
+    internal static byte[] RebuildNarc(byte[] narc, List<byte[]> members)
     {
         int btafSize = BitConverter.ToInt32(narc, 0x14), btnf = 0x10 + btafSize;
         int btnfLen = BitConverter.ToInt32(narc, btnf + 4);
@@ -2513,7 +2590,7 @@ static class ItemGift
         return out_.ToArray();
     }
 
-    static int Crc16(byte[] b)
+    internal static int Crc16(byte[] b)
     {
         int crc = 0xFFFF;
         foreach (byte x in b)

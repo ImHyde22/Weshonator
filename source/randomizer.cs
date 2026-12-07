@@ -83,14 +83,15 @@ static partial class Watcher
                 File.Move(jar + ".part", jar);
                 Log.Write("installed Universal Pokemon Randomizer ZX 4.6.1");
             }
-            // our small front end for it, shipped inside the .exe
-            using (Stream s = typeof(Watcher).Assembly.GetManifestResourceStream("WeshUpr.class"))
-            {
-                if (s == null) throw new InvalidDataException("WeshUpr.class missing from the app");
-                byte[] b = new byte[s.Length]; s.Read(b, 0, b.Length);
-                string cls = Path.Combine(ToolDir, "WeshUpr.class");
-                if (!File.Exists(cls) || !File.ReadAllBytes(cls).SequenceEqual(b)) File.WriteAllBytes(cls, b);
-            }
+            // our small front end for it (+ its hack-safe Gen 5 handler), shipped inside the .exe
+            foreach (string name in new[] { "WeshUpr.class", "WeshGen5.class" })
+                using (Stream s = typeof(Watcher).Assembly.GetManifestResourceStream(name))
+                {
+                    if (s == null) throw new InvalidDataException(name + " missing from the app");
+                    byte[] b = new byte[s.Length]; s.Read(b, 0, b.Length);
+                    string cls = Path.Combine(ToolDir, name);
+                    if (!File.Exists(cls) || !File.ReadAllBytes(cls).SequenceEqual(b)) File.WriteAllBytes(cls, b);
+                }
             toolState = "";
         }
     }
@@ -110,7 +111,9 @@ static partial class Watcher
         { "IRB", new GameKind { Id = "pokemon-black", Name = "Pokémon Black", Ds = true, Art = "DS|Pokemon - Black Version (USA, Europe) (NDSi Enhanced)" } },
         { "IRA", new GameKind { Id = "pokemon-white", Name = "Pokémon White", Ds = true, Art = "DS|Pokemon - White Version (USA, Europe) (NDSi Enhanced)" } },
         { "IRE", new GameKind { Id = "pokemon-black-2", Name = "Pokémon Black 2", Ds = true, Art = "DS|Pokemon - Black Version 2 (USA, Europe) (NDSi Enhanced)" } },
-        { "IRD", new GameKind { Id = "pokemon-white-2", Name = "Pokémon White 2", Ds = true, Art = "DS|Pokemon - White Version 2 (USA, Europe) (NDSi Enhanced)" } } };
+        { "IRD", new GameKind { Id = "pokemon-white-2", Name = "Pokémon White 2", Ds = true, Art = "DS|Pokemon - White Version 2 (USA, Europe) (NDSi Enhanced)" } },
+        // Boundless Black 2 (a Black 2 hack with its own game code): played as it is – the randomizer can't read its tables yet
+        { "IMW", new GameKind { Id = "pokemon-black-2", Name = Gen5Code.BoundlessName, Ds = true } } };
 
     static string LibFile { get { return Path.Combine(LibDir, "library.json"); } }
     static List<Dictionary<string, object>> LibLoad()
@@ -126,7 +129,11 @@ static partial class Watcher
         File.Delete(LibFile + ".tmp");
     }
     static Dictionary<string, object> LibGet(string id) { return LibLoad().FirstOrDefault(g => (g["id"] as string) == id); }
+    // the hack a library game is (null = the game itself); entries from before "hack" only say vw2
+    static string LibHack(Dictionary<string, object> g) { return (Get(g, "hack") as string) ?? (Get(g, "vw2") is bool && (bool)g["vw2"] ? "volt-white-2-redux" : null); }
     static string LibPath(Dictionary<string, object> g) { return Path.Combine(LibDir, (string)g["file"]); }
+    // a Boundless Black 2 in the library (for its pixel sprites), or null
+    public static string Bb2Rom() { Dictionary<string, object> g = LibLoad().FirstOrDefault(x => LibHack(x) == "boundless-black-2" && File.Exists(LibPath(x))); return g != null ? LibPath(g) : null; }
 
     public static string Library()
     {
@@ -172,12 +179,13 @@ static partial class Watcher
         if (picked == null) return Json.Serialize(new Dictionary<string, object> { { "cancelled", true } });
         try
         {
-            GameKind kind; string tid = null, ext; long start = 0, size = 0; bool vw2 = false;
+            GameKind kind; string tid = null, ext; long start = 0, size = 0; bool vw2 = false, bb2 = false;
             if (picked.EndsWith(".nds", StringComparison.OrdinalIgnoreCase))
             {
                 string code;
                 using (FileStream f = File.OpenRead(picked)) { byte[] h = new byte[16]; f.Read(h, 0, 16); code = Encoding.ASCII.GetString(h, 12, 3); }
-                if (!DsCodes.TryGetValue(code, out kind)) return Err("That's not Pokémon Black, White, Black 2, White 2 or Volt White 2 Redux (game code " + code + ").");
+                if (!DsCodes.TryGetValue(code, out kind)) return Err("That's not Pokémon Black, White, Black 2, White 2, Volt White 2 Redux or Boundless Black 2 (game code " + code + ").");
+                bb2 = Gen5Code.Boundless(code);
                 vw2 = code == "IRD" && (Patcher.LooksLikeVw2(picked) || Regex.IsMatch(Path.GetFileName(picked), "volt|redux", RegexOptions.IgnoreCase));
                 ext = ".nds";
             }
@@ -189,7 +197,7 @@ static partial class Watcher
                     return Err("That's not a Pokémon game Weshonator knows (title " + tid + ").");
                 ext = ".cxi";
             }
-            string id = vw2 ? "volt-white-2-redux" : kind.Id;
+            string id = vw2 ? "volt-white-2-redux" : bb2 ? Gen5Code.BoundlessId : kind.Id;
             string name = vw2 ? "Volt White 2 Redux" : kind.Name;
             Directory.CreateDirectory(LibDir);
             string dest = Path.Combine(LibDir, id + ext);
@@ -208,7 +216,7 @@ static partial class Watcher
                 File.Move(dest + ".part", dest);
             }
             finally { libAdding = ""; try { File.Delete(dest + ".part"); } catch { } }
-            try
+            if (kind.Art != null) try
             {   // box art from libretro-thumbnails (best effort)
                 string[] a = kind.Art.Split('|');
                 string repo = a[0] == "3DS" ? "Nintendo_-_Nintendo_3DS" : "Nintendo_-_Nintendo_DS";
@@ -217,9 +225,10 @@ static partial class Watcher
             catch (Exception e) { Log.Write("box art for " + id + ": " + e.Message); }
             List<Dictionary<string, object>> l = LibLoad().Where(g => (g["id"] as string) != id).ToList();
             l.Add(new Dictionary<string, object> { { "id", id }, { "game", kind.Id }, { "name", name }, { "file", id + ext }, { "titleId", tid },
-                                                   { "ds", kind.Ds }, { "vw2", vw2 }, { "source", Path.GetFileName(picked) }, { "added", DateTime.UtcNow.ToString("o") } });
+                                                   { "ds", kind.Ds }, { "vw2", vw2 }, { "hack", bb2 ? Gen5Code.BoundlessId : vw2 ? "volt-white-2-redux" : null }, { "source", Path.GetFileName(picked) }, { "added", DateTime.UtcNow.ToString("o") } });
             LibSave(l);
             Log.Write("library: added " + name + " from " + picked);
+            if (bb2) try { DexReader.PixelStart(Bb2Rom()); } catch { }              // its pixel sprites, once (DexReader)
             return Json.Serialize(new Dictionary<string, object> { { "ok", true }, { "id", id }, { "name", name } });
         }
         catch (Exception e) { Log.Write("library add failed: " + e); return Err(e.Message); }
@@ -263,7 +272,7 @@ static partial class Watcher
             Dictionary<string, object> req = Json.Deserialize<Dictionary<string, object>>(body);
             Dictionary<string, object> g = LibGet(Get(req, "game") as string);
             if (g == null) return Err("Pick a game first.");
-            if ((bool)g["ds"]) return Err("DS games use the classic new-run flow for now.");
+            bool ds = (bool)g["ds"], vw2 = Get(g, "vw2") is bool && (bool)g["vw2"];
             string name = ((Get(req, "name") as string) ?? "").Trim();
             if (name.Length == 0) name = (string)g["name"] + " – " + DateTime.Now.ToString("d MMM yyyy");
             if (name.Length > 60) name = name.Substring(0, 60);
@@ -273,17 +282,28 @@ static partial class Watcher
             using (RandomNumberGenerator r = RandomNumberGenerator.Create()) { byte[] b = new byte[4]; r.GetBytes(b); id = "w" + BitConverter.ToString(b).Replace("-", "").ToLowerInvariant(); }
             string dir = Path.Combine(Paths.OwnRuns, id);
             Directory.CreateDirectory(dir);
+            // a DS game is randomized into the run's own copy of the ROM (the base game is copied first, so the run is
+            // listed while it builds); a 3DS game plays the library's game with the changed files laid over it
+            string rom = LibPath(g);
+            Dictionary<string, object> game = new Dictionary<string, object> { { "id", g["game"] } };
+            if (ds)
+            {
+                rom = new string(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c).ToArray()) + ".nds";
+                File.Copy(LibPath(g), Path.Combine(dir, rom));
+                if (LibHack(g) != null) game["hackId"] = LibHack(g);          // Volt White 2 Redux, Boundless Black 2
+            }
             Dictionary<string, object> run = new Dictionary<string, object> {
-                { "weshonator", 1 }, { "name", name }, { "game", new Dictionary<string, object> { { "id", g["game"] } } },
+                { "weshonator", 1 }, { "name", name }, { "game", game },
                 { "created", DateTime.UtcNow.ToString("o") }, { "base", g["id"] }, { "mode", (Get(req, "mode") as string) == "soullink" ? "soullink" : "solo" },
                 { "rando", new Dictionary<string, object> { { "seed", seed.ToString() }, { "seedMode", (Get(req, "seedMode") as string) == "same" ? "same" : "unique" }, { "upr", Get(req, "upr") ?? new Dictionary<string, object>() },
                                                             { "tweaks", Get(req, "tweaks") ?? new object[0] }, { "extras", Get(req, "extras") ?? new Dictionary<string, object>() } } },
                 { "build", "building" }, { "chain", Get(req, "chain") as string },
-                { "outputs", new Dictionary<string, object> { { "p1", new Dictionary<string, object> { { "rom", LibPath(g) }, { "log", "spoiler.txt" } } } } } };
+                { "outputs", new Dictionary<string, object> { { "p1", new Dictionary<string, object> { { "rom", rom }, { "log", "spoiler.txt" } } } } } };
+            if (ds) run["lib"] = g["id"];
             WriteRun(dir, run);
-            string introId = Get(req, "introId") as string;
-            bool intro = introId != null ? introId != "" && IntroApply((string)g["id"], id, null, introId)
-                                         : Get(req, "intro") is bool && (bool)req["intro"] && IntroApply((string)g["id"], id, null);
+            string introId = Get(req, "introId") as string, romFile = ds ? Path.Combine(dir, rom) : null;
+            bool intro = introId != null ? introId != "" && IntroApply((string)g["id"], id, romFile, introId)
+                                         : Get(req, "intro") is bool && (bool)req["intro"] && IntroApply((string)g["id"], id, romFile);
             StartBuild(id);
             return Json.Serialize(new Dictionary<string, object> { { "ok", true }, { "id", id }, { "name", name }, { "intro", intro } });
         }
@@ -305,7 +325,8 @@ static partial class Watcher
             string mode = rando != null && (Get(rando, "seedMode") as string) == "same" ? "same" : "unique";
             Dictionary<string, object> p = new Dictionary<string, object> {
                 { "game", g == null ? null : g["game"] }, { "titleId", g == null ? null : Get(g, "titleId") }, { "gameName", g == null ? r.Name : g["name"] },
-                { "runName", Regex.Replace(r.Name, @"\s+#\d+$", "") }, { "ds", rando == null }, { "seedMode", mode }, { "attempt", l.Attempt }, { "pair", l.Pair } };
+                { "runName", Regex.Replace(r.Name, @"\s+#\d+$", "") }, { "ds", rando == null }, { "seedMode", mode }, { "attempt", l.Attempt }, { "pair", l.Pair },
+                { "vw2", g != null && Get(g, "vw2") is bool && (bool)g["vw2"] }, { "hack", g == null ? null : LibHack(g) } };
             if (replaces != null) p["replaces"] = replaces;
             if (rando != null)
             {
@@ -328,8 +349,14 @@ static partial class Watcher
             if (p == null) return Err(pair != null ? "This run's settings haven't arrived yet – try again in a moment." : "There's no new run to follow in this room (any more).");
             pair = Friends.PlanPair(p);
             string kind = Get(p, "game") as string, tid = Convert.ToString(Get(p, "titleId"));
-            Dictionary<string, object> g = LibLoad().Where(x => File.Exists(LibPath(x))).FirstOrDefault(x => kind != null && (x["game"] as string) == kind)
-                                           ?? LibLoad().Where(x => File.Exists(LibPath(x))).FirstOrDefault(x => !string.IsNullOrEmpty(tid) && Convert.ToString(Get(x, "titleId")) == tid);
+            bool hack = Get(p, "vw2") is bool && (bool)p["vw2"];           // Volt White 2 Redux and White 2 are both "pokemon-white-2"
+            List<Dictionary<string, object>> have = LibLoad().Where(x => File.Exists(LibPath(x))).ToList();
+            // the exact game: Black 2, Boundless Black 2 and the hacks all say "pokemon-black-2"/"-white-2" – never one for another.
+            // A plan from an older Weshonator has no "hack": its vw2 flag and the game's name tell
+            string want = p.ContainsKey("hack") ? Get(p, "hack") as string : hack ? "volt-white-2-redux"
+                        : (Get(p, "gameName") as string) == Gen5Code.BoundlessName ? Gen5Code.BoundlessId : null;
+            Dictionary<string, object> g = have.FirstOrDefault(x => kind != null && (x["game"] as string) == kind && LibHack(x) == want)
+                ?? (want == null ? have.FirstOrDefault(x => !string.IsNullOrEmpty(tid) && Convert.ToString(Get(x, "titleId")) == tid && LibHack(x) == null) : null);
             if (g == null) return Err("You need " + (Get(p, "gameName") ?? "their game") + " in your library first – add it under ＋ New run, then build again.");
             if (Friends.MyRoomRun(roomId, pair) != null) return Err("You have your run of this one already.");
             string rep = Get(p, "replaces") as string, old = rep == null ? null : Friends.MyRoomRun(roomId, rep);   // a restart: my run of the attempt before
@@ -340,7 +367,6 @@ static partial class Watcher
             if (Get(p, "ds") is bool && (bool)p["ds"]) res = NewRun(name, null, (string)g["id"], null, null, Get(p, "dsOpts") as string);
             else
             {
-                if ((bool)g["ds"]) return Err("Your copy of " + g["name"] + " is a DS game – theirs was randomized for 3DS.");
                 res = RandoNew(Json.Serialize(new Dictionary<string, object> { { "game", g["id"] }, { "mode", "soullink" }, { "name", name },
                     { "seed", (Get(p, "seedMode") as string) == "same" ? Get(p, "seed") : null }, { "seedMode", Get(p, "seedMode") },
                     { "upr", Get(p, "upr") }, { "tweaks", Get(p, "tweaks") }, { "extras", Get(p, "extras") } }));
@@ -405,8 +431,9 @@ static partial class Watcher
 
     static bool Played(string runId)
     {
-        string sd = Path.Combine(Paths.Home, "3ds", runId, "Azahar", "sdmc", "Nintendo 3DS");
-        return Directory.Exists(sd) && Directory.GetFiles(sd, "main", SearchOption.AllDirectories).Any();
+        string sd = Path.Combine(Paths.Home, "3ds", runId, "Azahar", "sdmc", "Nintendo 3DS"), own = Path.Combine(Paths.OwnRuns, runId);
+        return (Directory.Exists(sd) && Directory.GetFiles(sd, "main", SearchOption.AllDirectories).Any()) ||
+               (Directory.Exists(own) && Directory.GetFiles(own, "*.sav").Any());     // a DS run: the save next to its ROM
     }
 
     static readonly Dictionary<string, string> building = new Dictionary<string, string>();   // run -> what it's doing
@@ -421,12 +448,33 @@ static partial class Watcher
             try
             {
                 Dictionary<string, object> run = ReadRun(dir);
-                lock (building) building[runId] = "Getting the randomizer ready…";
-                InstallTools();                                   // downloads only the first time; refreshes WeshUpr.class
                 Dictionary<string, object> g = LibGet(run["base"] as string);
                 if (g == null) throw new InvalidDataException("the game isn't in the library any more");
                 Dictionary<string, object> rando = (Dictionary<string, object>)run["rando"];
                 string seed = (string)rando["seed"];
+                if ((Get(g, "hack") as string) == Gen5Code.BoundlessId)
+                {   // Boundless Black 2: Weshonator's own randomizer (UPR can't read the hack), then the usual DS finish
+                    lock (building) building[runId] = "Randomizing…";
+                    string bt = Path.Combine(dir, "build.nds"), blog = Path.Combine(dir, "spoiler.txt");
+                    Stopwatch bw = Stopwatch.StartNew();
+                    File.Copy(LibPath(g), bt, true);
+                    // the game tweaks ride along as "t_NAME": true (FASTEST_TEXT → t_FASTEST_TEXT)
+                    Dictionary<string, object> bupr = new Dictionary<string, object>(Get(rando, "upr") as Dictionary<string, object> ?? new Dictionary<string, object>());
+                    object[] btw = Get(rando, "tweaks") as object[] ?? (Get(rando, "tweaks") as System.Collections.ArrayList ?? new System.Collections.ArrayList()).ToArray();
+                    foreach (object t in btw) if (t != null) bupr["t_" + Convert.ToString(t)] = true;
+                    string sum = Bb2Randomizer.Run(bt, bupr, long.Parse(seed), blog);
+                    Log.Write("run " + runId + ": " + sum);
+                    if (File.Exists(blog))
+                        starters.AddRange(File.ReadAllLines(blog).Select(l => Regex.Match(l, @"^\s*Set starter (\d) to (.+)$")).Where(mt => mt.Success)
+                                          .OrderBy(mt => mt.Groups[1].Value).Select(mt => mt.Groups[2].Value.Trim()));
+                    lock (building) building[runId] = "Finishing…";
+                    FinishDs(runId, dir, run, g, rando, bt, blog, starters);
+                    state = "ready";
+                    Log.Write("run " + runId + " randomized in " + bw.ElapsedMilliseconds + " ms (seed " + seed + ")");
+                    goto record;                                  // past the UPR build, to recording the result
+                }
+                lock (building) building[runId] = "Getting the randomizer ready…";
+                InstallTools();                                   // downloads only the first time; refreshes WeshUpr.class
                 // settings file: UPR fields + misc tweaks
                 StringBuilder props = new StringBuilder("# Weshonator → UPR ZX settings\n");
                 Dictionary<string, object> upr = Get(rando, "upr") as Dictionary<string, object> ?? new Dictionary<string, object>();
@@ -438,10 +486,12 @@ static partial class Watcher
                 string propsFile = Path.Combine(dir, "settings.properties");
                 File.WriteAllText(propsFile, props.ToString(), new UTF8Encoding(false));
 
-                string tid = (string)g["titleId"];
-                string mods = ModsDir(runId, tid), tmp = Path.Combine(dir, "build");
+                bool ds = (bool)g["ds"];                          // DS: one randomized .nds; 3DS: a LayeredFS folder
+                string tid = ds ? null : (string)g["titleId"];
+                string mods = ds ? null : ModsDir(runId, tid), tmp = Path.Combine(dir, ds ? "build.nds" : "build");
                 string work = Path.Combine(dir, "work");
                 foreach (string x in new[] { tmp, work }) if (Directory.Exists(x)) Directory.Delete(x, true);
+                if (File.Exists(tmp)) File.Delete(tmp);
                 Directory.CreateDirectory(work);
                 // UPR keeps its temp files next to its jar: each build gets its own copy (1 MB), so builds can run side by side
                 File.Copy(Path.Combine(ToolDir, "PokeRandoZX.jar"), Path.Combine(work, "PokeRandoZX.jar"));
@@ -466,25 +516,29 @@ static partial class Watcher
                         throw new InvalidDataException("the randomizer failed: " + err);
                     }
                 }
-                // the randomizer writes <tmp>\<title id>\ (code.bin + romfs\…): move it where the 3DS core looks
-                string built = Path.Combine(tmp, tid);
-                if (!Directory.Exists(built)) throw new InvalidDataException("the randomizer wrote no files");
                 lock (building) building[runId] = "Finishing…";
-                Dictionary<string, object> extras = Get(rando, "extras") as Dictionary<string, object> ?? new Dictionary<string, object>();
-                bool fr = Get(extras, "friendship") is bool && (bool)extras["friendship"], eggs = Get(extras, "fastEggs") is bool && (bool)extras["fastEggs"];
-                if (fr || eggs)
+                if (ds) { FinishDs(runId, dir, run, g, rando, tmp, log, starters); try { Directory.Delete(work, true); } catch { } }
+                else
                 {
-                    string m;
-                    if (RomPatcher.PatchMods(LibPath(g), Path.Combine(built, "romfs"), fr, eggs, out m)) Log.Write("run " + runId + ": " + m);
-                    else Log.Write("run " + runId + ": extras not applied: " + m);
+                    // the randomizer writes <tmp>\<title id>\ (code.bin + romfs\…): move it where the 3DS core looks
+                    string built = Path.Combine(tmp, tid);
+                    if (!Directory.Exists(built)) throw new InvalidDataException("the randomizer wrote no files");
+                    Dictionary<string, object> extras = Get(rando, "extras") as Dictionary<string, object> ?? new Dictionary<string, object>();
+                    bool fr = Get(extras, "friendship") is bool && (bool)extras["friendship"], eggs = Get(extras, "fastEggs") is bool && (bool)extras["fastEggs"];
+                    if (fr || eggs)
+                    {
+                        string m;
+                        if (RomPatcher.PatchMods(LibPath(g), Path.Combine(built, "romfs"), fr, eggs, out m)) Log.Write("run " + runId + ": " + m);
+                        else Log.Write("run " + runId + ": extras not applied: " + m);
+                    }
+                    if (Get(extras, "lowExp") is bool && (bool)extras["lowExp"])    // applied when the game starts (switchable in the game)
+                        RomPatcher.SetLowExpWanted(Path.Combine(Paths.Home, "3ds", runId), true);
+                    if (Directory.Exists(mods)) Directory.Delete(mods, true);
+                    Directory.CreateDirectory(Path.GetDirectoryName(mods));
+                    Directory.Move(built, mods);
+                    Directory.Delete(tmp, true);
+                    try { Directory.Delete(work, true); } catch { }
                 }
-                if (Get(extras, "lowExp") is bool && (bool)extras["lowExp"])    // applied when the game starts (switchable in the game)
-                    RomPatcher.SetLowExpWanted(Path.Combine(Paths.Home, "3ds", runId), true);
-                if (Directory.Exists(mods)) Directory.Delete(mods, true);
-                Directory.CreateDirectory(Path.GetDirectoryName(mods));
-                Directory.Move(built, mods);
-                Directory.Delete(tmp, true);
-                try { Directory.Delete(work, true); } catch { }
                 foreach (string line in File.ReadAllLines(log))
                 {
                     Match mt = Regex.Match(line, @"^\s*Set starter \d+ to (.+)$");
@@ -494,6 +548,7 @@ static partial class Watcher
                 Log.Write("run " + runId + " randomized in " + sw.ElapsedMilliseconds + " ms (seed " + seed + ")");
             }
             catch (Exception e) { msg = e.Message; Log.Write("build of run " + runId + " failed: " + e); }
+            record:
             try
             {
                 Dictionary<string, object> run = ReadRun(dir);
@@ -503,6 +558,71 @@ static partial class Watcher
             catch (Exception e) { Log.Write("run " + runId + ": couldn't record the build: " + e.Message); }
             lock (building) building.Remove(runId);
         }) { IsBackground = true, Name = "build " + runId }.Start();
+    }
+
+    // a DS build: the randomized .nds (built) gets Weshonator's parts, then replaces the run's ROM.
+    //   Volt White 2 Redux  its legendaries, statics, gifts, eggs and starters sit in its own scripts, where UPR can't place them
+    //                       (UPR does its wild Pokémon, grottos, trainers, items…): Weshonator's Redux patcher, with the run's seed,
+    //                       for what the game's section turns on (older runs: Starters → starters; Legendaries, statics & gifts → the rest)
+    //   extras              max friendship / fast eggs / 999 Rare Candies into the ROM; Set / Fast / 1 EXP as the run's in-game switches
+    static void FinishDs(string runId, string dir, Dictionary<string, object> run, Dictionary<string, object> g, Dictionary<string, object> rando,
+                         string built, string log, List<string> starters)
+    {
+        if (!File.Exists(built)) throw new InvalidDataException("the randomizer wrote no game");
+        Dictionary<string, object> extras = Get(rando, "extras") as Dictionary<string, object> ?? new Dictionary<string, object>();
+        Dictionary<string, object> upr = Get(rando, "upr") as Dictionary<string, object> ?? new Dictionary<string, object>();
+        Func<string, bool> on = k => Get(extras, k) is bool && (bool)extras[k];
+        Func<string, bool> randomized = k => { string v = Convert.ToString(Get(upr, k)); return !string.IsNullOrEmpty(v) && v != "UNCHANGED"; };
+        Settings mine = Settings.Load();
+        bool vw2 = Get(g, "vw2") is bool && (bool)g["vw2"];
+        string m;
+        // the game's section (New run, at the top): its switches are in the extras; a run made before it (or an older partner's
+        // plan) has none – then Starters / Legendaries & statics and the tray's switches decide, as before
+        bool own = extras.ContainsKey("vwLegendary") || extras.ContainsKey("rareCandies");
+        bool candiesWanted = own ? on("rareCandies") : vw2 ? mine.RareCandies : mine.RomRareCandies;
+        if (vw2)
+        {
+            Settings s = new Settings { Kinds = new HashSet<string>(), FastEggs = !own && mine.FastEggs, StarterScreen = !own || on("vwScreen"), RareCandies = candiesWanted, MaxFriendship = false };
+            if (own)
+            {
+                foreach (KeyValuePair<string, string> k in new Dictionary<string, string> { { "vwLegendary", "legendary" }, { "vwStatic", "static" }, { "vwStarter", "starter" }, { "vwGift", "gift" }, { "vwEgg", "egg" } })
+                    if (on(k.Key)) s.Kinds.Add(k.Value);
+            }
+            else
+            {
+                if (randomized("startersMod")) s.Kinds.Add("starter");
+                if (randomized("staticPokemonMod")) foreach (string k in new[] { "legendary", "static", "gift", "egg" }) s.Kinds.Add(k);
+            }
+            if (s.Kinds.Count > 0 || s.RareCandies)
+            {
+                long seed = long.Parse((string)rando["seed"]);
+                if (Patcher.PatchFile(built, s, out m, (int)(seed ^ (seed >> 32)))) Log.Write("run " + runId + ": " + m);
+                else Log.Write("run " + runId + ": Redux specials not randomized: " + m);
+                string sp = Path.Combine(dir, Path.GetFileNameWithoutExtension(built) + " - Weshonator spoiler.txt");
+                if (File.Exists(sp))
+                {   // into the run's spoiler log; the new starters for the run card
+                    string[] lines = File.ReadAllLines(sp);
+                    File.AppendAllText(log, "\r\n--Volt White 2 Redux: legendaries, statics, gifts, eggs and starters (Weshonator)--\r\n" + string.Join("\r\n", lines.Skip(1)) + "\r\n", new UTF8Encoding(false));
+                    foreach (string l in lines)
+                    {
+                        Match mt = Regex.Match(l, @"^starter\s+\S.*?->\s+(.+?)(\s+\[.*\])?$");
+                        if (mt.Success) starters.Add(mt.Groups[1].Value.Trim());
+                    }
+                    File.Delete(sp);
+                }
+            }
+        }
+        bool fr = on("friendship"), eggs = on("fastEggs"), candies = !vw2 && candiesWanted;
+        if (fr || eggs || candies)
+        {
+            if (RomPatcher.Patch(built, fr, eggs, candies, false, out m)) Log.Write("run " + runId + ": " + m);
+            else Log.Write("run " + runId + ": extras not applied: " + m);
+        }
+        RomPatcher.SetRunSwitch(dir, "battleset", on("battleSet")); RomPatcher.SetRunSwitch(dir, "textfast", on("textFast"));
+        RomPatcher.SetRunSwitch(dir, "lowexp", on("lowExp"));
+        Dictionary<string, object> p1 = (Dictionary<string, object>)((Dictionary<string, object>)run["outputs"])["p1"];
+        File.Copy(built, Path.Combine(dir, (string)p1["rom"]), true);
+        File.Delete(built);
     }
 
     public static string RandoStatus(string runId)
@@ -574,7 +694,7 @@ static partial class Watcher
             Dictionary<string, object> run = ReadRun(r.Dir);
             if (Get(run, "rando") == null) return null;
             Dictionary<string, object> g = LibGet(run["base"] as string);
-            return g == null ? null : ModsDir(r.Id, (string)g["titleId"]);
+            return g == null || (bool)g["ds"] ? null : ModsDir(r.Id, (string)g["titleId"]);      // a DS run's ROM is randomized itself
         }
         catch { return null; }
     }
@@ -654,7 +774,7 @@ static partial class Watcher
     {
         if (!string.IsNullOrEmpty(r.Base)) return r.Base;
         if (!string.IsNullOrEmpty(r.Lib)) return r.Lib;
-        Dictionary<string, object> g = LibLoad().FirstOrDefault(x => (x["game"] as string) == r.GameId && (Get(x, "vw2") is bool && (bool)x["vw2"]) == r.Vw2);
+        Dictionary<string, object> g = LibLoad().FirstOrDefault(x => (x["game"] as string) == r.GameId && LibHack(x) == r.Hack);
         return g == null ? null : (string)g["id"];
     }
 

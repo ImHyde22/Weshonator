@@ -34,7 +34,7 @@ from vw2_species import NAMES, LEGENDARY
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP_NAME = "Weshonator 3000"
-APP_VERSION = "1.34.0"
+APP_VERSION = "1.35.0"
 REPO = "ImHyde22/Weshonator"
 RELEASE_DIR = os.path.join(HERE, "release")
 RELEASE_ASSET = "Weshonator-3000.exe"                     # no spaces: GitHub would rename it
@@ -184,6 +184,7 @@ def build_html(icon_uri, data, dex):
 
 
 WESHUPR_CLASS = os.path.join(HERE, "weshupr", "classes", "WeshUpr.class")
+WESHGEN5_CLASS = os.path.join(HERE, "weshupr", "classes", "WeshGen5.class")   # its hack-safe Gen 5 handler (same source file)
 
 
 def build_weshupr():
@@ -197,7 +198,7 @@ def build_weshupr():
                            capture_output=True, text=True)
         if r.returncode != 0:
             raise SystemExit("javac failed: " + r.stdout + r.stderr)
-    if not os.path.exists(WESHUPR_CLASS):
+    if not os.path.exists(WESHUPR_CLASS) or not os.path.exists(WESHGEN5_CLASS):
         raise SystemExit("weshupr/classes/WeshUpr.class missing (needs a JDK in tools/ once)")
 
 
@@ -217,8 +218,8 @@ def build_exe():
            "/reference:System.Windows.Forms.dll", "/reference:System.Drawing.dll",
            "/reference:System.Web.Extensions.dll", "/reference:System.Management.dll", os.path.join(HERE, "app_launcher.cs"),
            os.path.join(HERE, "dex_reader.cs"), os.path.join(HERE, "save_reader.cs"), os.path.join(HERE, "rom_patcher.cs"),
-           os.path.join(HERE, "save_editor.cs"), os.path.join(HERE, "save_tables.cs"), os.path.join(HERE, "emulator.cs"), os.path.join(HERE, "emulator_input.cs"), os.path.join(HERE, "live_reader.cs"), os.path.join(HERE, "live_reader7.cs"), os.path.join(HERE, "run_tracker.cs"), os.path.join(HERE, "mqtt.cs"), os.path.join(HERE, "ws_server.cs"), os.path.join(HERE, "soullink.cs"), os.path.join(HERE, "friends.cs"), os.path.join(HERE, "fast_sound.cs"), os.path.join(HERE, "ds_music.cs"), os.path.join(HERE, "aac_decoder.cs"), os.path.join(HERE, "gl_context.cs"), os.path.join(HERE, "vk_context.cs"), os.path.join(HERE, "randomizer.cs"),
-           f"/resource:{WESHUPR_CLASS},WeshUpr.class",
+           os.path.join(HERE, "save_editor.cs"), os.path.join(HERE, "save_tables.cs"), os.path.join(HERE, "emulator.cs"), os.path.join(HERE, "emulator_input.cs"), os.path.join(HERE, "live_reader.cs"), os.path.join(HERE, "live_reader7.cs"), os.path.join(HERE, "run_tracker.cs"), os.path.join(HERE, "mqtt.cs"), os.path.join(HERE, "ws_server.cs"), os.path.join(HERE, "soullink.cs"), os.path.join(HERE, "friends.cs"), os.path.join(HERE, "fast_sound.cs"), os.path.join(HERE, "ds_music.cs"), os.path.join(HERE, "aac_decoder.cs"), os.path.join(HERE, "gl_context.cs"), os.path.join(HERE, "vk_context.cs"), os.path.join(HERE, "randomizer.cs"), os.path.join(HERE, "bb2_randomizer.cs"), os.path.join(HERE, "bb2_pokemon.cs"), os.path.join(HERE, "bb2_items.cs"), os.path.join(HERE, "bb2_tweaks.cs"),
+           f"/resource:{WESHUPR_CLASS},WeshUpr.class", f"/resource:{WESHGEN5_CLASS},WeshGen5.class",
            "/reference:System.Numerics.dll", "/reference:Microsoft.VisualBasic.dll", "/reference:System.IO.Compression.dll",
            "/reference:System.IO.Compression.FileSystem.dll", VERSION_CS,
            # the app's own window: WebView2 (Microsoft, from NuGet), packed into the .exe

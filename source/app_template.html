@@ -337,7 +337,8 @@
   .mon.pcmon { padding: 6px 9px; margin-bottom: 5px; }
   .mon.pcmon b { font-size: 13.5px; }
   .msprite { flex: none; width: 38px; height: 38px; display: grid; place-items: center; overflow: hidden; margin-left: 2px; }
-  .msprite img { width: 56px; height: 56px; max-width: none; image-rendering: pixelated; pointer-events: none; }
+  .msprite img { width: 38px; height: 38px; object-fit: contain; max-width: none; image-rendering: pixelated; pointer-events: none; }
+  .msprite img.still { width: 56px; height: 56px; }   /* the still pictures have a wide empty border */
   .mon .lv { align-self: flex-start; text-align: right; line-height: 1.25; }
   .mon .pot { display: block; font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums;
               color: color-mix(in srgb, var(--accent) 55%, var(--muted)); }
@@ -487,7 +488,51 @@
   .g-pop button.sel { border-color: var(--accent2); color: var(--accent2); }
   .g-pop .step { margin: 4px 0 2px; }
   .g-choices { flex-wrap: wrap; gap: 4px; } .g-choices button { padding: 4px 9px; }
-  .g-candy { width: 300px; max-height: 70vh; overflow-y: auto; }
+  .g-candy { width: 380px; max-height: 75vh; overflow-y: auto; }
+  .g-candy .cd-card { border: 1px solid color-mix(in srgb, var(--tc) 60%, transparent); border-left: 4px solid var(--tc); border-radius: 6px;
+                      padding: 6px 8px; margin: 2px 0; background: color-mix(in srgb, var(--tc) 9%, transparent); }
+  .g-candy .cd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 4px; }
+  .g-candy .cd-grid .cd-card { display: flex; flex-direction: column; margin: 0; } .g-candy .cd-grid .cd-card button { margin-top: auto; }
+  .g-candy .cd-grid .cd-fx { margin-bottom: 6px; }
+  .g-candy .cd-card.new { box-shadow: 0 0 0 1px var(--tc), 0 0 10px color-mix(in srgb, var(--tc) 35%, transparent); }
+  .g-candy .cd-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .g-candy .cd-top .t { min-width: 0; }
+  .g-candy .cd-cat { color: var(--muted); font-size: 12px; margin-left: auto; white-space: nowrap; }
+  .g-candy .cd-nums { font-size: 12.5px; color: var(--muted); margin: 3px 0 0; } .g-candy .cd-nums b { color: var(--text); }
+  .g-candy .cd-fx { font-size: 12.5px; margin: 3px 0 0; line-height: 1.35; }
+  .g-candy .cd-card button { margin-top: 6px; width: 100%; text-align: center; }
+  .g-candy .cd-stats { display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; text-align: center; margin: 2px 0 4px; }
+  .g-candy .cd-stats span { display: flex; flex-direction: column; padding: 3px 0; border-radius: 5px; background: var(--panel2); font-size: 11px; color: var(--muted); }
+  .g-candy .cd-stats b { color: var(--text); font-size: 13px; } .g-candy .cd-stats em { font-style: normal; color: var(--ok); font-size: 11.5px; }
+  .cdl-back { position: fixed; inset: 0; z-index: 200; display: flex; align-items: center; justify-content: center; padding: 16px;
+               background: color-mix(in srgb, var(--bg) 70%, #000c); }
+  .cdl-back[hidden] { display: none; }
+  .cdl { width: min(820px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; display: grid; grid-template-columns: 230px minmax(0, 1fr);
+         gap: 14px; padding: 14px; background: color-mix(in srgb, var(--bg) 88%, #000) !important; box-shadow: 0 20px 60px #000a; }
+  .cdl .cdl-mon { background: var(--panel2); border-radius: 10px; padding: 10px; text-align: center; align-self: start; }
+  .cdl .cdl-mon > b { font-size: 16px; }
+  .cdl .cdl-pic .micon { width: 112px; height: 112px; margin: 0; image-rendering: pixelated; }
+  .cdl .cdl-pic { min-height: 112px; display: flex; align-items: center; justify-content: center; }
+  .cdl .cdl-types { display: flex; gap: 4px; justify-content: center; margin: 4px 0 8px; } .cdl .cdl-types .t { min-width: 0; }
+  .cdl .cdl-stat { display: grid; grid-template-columns: 1fr auto 42px; gap: 6px; text-align: left; font-size: 12.5px; padding: 2px 4px; color: var(--muted); }
+  .cdl .cdl-stat b { color: var(--text); text-align: right; } .cdl .cdl-stat em { font-style: normal; color: var(--ok); text-align: right; }
+  .cdl .cd-card { border: 1px solid color-mix(in srgb, var(--tc) 60%, transparent); border-left: 4px solid var(--tc); border-radius: 6px;
+                  padding: 6px 8px; margin: 0 0 5px; background: color-mix(in srgb, var(--tc) 9%, transparent); }
+  .cdl .cd-card.new { box-shadow: 0 0 0 1px var(--tc), 0 0 12px color-mix(in srgb, var(--tc) 35%, transparent); }
+  .cdl .cd-card.pickable { cursor: pointer; } .cdl .cd-card.pickable:hover { background: color-mix(in srgb, var(--tc) 18%, transparent); }
+  .cdl .cd-card.pick { outline: 2px solid var(--accent2); outline-offset: 1px; background: color-mix(in srgb, var(--tc) 20%, transparent); }
+  .cdl .cd-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; } .cdl .cd-top .t { min-width: 0; }
+  .cdl .cd-cat { color: var(--muted); font-size: 12px; margin-left: auto; white-space: nowrap; }
+  .cdl .cd-nums { font-size: 12.5px; color: var(--muted); margin: 2px 0 0; } .cdl .cd-nums b { color: var(--text); }
+  .cdl .cd-fx { font-size: 12.5px; margin: 2px 0 0; line-height: 1.35; }
+  .cdl .cd-label { margin: 0 0 4px; font-size: 12.5px; color: var(--muted); }
+  .cdl .cdl-btns { display: flex; gap: 6px; margin-top: 4px; } .cdl .cdl-btns button { flex: 1; text-align: center; padding: 8px 10px; }
+  .cdl .cdl-go { border-color: var(--accent2); font-weight: 600; }
+  .cdl .cdl-no { border-color: color-mix(in srgb, var(--bad) 70%, transparent); }
+  .cdl .cd-moves { margin: 0 0 8px; padding-left: 18px; font-size: 13px; }
+  .cdl .cd-err { color: var(--bad); font-size: 12.5px; }
+  @media (max-width: 640px) { .cdl { grid-template-columns: 1fr; } }
+  .g-candy .cd-label { margin: 6px 0 0; font-size: 12px; color: var(--muted); }
   .g-candy .cd-mon { display: flex; align-items: center; gap: 6px; }
   .g-candy .cd-mon .micon { width: 32px; height: 32px; margin: -6px 0; }
   .g-candy .cd-mon .grow { flex: 1; } .g-candy .cd-mon small { color: var(--muted); }
@@ -662,6 +707,7 @@
   .ro-chev { font-size: 18px; color: var(--muted); transition: transform .15s; flex: none; width: 14px; text-align: center; }
   .ro-sec[open] > summary .ro-chev { transform: rotate(90deg); }
   .ro-sec[open] > summary { border-bottom: 1px solid var(--line); }
+  .ro-sec.ro-game { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }   /* the game's own section, first in the list */
   .ro-body { padding: 4px 14px 14px; }
   .ro-sub { margin-top: 10px; }
   .ro-subh { margin: 6px 0 7px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
@@ -673,6 +719,7 @@
   .ro label.ch { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
   .ro .ro-name { flex: 1; min-width: 0; line-height: 1.3; }
   .ro label.ro-sel select { flex: none; width: 46%; max-width: 230px; }
+  .ro label.ro-off { opacity: .45; }
   input.sw { appearance: none; -webkit-appearance: none; width: 34px; height: 20px; border-radius: 999px; background: var(--line); position: relative; flex: none; cursor: pointer; margin: 0; transition: background .15s; }
   input.sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform .15s; }
   input.sw:checked { background: var(--accent); } input.sw:checked::after { transform: translateX(14px); }
@@ -891,6 +938,7 @@
   .gamepick span { color: var(--muted); font-size: 13px; }
   .gamepick select { flex: 1; background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: 10px;
                      padding: 8px 10px; font: inherit; font-size: 14px; }
+  .gamepick select.spritestyle { flex: none; }
   .gamepick option { background: #1e2126; color: #eceef1; }
   #dexStatus { margin: 0 0 8px; min-height: 0; }
   #dexStatus:empty { display: none; }
@@ -1391,15 +1439,6 @@
     <div id="playRuns" style="margin-top:10px"><p class="hint">Loading…</p></div>
   </section>
   <details class="card pl-more">
-    <summary><span class="step">Game extras</span><span class="hint">Volt White 2 Redux encounters · ROM extras for DS runs</span></summary>
-    <div class="play-more">
-      <button data-view="vw2">⚡ Volt White 2 Redux encounters ›</button>
-      <button data-view="roms">ROM extras for DS runs ›</button>
-    </div>
-    <p class="hint" style="margin-top:8px">Volt White 2 Redux's legendaries, starters, gifts and eggs are randomized by Weshonator's own randomizer; the ROM extras
-      (max friendship, fast eggs, Rare Candies) go into new DS runs. 3DS runs have these switches in their own settings above.</p>
-  </details>
-  <details class="card pl-more">
     <summary><span class="step">Controls</span><span class="hint">Keyboard and controller</span></summary>
     <div class="play-keys">
       <span><kbd>↑↓←→</kbd> D-pad</span><span><kbd>X</kbd> A</span><span><kbd>Z</kbd> B</span><span><kbd>S</kbd> X</span><span><kbd>A</kbd> Y</span>
@@ -1518,6 +1557,7 @@
         <div class="g-pop card g-candy" id="gCandy" hidden></div>
       </div>
       <div id="lkAsk" class="lk-ask" hidden></div>
+      <div id="gCandyDlg" class="cdl-back" hidden><div class="cdl card" id="gCandyBox"></div></div>
       <div id="gRun"><p class="hint">Your run shows up here once the game is loaded.</p></div>
       <div id="gPartner" hidden></div>
       <div id="gDex" hidden></div>
@@ -1562,7 +1602,6 @@
 <main id="view-dex" hidden>
   <div class="dex-top">
     <button class="back" data-view="home">‹ All games</button>
-    <button class="switch" data-view="vw2">Randomizer ›</button>
   </div>
   <header class="dex-header">
     <h1 id="dexTitle">Pokédex · Volt White 2 Redux</h1>
@@ -1586,6 +1625,8 @@
       <div class="card dex-search">
         <div class="row gamepick" id="gamePick">
           <span>Game</span><select id="dexGame" aria-label="Game"><option value="">Volt White 2 Redux (built in)</option></select>
+          <span>Sprites</span><select id="spriteStyle" class="spritestyle" aria-label="Sprites" title="Saved on this PC once shown, so they work offline">
+            <option value="5">Pixel (Gen 5 style)</option><option value="3d">3D</option></select>
         </div>
         <p id="dexStatus" class="hint"></p>
         <div class="modes" id="dexModes">
@@ -1608,6 +1649,9 @@
 <script id="data">
 const DATA = /*DATA*/null;
 let DEX = /*DEX*/null;
+// a species' national Pokédex number – pictures come by that number. The game's own number, unless the game has its own
+// order (Boundless Black 2: DEX.nat, 0 = none)
+const natNo = (sp) => DEX && DEX.nat ? (DEX.nat[sp] || 0) : sp;
 </script>
 <script id="core">
 // ---------- ROM helpers (Nintendo DS file system, NARC, overlay decompression) ----------
@@ -3417,11 +3461,31 @@ $("dexPage").addEventListener("mouseover", (e) => {
 });
 $("dexPage").addEventListener("mouseleave", () => document.querySelectorAll("table.typegrid .colhi").forEach(c => c.classList.remove("colhi")));
 
-// ---- sprites (PokeAPI's sprite collection on GitHub; nothing is shown when offline) ----
+// ---- sprites for every game: pixel (Gen 5 style) or 3D ----
+// The tray picks and keeps them (DexReader.SpriteGet), in the set the user picked under "Sprites": pixel (Gen 5 style) or 3D,
+// animated where there is one; saved on disk once fetched, so they work offline. Without a tray: PokeAPI's.
+const SPRITE_ROOT = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/";
+const spriteStill = (n) => `${SPRITE_ROOT}${n}.png`;
+// n: a national number, or a form from DEX.sprite ("PokeAPI name|…")
+// the sprite set the user picked: "5" = pixel (Gen 5 style), "3d" = 3D (both animated where there is one)
+let spriteStyle = "5";
+try { spriteStyle = localStorage.getItem("weshonator-sprites") === "3d" ? "3d" : "5"; } catch (e) {}
+const spriteUrl = (key) => syncUrl("/sprite", "&n=" + key + "&s=" + spriteStyle);
+$("spriteStyle").value = spriteStyle;
+$("spriteStyle").addEventListener("change", (e) => {
+  spriteStyle = e.target.value === "3d" ? "3d" : "5";
+  try { localStorage.setItem("weshonator-sprites", spriteStyle); } catch (x) {}
+  if (SYNC) document.querySelectorAll("img[data-sk]").forEach(i => { delete i.dataset.s; i.src = spriteUrl(i.dataset.sk); });
+});
+function spriteImg(n, attrs = "") {
+  const key = String(n).split("|")[0];
+  const src = SYNC ? spriteUrl(key) : +key <= 649 ? `${SPRITE_ROOT}versions/generation-v/black-white/animated/${key}.gif` : spriteStill(key);
+  // still pictures are 96×96 with a wide empty border: those get the "still" size
+  return `<img ${attrs} src="${src}" data-sk="${key}" alt="" onload="this.classList.toggle('still', this.naturalWidth === 96 && this.naturalHeight === 96)" onerror="if (this.dataset.s) this.remove(); else { this.dataset.s = 1; this.src = '${spriteStill(key)}'; }">`;
+}
 function spriteHtml(sp) {
-  const root = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/";
-  const src = GEN() === 5 && sp <= 649 ? `${root}versions/generation-v/black-white/animated/${sp}.gif` : `${root}${sp}.png`;
-  return `<img class="sprite" src="${src}" alt="" onerror="this.remove()">`;
+  const n = (DEX && DEX.sprite && DEX.sprite[sp]) || natNo(sp);
+  return n ? spriteImg(n, 'class="sprite"') : "";
 }
 
 // ---- catching: ball multipliers (Bulbapedia "Catch rate", per generation) ----
@@ -3698,7 +3762,7 @@ function renderDex() {
   const head = dexState.tab === "level" ? "Level" : dexState.tab === "tm" ? "TM" : dexState.tab === "evo" ? "Level" : "Cost";
   page.className = "card";
   page.innerHTML = `
-    <div class="dex-head">${spriteHtml(base)}<h2>${esc(name)}</h2><span class="num">#${String(base).padStart(3, "0")}</span>
+    <div class="dex-head">${spriteHtml(DEX.sprite && DEX.sprite[i] ? i : base)}<h2>${esc(name)}</h2><span class="num">#${String(base).padStart(3, "0")}</span>
       ${[...new Set(types)].map(typeChip).join(" ")}</div>
     ${formsHtml}
     <div class="dex-cols">
@@ -3807,7 +3871,7 @@ function learnersOf(moveId) {
   });
   return out;
 }
-const monIcon = (sp) => sp > 0 && sp <= 1025 ? `<img class="micon" src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${sp}.png" alt="" loading="lazy" onerror="this.remove()">` : "";
+const monIcon = (sp) => (sp = natNo(sp)) > 0 && sp <= 1025 ? `<img class="micon" src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${sp}.png" alt="" loading="lazy" onerror="this.remove()">` : "";
 const monButtons = (list) => `<div class="learners">${list.map(i => `<button data-mon="${i}">${monIcon(formOf[i] || i)}${esc(DEX.mons[i][0])}</button>`).join("")}</div>`;
 
 // quick filters: one choice per group, click again to clear
@@ -4123,7 +4187,7 @@ function bSlotHtml(m, k) {
       style="--tc:${m.moves[j] && DEX.moves[m.moves[j]] ? TYPE_COLORS[DEX.moves[m.moves[j]][1]] || "#777" : "transparent"}"><option value="">— move —</option>${learn.map(id =>
       `<option value="${id}" ${m.moves[j] === id ? "selected" : ""}>${esc(DEX.moves[id][0])}</option>`).join("")}</select>`;
     return `<div class="bslot" data-drop="${k}">
-      <div class="btop">${spriteHtml(m.species)}<div class="binfo"><b>${name(m)}</b>
+      <div class="btop">${spriteHtml(DEX.sprite && DEX.sprite[m.index] ? m.index : m.species)}<div class="binfo"><b>${name(m)}</b>
         <small>${esc(mon[0])}${m.level ? " · Lv " + m.level : ""}${m.from ? " · " + esc(m.from) : ""}</small>
         <div>${[...new Set(mon[2])].map(typeChip).join(" ")}</div></div>
         <button class="bx" data-bact="remove" data-slot="${k}" title="Remove">×</button></div>
@@ -4353,7 +4417,7 @@ const monCard = (p, cls = "mon") => {
   const cur = calcStats(p);
   const pot = potentialBst(p, potLv);
   return `<button class="${cls} ${dexState.member && dexState.member.key === p.key ? "sel" : ""}" data-key="${esc(p.key)}" draggable="true">
-    <span class="msprite">${p.species <= 1025 ? `<img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${p.species}.png" alt="" draggable="false" loading="lazy" onerror="this.remove()">` : ""}</span>
+    <span class="msprite">${natNo(p.species) > 0 && natNo(p.species) <= 1025 ? spriteImg((DEX.sprite && DEX.sprite[fi]) || natNo(p.species), 'draggable="false" loading="lazy"') : ""}</span>
     <div style="flex:1;min-width:0"><b>${esc(p.nick || (m ? m[0] : "?"))}</b>
       <small>${m && p.nick && p.nick !== m[0] ? esc(m[0]) + " · " : ""}${m ? [...new Set(m[2])].map(t => esc(DEX.types[t])).join("/") : ""}${fi !== p.species ? " · ✦" : ""}</small>
       ${hp !== null ? `<div class="hpbar"><i style="width:${hp}%;background:${hp > 50 ? "var(--ok)" : hp > 20 ? "#f5c542" : "var(--bad)"}"></i></div>` : ""}</div>
@@ -4691,6 +4755,8 @@ async function gameStart(info) {
   G.info = info; G.quitting = false; G.off = false;
   // a new game: forget the last one's run (its team, level caps, fights) until this game's tracker sends its own
   G.run = null; G.fightJson = null;
+  // and its Rare Candy work: a half-done move list belongs to the last game's Pokémon (and an open window would hide this game)
+  G.party = []; Object.assign(CANDY, { key: null, to: 0, busy: false, learn: null, pending: null, err: "" }); candyDlg(false);
   $("gRun").innerHTML = `<p class="hint">Your run shows up here once the game is loaded.</p>`; $("lkAsk").hidden = true;
   if (info.run) { try { localStorage.setItem("weshonator-lastrun", info.run); } catch (e) {} lastRunRender(); }   // the Continue shortcut
   $("gPower").textContent = "⏻ Off"; $("gPower").title = "Turn the game off without leaving – edit the save, then start it again";
@@ -4720,6 +4786,7 @@ async function gameStart(info) {
     ws.onclose = () => {
       if (G.ws !== ws && G.ws) return;
       G.ws = null;
+      if (CANDY.busy) { CANDY.busy = false; CANDY.err = "The game closed before that was done."; if (CANDY.learn) CANDY.learn.err = CANDY.err; }   // no answer will come
       if (G.quitting || $("view-game").hidden) { shStop(); return; }
       if (tries++ < 40) setTimeout(connect, 500);            // the game is still starting
       else { shStop(); $("gWait").hidden = false; $("gWait").textContent = "The game closed."; }
@@ -4728,7 +4795,7 @@ async function gameStart(info) {
   connect();
   shStart(info.run);
 }
-function gameSend(m) { if (G.ws && G.ws.readyState === 1) G.ws.send(JSON.stringify(m)); }
+function gameSend(m) { if (!G.ws || G.ws.readyState !== 1) return false; G.ws.send(JSON.stringify(m)); return true; }
 // drawing: B,G,R,X from the emulator → RGBA, crisp integer scaling to fit the left side
 function gameDraw() {
   requestAnimationFrame(gameDraw);
@@ -4749,7 +4816,7 @@ requestAnimationFrame(gameDraw);
 function gameRect() {
   if (!G.ws || !G.native) return;
   const c = $("gCanvas"), r = c.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
-  const show = !$("view-game").hidden && !document.hidden && r.width > 0 && r.height > 0;
+  const show = !$("view-game").hidden && !document.hidden && !G.candyDlg && r.width > 0 && r.height > 0;
   const x = Math.round(r.left * dpr), y = Math.round(r.top * dpr), w = Math.round(r.right * dpr) - x, h = Math.round(r.bottom * dpr) - y;
   const key = show ? [x, y, w, h].join() : "hidden";
   if (key === G.rectKey) return;
@@ -4986,9 +5053,14 @@ function candyRender() {
 const candyMonName = (p) => (DEX.mons[memberIndex(p)] || ["Pokémon"])[0];
 function candyPlan(p) {
   const idx = memberIndex(p), cap = candyCap(), now = calcStats({ ...p, maxHp: 0 });
-  if (!now || now[0] !== p.maxHp) return `<p class="hint">Weshonator can't work out its stats, so use the candies in the game for this one.</p>`;
-  const top = cap && candyCapOn ? Math.min(100, cap.lv) : 100, lo = p.level + 2;
-  const capRow = cap ? `<label class="hint"><input type="checkbox" data-candy="cap" ${candyCapOn ? "checked" : ""}> Stop at the level cap (Lv ${cap.lv}, ${esc(cap.name)})</label>` : "";
+  // all six of its stats now must come out exactly as the game has them – then the same formula gives the game's stats at the new level
+  const same = now && (Array.isArray(p.stats) && p.stats.length === 6 ? p.stats.every((v, k) => v === now[k]) : now[0] === p.maxHp);
+  if (!same) return `<p class="hint">Weshonator can't work out its stats exactly, so use the candies in the game for this one.</p>`;
+  // the game's own cap (Boundless Black 2): a Rare Candy only works below it, so the last candy, used in the game, ends on it
+  const gameCap = G.levelCap || 0;
+  const top = Math.min(100, cap && candyCapOn ? cap.lv : 100, gameCap || 100), lo = p.level + 2;
+  const capRow = (cap ? `<label class="hint"><input type="checkbox" data-candy="cap" ${candyCapOn ? "checked" : ""}> Stop at the level cap (Lv ${cap.lv}, ${esc(cap.name)})</label>` : "") +
+    (gameCap ? `<p class="hint" style="margin:2px 0">The game's own level cap is Lv ${gameCap} – Rare Candies have no effect from there until your next badge.</p>` : "");
   if (lo > top) return capRow + `<p class="hint">${p.level >= top ? "It's at the level cap already." : "Only one level to go – use a Rare Candy in the game."}</p>`;
   CANDY.to = Math.max(lo, Math.min(top, CANDY.to || Math.min(top, p.level + 5)));
   const T = CANDY.to, moves = candyMoves(idx, p.level, T), known = new Set(p.moves || []);
@@ -4996,7 +5068,8 @@ function candyPlan(p) {
   return `<div class="cd-to"><span class="hint">Lv ${p.level} →</span><input type="range" min="${lo}" max="${top}" value="${T}" data-candy="to"><b id="gCandyTo">Lv ${T}</b></div>
     ${capRow}
     <p class="hint" style="margin:2px 0" id="gCandyHow">${candyHow(p, T)}</p>
-    ${moves.length ? `<p class="hint" style="margin:4px 0 0">Moves on the way – you choose for each one:</p><ul class="cd-moves">${list}</ul>` : `<p class="hint" style="margin:2px 0">No new moves on the way.</p>`}
+    <p class="cd-label" id="gCandyAt">Stats at Lv ${T}</p><div id="gCandyStats">${candyStatsHtml(p, p.level, T)}</div>
+    ${moves.length ? `<p class="hint" style="margin:4px 0 0">Moves on the way – learned by themselves while it knows fewer than 4, then you choose:</p><ul class="cd-moves">${list}</ul>` : `<p class="hint" style="margin:2px 0">No new moves on the way.</p>`}
     <button class="cd-go" data-candy="go" ${CANDY.busy ? "disabled" : ""}>${CANDY.busy ? "Levelling up…" : `🍬 Level up to ${T - 1} now`}</button>`;
 }
 const candyHow = (p, T) => `Takes ${T - p.level} Rare Candies. Weshonator uses ${T - p.level - 1} now (Lv ${T - 1}); use the last one in the game for Lv ${T}, so the game does that level's move and any evolution.`;
@@ -5006,9 +5079,9 @@ function candyGo() {
   const T = CANDY.to, L = T - 1, idx = memberIndex(p), stats = calcStats({ ...p, level: L, maxHp: 0 });
   if (!stats || L <= p.level) return;
   CANDY.busy = true; CANDY.err = "";
-  CANDY.pending = { key: p.key, pid: p.key.replace(/^live-/, ""), from: p.level, to: T, idx, moves: (p.moves || [0, 0, 0, 0]).slice(0, 4), name: p.nick || candyMonName(p) };
+  CANDY.pending = { key: p.key, pid: p.key.replace(/^live-/, ""), from: p.level, to: T, idx, moves: (p.moves || [0, 0, 0, 0]).slice(0, 4), name: p.nick || candyMonName(p), mon: { ...p } };
   while (CANDY.pending.moves.length < 4) CANDY.pending.moves.push(0);
-  gameSend({ t: "levelup", pid: CANDY.pending.pid, level: L, exp: expFor((DEX.mons[idx] || [])[9] || 0, L), stats, candies: L - p.level });
+  if (!gameSend({ t: "levelup", pid: CANDY.pending.pid, level: L, exp: expFor((DEX.mons[idx] || [])[9] || 0, L), stats, candies: L - p.level })) { CANDY.busy = false; CANDY.err = "The game isn't running."; }
   candyRender();
 }
 function candyAnswer(m) {
@@ -5018,33 +5091,81 @@ function candyAnswer(m) {
   CANDY.err = "";
   if (m.what === "levelup" && CANDY.pending) {
     const q = CANDY.pending;
-    CANDY.learn = { ...q, queue: candyMoves(q.idx, q.from, q.to - 1), log: [], err: "" };
+    CANDY.learn = { ...q, queue: candyMoves(q.idx, q.from, q.to - 1), log: [], err: "", pick: -1 };
+    gamePop(null); candyDlg(true);
   } else if (m.what === "learn" && L && L.queue.length) {
     const x = L.queue.shift(), old = L.moves[L.slot];
     L.log.push(`Learned ${candyMoveName(x.move)}` + (old ? ` (forgot ${candyMoveName(old)})` : ""));
-    L.moves[L.slot] = x.move; L.err = "";
+    L.moves[L.slot] = x.move; L.err = ""; L.pick = -1;
   }
+  candyAutoLearn();
   candyRender();
+}
+// a free move slot: the move is simply learned, like in the game – only a full set of 4 asks which one to replace
+function candyAutoLearn() {
+  const L = CANDY.learn;
+  if (!L || CANDY.busy) return;
+  while (L.queue.length && L.moves.includes(L.queue[0].move)) L.queue.shift();          // knows it already
+  const count = L.moves.filter(Boolean).length;
+  if (!L.queue.length || count >= 4) return;
+  const x = L.queue[0];
+  L.slot = count; CANDY.busy = true; L.err = "";
+  if (!gameSend({ t: "learn", pid: L.pid, slot: L.slot, move: x.move, pp: (DEX.moves[x.move] || [])[5] || 10 })) { CANDY.busy = false; L.err = "The game isn't running."; }
+}
+// a move as a card in its type's colour: type, kind, power, accuracy, PP and what it does
+function candyMoveCard(id, cls, button) {
+  const mv = DEX.moves[id] || ["?", 0, 0, 0, 0, 0], acc = mv[4] > 100 || mv[4] === 0 ? "—" : mv[4] + "%";
+  const z = zDetail(id); let fx = moveDetail(id);
+  if (z && fx.endsWith(z)) fx = fx.slice(0, -z.length);                              // no Z-Move lines here: kept short to compare
+  return `<div class="cd-card ${cls || ""}" style="--tc:${TYPE_COLORS[mv[1]] || "#999"}"><div class="cd-top"><b class="mvname">${esc(mv[0])}</b>${typeChip(mv[1])}<span class="cd-cat">${catIcon(mv[2])} ${CATS[mv[2]] || ""}</span></div>
+    <div class="cd-nums">Power <b>${mv[3] > 1 ? mv[3] : "—"}</b> · Accuracy <b>${acc}</b> · PP <b>${mv[5] || "—"}</b></div><p class="cd-fx">${fx}</p>${button || ""}</div>`;
+}
+// the stats at level `to`, with what they gained since level `from`
+function candyStatsHtml(p, from, to) {
+  const a = calcStats({ ...p, level: from, maxHp: 0 }), b = calcStats({ ...p, level: to, maxHp: 0 });
+  if (!a || !b) return "";
+  return `<div class="cd-stats">${STAT_NAMES.map((n, k) => `<span>${n}<b>${b[k]}</b><em>+${b[k] - a[k]}</em></span>`).join("")}</div>`;
+}
+// the moves to learn: a window over the game (the game's own picture is a window of its own on top of the page, so it's hidden
+// meanwhile – the game keeps running). The Pokémon and its stats on the left, the new move and its moves on the right: click
+// one to compare, then replace it or don't learn the new one.
+function candyDlg(open) {
+  if (G.candyDlg === open) return;
+  G.candyDlg = open; $("gCandyDlg").hidden = !open; gameRect();
 }
 function candyRenderLearn(el) {
   const L = CANDY.learn;
-  while (L.queue.length && L.moves.includes(L.queue[0].move)) L.queue.shift();          // knows it already
-  const head = `<p class="step">${esc(L.name)} is Lv ${L.to - 1}</p>`;
+  while (L.queue.length && L.moves.includes(L.queue[0].move)) { L.queue.shift(); L.pick = -1; }          // knows it already
+  el.innerHTML = `<p class="step">Rare Candies</p><p class="hint">Choosing ${esc(L.name)}'s moves…</p><button class="cd-go" data-candy="show">Show the moves</button>`;
+  const m = DEX.mons[L.idx] || [], a = calcStats({ ...L.mon, level: L.from, maxHp: 0 }), b = calcStats({ ...L.mon, level: L.to - 1, maxHp: 0 });
+  const types = [...new Set(m[2] || [])].map(typeChip).join("");
+  const stats = a && b ? STAT_NAMES.map((n, k) => `<div class="cdl-stat"><span>${n}</span><b>${b[k]}</b><em>+${b[k] - a[k]}</em></div>`).join("") : "";
+  const left = `<div class="cdl-mon"><b>${esc(L.name)}</b><div class="cdl-pic">${monIcon(L.mon.species)}</div>
+    <div class="hint" style="margin:0">Lv ${L.from} → ${L.to - 1}</div><div class="cdl-types">${types}</div>${stats}
+    ${L.queue.length ? `<button data-candy="hide" style="margin-top:8px;width:100%;text-align:center" title="The moves wait – 🆙 brings them back">Back to the game</button>` : ""}</div>`;
+  let right;
   if (!L.queue.length) {
-    el.innerHTML = head + (L.log.length ? `<ul class="cd-moves">${L.log.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : "") +
-      `<p class="hint">Now open your bag and use one more Rare Candy on it for Lv ${L.to}. Save in the game to keep it.</p><button class="cd-go" data-candy="close">Done</button>`;
-    return;
+    right = `<p class="step" style="margin-top:0">${esc(L.name)} is Lv ${L.to - 1}</p>` +
+      (L.log.length ? `<ul class="cd-moves">${L.log.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : `<p class="hint">No new moves on the way.</p>`) +
+      `<p class="hint">Now open your bag in the game and use one more Rare Candy on it for Lv ${L.to}. Save in the game to keep it.</p>
+      <div class="cdl-btns"><button class="cdl-go" data-candy="close">Done</button></div>`;
+  } else {
+    const x = L.queue[0], name = esc(candyMoveName(x.move)), have = L.moves.filter(Boolean), full = have.length >= 4, dis = CANDY.busy ? "disabled" : "";
+    if (L.pick >= have.length) L.pick = -1;
+    right = `<p class="cd-label">Lv ${x.lv}: ${esc(L.name)} wants to learn</p>${candyMoveCard(x.move, "new")}
+      <p class="cd-label" style="margin-top:8px">${full ? "Its moves – click one to compare, then replace it" : "Its moves"}</p>` +
+      have.map((id, k) => candyMoveCard(id, full ? "pickable" + (k === L.pick ? " pick" : "") : "").replace('class="cd-card', `data-candy="slot" data-slot="${k}" class="cd-card`)).join("") +
+      `<div class="cdl-btns">${full
+        ? `<button class="cdl-go" data-candy="learn" ${L.pick < 0 || CANDY.busy ? "disabled" : ""}>${L.pick < 0 ? "Click a move to replace" : `Replace ${esc(candyMoveName(have[L.pick]))} with ${name}`}</button>`
+        : `<button class="cdl-go" data-candy="learn" ${dis}>Learn ${name}</button>`}
+        <button class="cdl-no" data-candy="skip" ${dis}>Don't learn ${name}</button></div>` +
+      (L.queue.length > 1 ? `<p class="hint" style="margin:6px 0 0">Then: ${L.queue.slice(1).map(y => `Lv ${y.lv} ${esc(candyMoveName(y.move))}`).join(", ")}</p>` : "") +
+      (L.err ? `<p class="cd-err">${esc(L.err)}</p>` : "");
   }
-  const x = L.queue[0], mv = DEX.moves[x.move] || ["?"], name = mv[0], count = L.moves.filter(Boolean).length;
-  const info = `${esc(DEX.types[mv[1]] || "")} · ${["Status", "Physical", "Special"][mv[2]] || ""}${mv[3] > 1 ? " · " + mv[3] + " power" : ""}${mv[5] ? " · " + mv[5] + " PP" : ""}`;
-  el.innerHTML = head + `<p style="margin:2px 0">Lv ${x.lv}: it wants to learn <b>${esc(name)}</b></p><p class="hint" style="margin:0 0 4px">${info}</p>` +
-    (count < 4 ? `<button class="cd-go" data-candy="learn" data-slot="${count}" ${CANDY.busy ? "disabled" : ""}>Learn ${esc(name)}</button>`
-      : `<p class="hint" style="margin:2px 0">Forget a move for it:</p>` + L.moves.map((id, k) => `<button data-candy="learn" data-slot="${k}" ${CANDY.busy ? "disabled" : ""}>Forget ${esc(candyMoveName(id))}</button>`).join("")) +
-    `<button data-candy="skip" ${CANDY.busy ? "disabled" : ""}>Don't learn ${esc(name)}</button>` +
-    (L.queue.length > 1 ? `<p class="hint" style="margin:4px 0 0">Then: ${L.queue.slice(1).map(y => `Lv ${y.lv} ${esc(candyMoveName(y.move))}`).join(", ")}</p>` : "") +
-    (L.err ? `<p class="cd-err">${esc(L.err)}</p>` : "");
+  $("gCandyBox").innerHTML = left + `<div>${right}</div>`;
 }
-$("gCandy").addEventListener("click", (e) => {
+// the pop-up's and the window's buttons
+function candyAct(e) {
   e.stopPropagation();                                  // re-rendering detaches the button: keep the pop-up open
   const b = e.target.closest("[data-candy]");
   if (!b || b.disabled) return;
@@ -5052,22 +5173,29 @@ $("gCandy").addEventListener("click", (e) => {
   if (a === "pick") { CANDY.key = b.dataset.key; CANDY.to = 0; CANDY.err = ""; }
   else if (a === "cap") { candyCapOn = b.checked; try { localStorage.setItem("weshonator-candycap", candyCapOn ? "1" : "0"); } catch (err) {} }
   else if (a === "go") return candyGo();
+  else if (a === "show") { gamePop(null); candyDlg(true); return; }
+  else if (a === "hide") { candyDlg(false); return; }
+  else if (a === "slot" && L && !CANDY.busy) { if (!b.classList.contains("pickable")) return; L.pick = +b.dataset.slot; }
   else if (a === "learn" && L && L.queue.length) {
-    const x = L.queue[0];
-    L.slot = +b.dataset.slot; CANDY.busy = true; L.err = "";
-    gameSend({ t: "learn", pid: L.pid, slot: L.slot, move: x.move, pp: (DEX.moves[x.move] || [])[5] || 10 });
+    const x = L.queue[0], count = L.moves.filter(Boolean).length;
+    L.slot = count < 4 ? count : L.pick;
+    if (L.slot < 0) return;
+    CANDY.busy = true; L.err = "";
+    if (!gameSend({ t: "learn", pid: L.pid, slot: L.slot, move: x.move, pp: (DEX.moves[x.move] || [])[5] || 10 })) { CANDY.busy = false; L.err = "The game isn't running."; }
   }
-  else if (a === "skip" && L && L.queue.length) { L.log.push(`Skipped ${candyMoveName(L.queue.shift().move)}`); L.err = ""; }
-  else if (a === "close") { CANDY.learn = null; CANDY.to = 0; gamePop(null); return; }
+  else if (a === "skip" && L && L.queue.length) { L.log.push(`Skipped ${candyMoveName(L.queue.shift().move)}`); L.err = ""; L.pick = -1; }
+  else if (a === "close") { CANDY.learn = null; CANDY.to = 0; candyDlg(false); gamePop(null); return; }
   else return;
   candyRender();
-});
+}
+$("gCandyDlg").addEventListener("click", candyAct);
+$("gCandy").addEventListener("click", candyAct);
 $("gCandy").addEventListener("input", (e) => {          // dragging: only the labels change (re-rendering would drop the slider)
   if (e.target.dataset.candy !== "to") return;
   const p = (G.party || []).find(x => x.key === CANDY.key);
   CANDY.to = +e.target.value;
   $("gCandyTo").textContent = "Lv " + CANDY.to;
-  if (p) $("gCandyHow").textContent = candyHow(p, CANDY.to);
+  if (p) { $("gCandyHow").textContent = candyHow(p, CANDY.to); $("gCandyAt").textContent = "Stats at Lv " + CANDY.to; $("gCandyStats").innerHTML = candyStatsHtml(p, p.level, CANDY.to); }
 });
 $("gCandy").addEventListener("change", (e) => { if (e.target.dataset.candy === "to") { CANDY.to = +e.target.value; candyRender(); } });
 
@@ -5157,6 +5285,7 @@ function gameNote(m) {
   if (m.t === "party") {
     // the Pokédex's team and PC, live from the game (souldew isn't running)
     G.party = m.party || [];
+    G.levelCap = m.levelCap || 0;                       // the game's own cap for Rare Candies (Boundless Black 2), 0: none
     if (!$("gCandy").hidden && !CANDY.busy && !CANDY.learn) candyRender();
     teamJson = "";
     pcMembers = (m.pc || []).filter(b => DEX.mons[b.species]).map(b => ({ ...b, level: levelFromExp(b.species, b.exp) }));
@@ -6119,6 +6248,7 @@ const RANDO_OPTS = [
     { key: "highestLevelOnlyGetsItemsForTrainerPokemon", label: "…only their strongest Pokémon", def: false, adv: 1 },
     { key: "allowTrainerAlternateFormes", label: "Trainer Pokémon can be other forms", def: true, adv: 1 },
     { key: "swapTrainerMegaEvos", label: "Swap Mega-evolvables", def: false, adv: 1 },
+    { key: "trainersMegaForms", label: "Trainer Pokémon can be Megas / Gigantamax", def: false, adv: 1, bb2: 1 },
     { key: "doubleBattleMode", label: "Every trainer battle is a double", def: false, adv: 1 },
     { key: "shinyChance", label: "Trainer Pokémon can be shiny", def: false, adv: 1 },
     { key: "randomizeTrainerNames", label: "Random trainer names", def: false, adv: 1 },
@@ -6135,7 +6265,7 @@ const RANDO_OPTS = [
       hint: "Every item gets a sensible price (a Rare Candy or an evolution stone isn't ₽1 or ₽0) – useful with random shop items." },
     { key: "banBadRandomFieldItems", label: "No useless ground items", def: true, adv: 1 },
     { key: "banBadRandomShopItems", label: "No useless shop items", def: true, adv: 1 },
-    { key: "banRegularShopItems", label: "Shops keep the basics (balls, potions)", def: true, adv: 1 },
+    { key: "banRegularShopItems", label: "Random shops skip the basics", def: true, adv: 1 },
     { key: "banOPShopItems", label: "No overpowered shop items", def: true, adv: 1 },
     { key: "banBadRandomPickupItems", label: "No useless pickup items", def: true, adv: 1 },
   ] },
@@ -6244,7 +6374,24 @@ const RANDO_OPTS = [
     { tweak: "FAST_DISTORTION_WORLD", label: "Short Distortion World (Platinum)", def: false, adv: 1 },
     { tweak: "UPDATE_ROTOM_FORME_TYPING", label: "Newer Rotom form types (Gen 4)", def: false, adv: 1 },
   ] },
+  // the game's own section (GAME_SECTION, at the top of the settings): DS games only, randomized or not
+  { group: "This game", items: [
+    { extra: "rareCandies", label: "999 Rare Candies", def: false },
+    { extra: "vwLegendary", label: "Legendary encounters", def: true },
+    { extra: "vwStatic", label: "Static battles", def: true },
+    { extra: "vwStarter", label: "Starters", def: true },
+    { extra: "vwGift", label: "Gift Pokémon", def: true },
+    { extra: "vwEgg", label: "Gift eggs", def: true },
+    { extra: "vwScreen", label: "Show the new starters on the selection screen", def: true },
+  ] },
 ];
+// which of "This game"'s settings a DS game shows: Volt White 2 Redux has its own encounters (in its scripts, randomized by
+// Weshonator with the run's seed); Black / White, Black 2 / White 2 and Boundless Black 2 get the Rare Candies
+function gameSection(g0) {
+  if (!g0 || !g0.ds) return null;
+  if (g0.vw2) return ["Volt White 2 Redux", "⚡", [["Redux's own encounters", ["x_vwLegendary", "x_vwStatic", "x_vwStarter", "x_vwGift", "x_vwEgg", "x_vwScreen"]], ["Extras", ["x_rareCandies"]]]];
+  return [g0.name, "🎮", [["", ["x_rareCandies"]]]];
+}
 // what each randomizer setting does, shown when you hover over it (keys as in RANDO_OPTS: key, t_TWEAK, x_extra)
 const RANDO_TIPS = {
   startersMod: "Which Pokémon the professor offers you. Random: any Pokémon at all. Random, evolves twice: only first stages of three-stage lines (like real starters), so each can evolve twice. Unchanged: the game's own starters.",
@@ -6300,19 +6447,20 @@ const RANDO_TIPS = {
   highestLevelOnlyGetsItemsForTrainerPokemon: "Only each trainer's highest-level Pokémon gets a random item.",
   allowTrainerAlternateFormes: "Trainer Pokémon can also be alternate forms.",
   swapTrainerMegaEvos: "A trainer Pokémon that holds a Mega Stone (like Diantha's Gardevoir) is only swapped for another Pokémon that can Mega Evolve, and gets the matching stone – so trainers who Mega Evolve still do. Only Pokémon that really hold a Mega Stone are affected, not every Gardevoir.",
+  trainersMegaForms: "Trainer Pokémon can be a Mega or Gigantamax form from the start of the battle, no Mega Stone needed – like the Megas you can meet in the wild. With “Swap Mega-evolvables” off, the bosses' Mega Stone Pokémon become normal picks too and lose their stone.",
   doubleBattleMode: "Every trainer battle becomes a double battle (where the game supports it).",
   shinyChance: "Trainer Pokémon have a small chance to be shiny.",
   randomizeTrainerNames: "Trainers get random names.",
   randomizeTrainerClassNames: "Trainer classes get random names (\"Youngster\", \"Lass\" …).",
-  fieldItemsMod: "Items lying on the ground and in Poké Ball items (TMs included). Random: random items. Shuffled around: the game's own items, in different places. Random, even spread: random, but each item about equally often.",
-  shopItemsMod: "What the Poké Mart and other shops sell. Random: random items. Shuffled: the game's own shop items, moved between shops.",
-  pickupItemsMod: "What the Pickup ability finds after battles.",
-  guaranteeEvolutionItems: "With random shop items: every evolution item (all the stones, Metal Coat, King's Rock, Dragon Scale, Up-Grade, Razor Claw…) is sold in some shop, at a normal price.",
-  guaranteeXItems: "With random shop items: X Attack, X Defense, X Speed… are for sale somewhere.",
+  fieldItemsMod: "Items lying on the ground and in the Poké Balls you find (TMs included). Random: any items. Shuffled around: the game's own items, moved to different places. Random, even spread: random, but no item comes up twice before every item has come up once. Key items and HMs always stay where they are.",
+  shopItemsMod: "What shops sell. Random: random items. Shuffled: the game's own shop items, moved between shops. Whether the basics (Poké Balls, Potions…) can be among them: “Random shops skip the basics”.",
+  pickupItemsMod: "What Pokémon with the Pickup ability sometimes find after a battle. Random: other items than the game's usual list.",
+  guaranteeEvolutionItems: "With random shop items: every evolution item (all the stones, Metal Coat, King's Rock, Dragon Scale, Up-Grade, Razor Claw…) is sold in some shop, at a normal price. Off: they can still turn up, but nothing is promised.",
+  guaranteeXItems: "With random shop items: X Attack, X Defense, X Speed… are each sold in some shop. Off: they can still turn up, but nothing is promised.",
   balanceShopPrices: "Every item gets a sensible price (a Rare Candy or an evolution stone isn't ₽1 or ₽0) – useful with random shop items.",
   banBadRandomFieldItems: "Random ground items leave out useless ones (plain sell items and the like).",
   banBadRandomShopItems: "Random shop items leave out useless ones.",
-  banRegularShopItems: "Random shops still always sell the basics – Poké Balls, Potions, Repels – so you never get stuck.",
+  banRegularShopItems: "Random shops don't get the basics (Poké Balls, Potions, Repels, status heals), so their slots go to more interesting items. You can still buy the basics at the normal Poké Mart counter. Off: the basics can also turn up in the random shops.",
   banOPShopItems: "Random shops never sell overpowered items (Rare Candy, Master Ball, Leftovers, PP Up…).",
   banBadRandomPickupItems: "Pickup never finds useless items.",
   selectedEXPCurve: "Every Pokémon gets the same EXP growth rate, so levelling speed doesn't depend on the species. Fast needs 800,000 EXP for level 100, Fluctuating 1.64 million.",
@@ -6357,9 +6505,9 @@ const RANDO_TIPS = {
   randomizeMoveTypes: "Every move gets a random type (Ember could become Water).",
   randomizeMoveCategory: "Every attacking move becomes randomly physical or special.",
   blockBrokenMoves: "Removes moves that are broken or pointless in this game from everything random (Sketch, Struggle…).",
-  tmsMod: "Which move each TM teaches.",
+  tmsMod: "Which move each TM teaches. The TMs stay where they are – TM01 is still TM01, it just teaches another move.",
   tmsHmsCompatibilityMod: "Which Pokémon can learn each TM. Random (same type likelier): random, but a Pokémon is more likely to learn moves of its own types. Completely random. Every Pokémon learns all: everyone can use every TM.",
-  moveTutorMovesMod: "Which moves the move tutors teach.",
+  moveTutorMovesMod: "Which moves the move tutors teach. Random: each tutor teaches a random move instead.",
   moveTutorsCompatibilityMod: "Which Pokémon can learn each tutor move – the same choices as for TMs.",
   keepFieldMoveTMs: "With random TMs: TMs with moves that are also used outside battle (Dig, Teleport, Cut, Fly, Surf… in older games) stay the same.",
   fullHMCompat: "Every Pokémon can learn every HM (older games), so you're never stuck needing Surf or Cut.",
@@ -6376,6 +6524,13 @@ const RANDO_TIPS = {
   t_NATIONAL_DEX_AT_START: "You have the National Pokédex from the start, so evolutions into Pokémon from other regions work right away.",
   x_friendship: "Every Pokémon you get starts with maximum friendship – friendship evolutions (Eevee → Espeon, Golbat → Crobat, Riolu…) happen at the next level up.",
   x_fastEggs: "Eggs hatch after a few steps instead of thousands.",
+  x_rareCandies: "999 Rare Candies are put in your bag right after you get your starter. They're the game's own: Pokémon evolve and learn moves as usual.",
+  x_vwLegendary: "Redux's legendary encounters become a random legendary or mythical.",
+  x_vwStatic: "Redux's static battles (Volcarona, Lapras, Rotom…) become any Pokémon.",
+  x_vwStarter: "Bianca's three starters become random Pokémon.",
+  x_vwGift: "Gift Pokémon (jugglers, monkeys, fossils, Eevee, Zorua…) become random Pokémon.",
+  x_vwEgg: "Gift eggs (the ranch egg, Brawly's egg, the Manaphy egg…) hatch into random Pokémon.",
+  x_vwScreen: "The starter selection screen shows the new starters, so you know which ball is which.",
   x_battleSet: "No “Will you switch your Pokémon?” after you knock one out (every game here). Kept on in the game while you play – from the very first battle.",
   x_textFast: "The game's own text speed option is set to Fast and kept there.",
   x_lowExp: "No overleveling: battles give only 1 EXP, so Pokémon level up with Rare Candies only (EVs still count). Can be switched later in the game's ⚙ menu.",
@@ -6402,6 +6557,45 @@ const RANDO_TIPS = {
   t_FAST_DISTORTION_WORLD: "Platinum: entering the Distortion World warps you straight to the Cyrus fight.",
   t_UPDATE_ROTOM_FORME_TYPING: "Gen 4: Rotom's appliance forms get their newer types (e.g. Wash Rotom is Electric / Water).",
 };
+// Boundless Black 2's own randomizer (bb2_*.cs) does some settings its own way: these texts say how (they replace RANDO_TIPS there)
+const BB2_LVL = " Boundless Black 2: at most −50 % / +50 % (a bigger setting counts as 50 %).";
+const BB2_TIPS = {
+  wildLevelModifier: RANDO_TIPS.wildLevelModifier + BB2_LVL,
+  staticLevelModifier: RANDO_TIPS.staticLevelModifier + BB2_LVL,
+  trainersLevelModifier: RANDO_TIPS.trainersLevelModifier + BB2_LVL,
+  useTimeBasedEncounters: "Some places in Boundless Black 2 have other wild Pokémon in each season. On: every season is randomized on its own, so you have to come back in other seasons to find everything. Off: the whole year gets the same new Pokémon.",
+  trainersMod: "The Pokémon trainers use. Random: any. Random, spread evenly / even in the story: every Pokémon gets used about equally often across all trainers (both work the same here). Type themed: each trainer gets one random type for their whole team. Themed: gyms & Elite Four: gym leaders, the Elite Four, the Champion and the Subway Bosses each get a different type, everyone else random.",
+  makeEvolutionsEasier: "Trade evolutions happen by level instead (Lv 37), trades holding an item by levelling up while holding it, and Karrablast / Shelmet evolve by levelling up with the other one in your party. Evolutions above level 40 happen at level 40.",
+  fieldItemsMod: "Items in the Poké Balls you find, hidden items (found with the Dowsing Machine) and the items people give you. Random: any items (medicine, held items, balls, berries…). Shuffled around: the game's own items, moved to different places. Random, even spread: random, but no item comes up twice before every item has come up once. TMs and Mega Stones are only ever shuffled, whatever you pick: each TM becomes another TM and each Mega Stone another Mega Stone – the same swap wherever it is (on the ground, hidden, from people, in shops), so there are just as many as before. HMs and key items stay.",
+  shopItemsMod: "The shops that sell more than the basics: department store counters and the hack's own shops. Random: random items. Shuffled: those shops' own items, moved between them. What things cost: see “Fair shop prices”. The TMs and Mega Stones they sell are shuffled with the other TMs and Mega Stones (see “Items on the ground”). Poké Marts that only sell the basics stay as they are.",
+  banRegularShopItems: "Random shops don't get the basics (Poké Balls, Potions, Repels, status heals, Escape Ropes), so their slots go to more interesting items. The normal Poké Marts keep selling the basics either way. Off: the basics can also turn up in the random shops.",
+  balanceShopPrices: "With random or shuffled shops: items cost what they're worth – the price the hack's own shops ask, else a balanced price (berries ₽200–1,000 instead of ₽20, Rare Candy ₽10,000). Off: the game's own prices, so a few things are very cheap; the original game's shops then don't get items the hack sells for much more (like the Ability Patch).",
+  banOPShopItems: "Random shops never sell Rare Candy, Master Ball, Leftovers, PP Up, PP Max or Lucky Egg.",
+  banBadRandomShopItems: "Random shops leave out useless items: mail, Shards, Flutes, Mulch, Honey, the contest scarves and berries that do nothing in battle.",
+  banBadRandomFieldItems: "Random ground items leave out useless ones: mail, Shards, Flutes, Mulch, Honey, the contest scarves and berries that do nothing in battle.",
+  guaranteeEvolutionItems: "With random or shuffled shops: every evolution item (all the stones, Metal Coat, King's Rock, Dragon Scale, Up-Grade, Razor Claw, the apples…) is sold in some shop, at the hack's price. Off: they can still turn up, but nothing is promised.",
+  guaranteeXItems: "With random or shuffled shops: X Attack, X Defend, X Speed, X Special, X Sp. Def, X Accuracy, Dire Hit and Guard Spec. are each sold in some shop. Off: they can still turn up, but nothing is promised.",
+  additionalBossTrainerPokemon: "Extra Pokémon for the bosses: gym leaders, the Elite Four, the Champion and the Subway Bosses – up to six in all. The new ones are random picks (following your other trainer settings) at about the level of the rest of the team.",
+  additionalImportantTrainerPokemon: "Extra Pokémon for important trainers who aren't bosses: the rivals (Hugh, Bianca…) and story people with their own name (Colress, the Kahunas, the Captains…) – up to six in all. A rematch gets the same extra Pokémon.",
+  additionalRegularTrainerPokemon: "Extra Pokémon for every other trainer – up to six in all.",
+  betterTrainerMovesets: "Trainer Pokémon that changed (or never had their own moves) get a smarter moveset: their strongest move of their own type, moves of other types, one helpful move like Swords Dance or Toxic – from what they learn by that level and their TMs (TMs only as strong as fits the level). Pokémon that kept their species keep the hack's own handmade movesets.",
+  randomizeHeldItemsForBossTrainerPokemon: "Bosses' Pokémon (gym leaders, Elite Four, Champion, Subway Bosses) hold random battle items instead of the hack's own. Mega Stones stay, so their Megas still Mega Evolve.",
+  randomizeHeldItemsForImportantTrainerPokemon: "Rivals' and named story people's Pokémon hold random battle items. Mega Stones stay.",
+  randomizeHeldItemsForRegularTrainerPokemon: "Every other trainer's Pokémon hold random battle items. Mega Stones stay.",
+  consumableItemsOnlyForTrainerPokemon: "Random trainer items are only ones that get used up: battle berries, Gems, herbs, Focus Sash, Air Balloon, Weakness Policy…",
+  sensibleItemsOnlyForTrainerPokemon: "Random trainer items fit the Pokémon: a type booster or Gem only with a move of that type, Choice Band only on a physical attacker, Eviolite only before the last stage, Black Sludge only on Poison types, Light Clay only with Reflect / Light Screen…",
+  highestLevelOnlyGetsItemsForTrainerPokemon: "Only each trainer's highest-level Pokémon gets a random item; the others hold nothing (Mega Stones stay).",
+  doubleBattleMode: "Every trainer battle becomes a double battle – trainers with just one Pokémon get a second one. Triple and rotation battles stay.",
+  randomizeWildPokemonHeldItems: "Wild Pokémon hold random items: some one item 50 % of the time, some a rarer one 5 % of the time, a few always the same one. You get it when you catch the Pokémon or steal it with Thief / Covet. Never key items, TMs or Mega Stones. The spoiler log lists them.",
+  inGameTradesMod: "The people who trade with you. Random (what you get): the Pokémon they give you is random. Random (both sides): what they ask for is random too, and what they say names the new Pokémon. The two Xtransceiver callers take any Pokémon, so only what you get changes there. Nicknames that were just the species' name follow the new species.",
+  randomizeInGameTradesItems: "Traded Pokémon hold a random item (never a key item, TM or Mega Stone).",
+  minimumCatchRateLevel: "Raises the lowest catch rate a Pokémon can have (levels 1–4: at least 75 / 128 / 200 / 255, legendaries half of that up to level 3). Level 5: every ball catches – the battle code skips the catch roll.",
+  selectedEXPCurve: "Every Pokémon gets the same EXP growth rate, so levelling speed doesn't depend on the species. Fast needs 800,000 EXP for level 100, Fluctuating 1.64 million.",
+  t_FASTEST_TEXT: "Text appears at once instead of letter by letter (the same patch the usual randomizer uses for Black 2).",
+  allowStarterAltFormes: "Starters can also be other forms: Alolan, Galarian and Hisuian forms, Megas and the hack's own forms. You get the form shown on the starter screen. Not with \"two evolutions\", where evolutions decide.",
+  correctStaticMusic: "A Pokémon that replaces a legendary or a special static battle gets that one's battle theme. Like in the usual randomizer, the theme then plays whenever you battle that Pokémon, wild ones too.",
+  tmsMod: "Which move TM01–TM95 teach. The TMs stay where they are – it's the move on them that changes. The hack's TM96–TM119 and the HMs keep their moves.",
+};
 // how New run shows the settings: sections in this order, each with an icon and sub-headings
 const RANDO_LAYOUT = [
   ["Starters", "🎁", [["", ["startersMod", "randomizeStartersHeldItems", "banBadRandomStarterHeldItems", "allowStarterAltFormes"]]]],
@@ -6413,7 +6607,7 @@ const RANDO_LAYOUT = [
     ["In-game trades", ["inGameTradesMod", "randomizeInGameTradesNicknames", "randomizeInGameTradesOTs", "randomizeInGameTradesIVs", "randomizeInGameTradesItems"]]]],
   ["Totems & allies (Sun / Moon)", "🗿", [["", ["totemPokemonMod", "allyPokemonMod", "auraMod", "totemLevelModifier", "randomizeTotemHeldItems", "allowTotemAltFormes"]]]],
   ["Trainers", "🧢", [
-    ["Their Pokémon", ["trainersMod", "rivalCarriesStarterThroughout", "trainersUsePokemonOfSimilarStrength", "trainersMatchTypingDistribution", "trainersBlockLegendaries", "trainersBlockEarlyWonderGuard", "allowTrainerAlternateFormes", "swapTrainerMegaEvos", "shinyChance"]],
+    ["Their Pokémon", ["trainersMod", "rivalCarriesStarterThroughout", "trainersUsePokemonOfSimilarStrength", "trainersMatchTypingDistribution", "trainersBlockLegendaries", "trainersBlockEarlyWonderGuard", "allowTrainerAlternateFormes", "swapTrainerMegaEvos", "trainersMegaForms", "shinyChance"]],
     ["Levels & team size", ["trainersLevelModifier", "trainersForceFullyEvolved", "trainersForceFullyEvolvedLevel", "additionalBossTrainerPokemon", "additionalImportantTrainerPokemon", "additionalRegularTrainerPokemon", "eliteFourUniquePokemonNumber"]],
     ["Held items", ["randomizeHeldItemsForBossTrainerPokemon", "randomizeHeldItemsForImportantTrainerPokemon", "randomizeHeldItemsForRegularTrainerPokemon", "consumableItemsOnlyForTrainerPokemon", "sensibleItemsOnlyForTrainerPokemon", "highestLevelOnlyGetsItemsForTrainerPokemon"]],
     ["Battles & names", ["betterTrainerMovesets", "doubleBattleMode", "randomizeTrainerNames", "randomizeTrainerClassNames"]]]],
@@ -6439,7 +6633,7 @@ const RANDO_LAYOUT = [
     ["Game tweaks", ["t_FASTEST_TEXT", "t_NATIONAL_DEX_AT_START", "t_SOS_BATTLES_FOR_ALL", "t_RETAIN_ALT_FORMES", "t_UPDATE_TYPE_EFFECTIVENESS", "t_BAN_LUCKY_EGG", "t_NO_FREE_LUCKY_EGG", "t_BAN_BIG_MANIAC_ITEMS", "t_BALANCE_STATIC_LEVELS", "t_RANDOMIZE_CATCHING_TUTORIAL", "t_RANDOMIZE_PC_POTION", "t_DISABLE_LOW_HP_MUSIC"]],
     ["Older games only", ["t_FASTER_HP_AND_EXP_BARS", "t_RUNNING_SHOES_INDOORS", "t_RUN_WITHOUT_RUNNING_SHOES", "t_LOWER_CASE_POKEMON_NAMES", "t_BW_EXP_PATCH", "t_FIX_CRIT_RATE", "t_NERF_X_ACCURACY", "t_ALLOW_PIKACHU_EVOLUTION", "t_FORCE_CHALLENGE_MODE", "t_FAST_DISTORTION_WORLD", "t_UPDATE_ROTOM_FORME_TYPING"]]]],
 ];
-const NR = { game: null, mode: "solo", lib: [], vals: {}, open: {} };
+const NR = { game: null, mode: "solo", lib: [], vals: {}, open: {}, dsPlain: (() => { try { return !!localStorage.getItem("weshonator-ds-plain"); } catch (e) { return false; } })() };
 function nrDefaults() { const v = {}; RANDO_OPTS.forEach(g => g.items.forEach(o => { v[o.key || (o.tweak ? "t_" + o.tweak : "x_" + o.extra)] = o.def; })); return v; }
 function nrLoadVals() {
   NR.vals = nrDefaults();
@@ -6456,17 +6650,56 @@ function nrClean() {
   }));
 }
 function roKey(o) { return o.key || (o.tweak ? "t_" + o.tweak : "x_" + o.extra); }
-function roHead(gi) {
-  const [title, icon, subs] = RANDO_LAYOUT[gi], items = [];
+function roHead(gi) { return roHeadOf(RANDO_LAYOUT[gi]); }
+function roHeadOf([title, icon, subs]) {
+  const items = [];
   RANDO_OPTS.forEach(g => g.items.forEach(o => { if (subs.some(([, ks]) => ks.includes(roKey(o)))) items.push(o); }));
   const changed = items.filter(o => String(NR.vals[roKey(o)]) !== String(o.def)).length;
   const main = subs.map(([, ks]) => items.find(o => o.key === ks[0] && o.options)).filter(Boolean).slice(0, 3)
     .map(o => o.label.replace(/^…/, "") + ": " + ((o.options.find(([v]) => String(v) === String(NR.vals[roKey(o)])) || [, "?"])[1]));
-  const on = items.filter(o => !o.options && NR.vals[roKey(o)]).length;
-  const sum = main.length ? main.join(" · ") : `${on} of ${items.length} on`;
-  return `<span class="ro-ic">${icon}</span><span class="ro-tt"><b>${title}</b><small>${esc(sum)}</small></span>` +
+  const on = items.filter(o => !o.options && NR.vals[roKey(o)]);
+  const sum = main.length ? main.join(" · ") : items.length === 1 ? (on.length ? "On" : "Off")
+    : on.length && on.length <= 3 ? on.map(o => o.label).join(" · ") : `${on.length} of ${items.length} on`;
+  return `<span class="ro-ic">${icon}</span><span class="ro-tt"><b>${esc(title)}</b><small>${esc(sum)}</small></span>` +
     (changed ? `<span class="ro-badge">${changed} changed</span>` : "") + `<span class="ro-cnt">${items.length}</span><span class="ro-chev">›</span>`;
 }
+// one setting: a dropdown or a switch, with its hover text
+function roOne(o) {
+  const k = roKey(o), v = NR.vals[k], off = NR.bb2 && !k.startsWith("x_") && !BB2_RANDO.includes(k);
+  const tip = off ? "Boundless Black 2's randomizer can't do this one yet – it's left as the game has it." : (NR.bb2 && BB2_TIPS[k]) || RANDO_TIPS[k] || o.hint || "";
+  const t = tip ? ` data-tip="${esc(tip)}"` : "", ch = (String(v) !== String(o.def) ? " ch" : "") + (off ? " ro-off" : "");
+  const name = `<span class="ro-name">${o.label}${tip ? `<i class="ro-i">ⓘ</i>` : ""}</span>`;
+  if (o.options) return `<label class="ro-sel${ch}"${t}>${name}<select data-ro="${k}"${off ? " disabled" : ""}>${o.options.map(([val, txt]) =>
+    `<option value="${val}" ${String(val) === String(v) ? "selected" : ""}>${txt}</option>`).join("")}</select></label>`;
+  return `<label class="ro-sw${ch}"${t}>${name}<input type="checkbox" class="sw" data-ro="${k}" ${v ? "checked" : ""}${off ? " disabled" : ""}></label>`;
+}
+// a section's body: per sub-heading, its dropdowns first, then its switches
+function roBody(subs) {
+  const byKey = {}; RANDO_OPTS.forEach(g => g.items.forEach(o => { byKey[roKey(o)] = o; }));
+  return subs.map(([sub, keys]) => {
+    const items = keys.map(k => byKey[k]).filter(o => o && (!o.bb2 || NR.bb2));      // bb2: only Boundless Black 2's randomizer has it
+    const sel = items.filter(o => o.options), sw = items.filter(o => !o.options);
+    return `<div class="ro-sub">${sub ? `<p class="ro-subh">${sub}</p>` : ""}${sel.length ? `<div class="ro">${sel.map(roOne).join("")}</div>` : ""}${sw.length ? `<div class="ro ro-sws">${sw.map(roOne).join("")}</div>` : ""}</div>`;
+  }).join("");
+}
+// what Boundless Black 2's own randomizer does so far (bb2_randomizer.cs Supported); the other settings are greyed out
+const BB2_RANDO = ["wildPokemonMod", "wildPokemonRestrictionMod", "blockWildLegendaries", "wildLevelModifier", "useTimeBasedEncounters", "allowWildAltFormes", "banIrregularAltFormes",
+  "startersMod", "staticPokemonMod", "staticLevelModifier", "limit600", "allowStaticAltFormes",
+  "trainersMod", "rivalCarriesStarterThroughout", "trainersUsePokemonOfSimilarStrength", "trainersBlockLegendaries", "trainersLevelModifier",
+  "trainersForceFullyEvolved", "trainersForceFullyEvolvedLevel", "trainersBlockEarlyWonderGuard", "allowTrainerAlternateFormes",
+  "trainersMatchTypingDistribution", "swapTrainerMegaEvos", "trainersMegaForms",
+  "additionalBossTrainerPokemon", "additionalImportantTrainerPokemon", "additionalRegularTrainerPokemon", "betterTrainerMovesets",
+  "randomizeHeldItemsForBossTrainerPokemon", "randomizeHeldItemsForImportantTrainerPokemon", "randomizeHeldItemsForRegularTrainerPokemon",
+  "consumableItemsOnlyForTrainerPokemon", "sensibleItemsOnlyForTrainerPokemon", "highestLevelOnlyGetsItemsForTrainerPokemon", "doubleBattleMode",
+  "randomizeWildPokemonHeldItems", "banBadRandomWildPokemonHeldItems", "inGameTradesMod", "randomizeInGameTradesItems",
+  "minimumCatchRateLevel", "selectedEXPCurve", "expCurveMod", "t_FASTEST_TEXT", "allowStarterAltFormes", "correctStaticMusic",
+  "evolutionsMod", "makeEvolutionsEasier", "removeTimeBasedEvolutions", "evosSimilarStrength", "evosSameTyping", "evosMaxThreeStages", "evosForceChange", "evosAllowAltFormes",
+  "abilitiesMod", "allowWonderGuard", "abilitiesFollowEvolutions", "abilitiesFollowMegaEvolutions", "banTrappingAbilities", "banNegativeAbilities", "banBadAbilities", "ensureTwoAbilities",
+  "movesetsMod", "startWithGuaranteedMoves", "guaranteedMoveCount", "movesetsGoodDamagingPercent", "reorderDamagingMoves", "blockBrokenMovesetMoves",
+  "tmsMod", "tmsHmsCompatibilityMod", "moveTutorsCompatibilityMod", "keepFieldMoveTMs", "fullHMCompat", "tmLevelUpMoveSanity", "tmsFollowEvolutions",
+  "tmsGoodDamagingPercent", "blockBrokenTMMoves", "tutorLevelUpMoveSanity", "tutorFollowEvolutions",
+  "fieldItemsMod", "banBadRandomFieldItems", "shopItemsMod", "banBadRandomShopItems", "banRegularShopItems", "banOPShopItems",
+  "guaranteeEvolutionItems", "guaranteeXItems", "balanceShopPrices"];
 function nrRenderOpts() {
   const g0 = NR.lib.find(g => g.id === NR.game);
   if (!g0) { $("nrRest").hidden = true; return; }
@@ -6478,40 +6711,54 @@ function nrRenderOpts() {
     ? "SoulLink: you and your partner each build your own run on your own PC (any settings, own seed) – nobody waits for the other. In a room it's linked by itself; otherwise link it afterwards with 🔗 SoulLink."
     : "Solo run.";
   nrRoomsRender();
-  $("nrPresetBox").hidden = !!g0.ds;
+  const bb2 = g0.hack === "boundless-black-2";      // Boundless Black 2: Weshonator's own randomizer – what it can't do yet is greyed out
+  NR.bb2 = bb2;
+  const plain = !!g0.ds && NR.dsPlain;
   if (!PRESETS.loaded) presetsLoad();
-  if (g0.ds) {
-    $("nrOpts").innerHTML = `<p class="hint" style="margin-top:12px">${g0.vw2 ? "Volt White 2 Redux: its legendaries, starters, gifts and eggs are randomized with the options in ⚡ Volt White 2 Redux encounters (below)."
-      : "DS games get the ROM extras (below) – a full randomizer for them comes later."}</p>
-      <div class="ro ro-sws" style="margin-top:8px">
-        <label class="ro-sw" data-tip="${esc(RANDO_TIPS.x_battleSet || "")}"><span class="ro-name">Battle style: Set</span><input type="checkbox" class="sw" id="nrDsSet" checked></label>
-        <label class="ro-sw" data-tip="${esc(RANDO_TIPS.x_textFast || "")}"><span class="ro-name">Text speed: Fast (in the options)</span><input type="checkbox" class="sw" id="nrDsFast" checked></label>
-        <label class="ro-sw" data-tip="${esc(RANDO_TIPS.x_lowExp || "")}"><span class="ro-name">Battles give only 1 EXP</span><input type="checkbox" class="sw" id="nrDsExp"></label></div>`;
+  // a DS game: randomized like the 3DS games (UPR ZX), or the plain game
+  const dsBar = g0.ds ? `<div class="ro ro-sws" style="margin-top:12px"><label class="ro-sw" data-tip="Off: the game as it is (no randomizer), with only this game's options and the quality-of-life switches."><span class="ro-name">🎲 Randomize this game</span><input type="checkbox" class="sw" id="nrDsRando" ${plain ? "" : "checked"}></label></div>` : "";
+  // the game's own section comes first and open: it's the part that changes with the game
+  const gs = gameSection(g0);
+  if (NR.open.game === undefined) NR.open.game = true;
+  const game = gs ? `<details class="ro-sec ro-game" data-g="game" ${NR.open.game ? "open" : ""}><summary>${roHeadOf(gs)}</summary><div class="ro-body">${roBody(gs[2])}</div></details>` : "";
+  if (plain) {
+    const qol = ["Quality of life", "✨", [["", ["x_battleSet", "x_textFast", "x_lowExp", "x_friendship", "x_fastEggs"]]]];
+    $("nrOpts").innerHTML = dsBar + game +
+      `<details class="ro-sec" data-g="qol" ${NR.open.qol !== false ? "open" : ""}><summary>${roHeadOf(qol)}</summary><div class="ro-body">${roBody(qol[2])}</div></details>` +
+      `<p class="hint" style="margin-top:10px">Not randomized: the game as it is, with the options above.</p>`;
     return;
   }
-  const key = o => o.key || (o.tweak ? "t_" + o.tweak : "x_" + o.extra);
-  const one = o => {
-    const k = key(o), v = NR.vals[k], tip = RANDO_TIPS[k] || o.hint || "";
-    const t = tip ? ` data-tip="${esc(tip)}"` : "", ch = String(v) !== String(o.def) ? " ch" : "";
-    const name = `<span class="ro-name">${o.label}${tip ? `<i class="ro-i">ⓘ</i>` : ""}</span>`;
-    if (o.options) return `<label class="ro-sel${ch}"${t}>${name}<select data-ro="${k}">${o.options.map(([val, txt]) =>
-      `<option value="${val}" ${String(val) === String(v) ? "selected" : ""}>${txt}</option>`).join("")}</select></label>`;
-    return `<label class="ro-sw${ch}"${t}>${name}<input type="checkbox" class="sw" data-ro="${k}" ${v ? "checked" : ""}></label>`;
-  };
-  const byKey = {}; RANDO_OPTS.forEach(g => g.items.forEach(o => { byKey[key(o)] = o; }));
-  $("nrOpts").innerHTML = `<div class="ro-bar"><span class="hint">${Object.keys(byKey).length} settings in ${RANDO_LAYOUT.length} sections – hover ⓘ for what each does.</span>
-      <span style="flex:1"></span><button data-roall="1">Open all</button><button data-roall="0">Close all</button><button id="nrReset">Defaults</button></div>` +
-    RANDO_LAYOUT.map(([title, icon, subs], gi) => {
-      const body = subs.map(([sub, keys]) => {
-        const items = keys.map(k => byKey[k]).filter(Boolean);
-        const sel = items.filter(o => o.options), sw = items.filter(o => !o.options);
-        return `<div class="ro-sub">${sub ? `<p class="ro-subh">${sub}</p>` : ""}${sel.length ? `<div class="ro">${sel.map(one).join("")}</div>` : ""}${sw.length ? `<div class="ro ro-sws">${sw.map(one).join("")}</div>` : ""}</div>`;
-      }).join("");
-      return `<details class="ro-sec" data-g="${gi}" ${NR.open[gi] ? "open" : ""}><summary>${roHead(gi)}</summary><div class="ro-body">${body}</div></details>`;
-    }).join("") +
-    `<p class="hint" style="margin-top:10px">Randomized by <b>Universal Pokemon Randomizer ZX</b> (downloaded once, with Java, the first time you build – about 50 MB).</p>`;
+  const count = RANDO_LAYOUT.reduce((n, [, , subs]) => n + subs.reduce((m, [, ks]) => m + ks.length, 0), 0);
+  $("nrOpts").innerHTML = dsBar + `<div class="ro-bar"><span class="hint">${count} settings in ${RANDO_LAYOUT.length} sections – hover ⓘ for what each does.</span>
+      <span style="flex:1"></span><button data-roall="1">Open all</button><button data-roall="0">Close all</button><button id="nrReset">Defaults</button></div>` + game +
+    RANDO_LAYOUT.map((sec, gi) => `<details class="ro-sec" data-g="${gi}" ${NR.open[gi] ? "open" : ""}><summary>${roHead(gi)}</summary><div class="ro-body">${roBody(sec[2])}</div></details>`).join("") +
+    (bb2 ? `<p class="hint" style="margin-top:10px">Randomized by Weshonator's own Boundless Black 2 randomizer (the usual one can't read the hack). So far it does the <b>starters</b> (the selection screen shows the new ones), <b>legendaries, other fixed battles, gifts and eggs</b>, the <b>wild Pokémon</b> – all of the game's Pokémon, other forms and Megas included (a caught Mega stays one, with its Mega ability) – and the <b>trainers</b> (rivals keep the matching randomized starter; a boss's Mega Stone Pokémon stays, or with “Swap Mega-evolvables” becomes another Mega with its stone; with “Trainer Pokémon can be Megas / Gigantamax” any trainer can have one from the start, no stone; extra Pokémon, held items and smarter movesets too, or every battle a double), the <b>evolutions</b> (random, trade and day / night evolutions made possible), <b>abilities</b>, <b>level-up moves</b>, <b>TM moves</b>, <b>who learns TMs and tutor moves</b>, the <b>items on the ground, hidden items and the items people give you</b> (TMs and Mega Stones are only shuffled, each as one pool with the shops'; HMs and key items stay) the <b>shops</b> (the Poké Marts' basics stay), <b>wild Pokémon's held items</b>, <b>in-game trades</b>, <b>catch rates</b>, <b>EXP growth</b> and <b>instant text</b>. Pickup and the tutors' moves aren't done. Greyed-out settings come next and stay as the game has them for now.</p>` :
+    `<p class="hint" style="margin-top:10px">Randomized by <b>Universal Pokemon Randomizer ZX</b> (downloaded once, with Java, the first time you build – about 50 MB).` +
+    (g0.vw2 ? ` Redux's own legendaries, statics, gifts, eggs and starters sit in its scripts, where it can't reach: Weshonator randomizes them with the same seed, as set in the Volt White 2 Redux section.` : "") + `</p>`);
+}
+// a section's heading after a change (the game's section and the plain run's list aren't in RANDO_LAYOUT)
+function roHeadFor(sec) {
+  const g = sec.dataset.g;
+  if (g === "game") return roHeadOf(gameSection(NR.lib.find(x => x.id === NR.game)));
+  if (g === "qol") return roHeadOf(["Quality of life", "✨", [["", ["x_battleSet", "x_textFast", "x_lowExp", "x_friendship", "x_fastEggs"]]]]);
+  return roHead(+g);
+}
+// a plain DS run's options for /newrun: the in-game switches and the ROM extras, as tokens
+function nrDsOpts(g0) {
+  const v = k => !!NR.vals[k], o = [];
+  [["x_battleSet", "set"], ["x_textFast", "fast"], ["x_lowExp", "exp"], ["x_friendship", "friendship"], ["x_fastEggs", "eggs"], ["x_rareCandies", "candies"]].forEach(([k, t]) => { if (v(k)) o.push(t); });
+  if (g0 && g0.vw2) {
+    o.push("vwopts");
+    [["x_vwLegendary", "legendary"], ["x_vwStatic", "static"], ["x_vwStarter", "starter"], ["x_vwGift", "gift"], ["x_vwEgg", "egg"], ["x_vwScreen", "screen"]].forEach(([k, t]) => { if (v(k)) o.push(t); });
+  }
+  return o.join(",");
 }
 $("nrOpts").addEventListener("change", (e) => {
+  if (e.target.id === "nrDsRando") {
+    NR.dsPlain = !e.target.checked;
+    try { localStorage.setItem("weshonator-ds-plain", NR.dsPlain ? "1" : ""); } catch (err) {}
+    nrRenderOpts(); return;
+  }
   const el = e.target.closest("[data-ro]");
   if (!el) return;
   const k = el.dataset.ro, o = RANDO_OPTS.flatMap(g => g.items).find(x => (x.key || (x.tweak ? "t_" + x.tweak : "x_" + x.extra)) === k);
@@ -6519,7 +6766,7 @@ $("nrOpts").addEventListener("change", (e) => {
   if ($("nrPreset").value) $("nrPresetNote").textContent = "Changed – 💾 to update the preset.";
   const sec = el.closest(".ro-sec"), lab = el.closest("label");
   if (o && lab) lab.classList.toggle("ch", String(NR.vals[k]) !== String(o.def));
-  if (sec) sec.querySelector("summary").innerHTML = roHead(+sec.dataset.g);
+  if (sec) sec.querySelector("summary").innerHTML = roHeadFor(sec);
   try { localStorage.setItem("weshonator-rando", JSON.stringify(NR.vals)); } catch (err) {}
 });
 // hover a setting: what it does, in a tooltip next to it (stays on screen, follows the setting, not the mouse)
@@ -6665,11 +6912,12 @@ $("playNewGo").addEventListener("click", async () => {
   b.disabled = true;
   try {
     let r;
-    if (g0.ds) r = await (await fetch(syncUrl("/newrun") + "&name=" + encodeURIComponent($("playNewName").value) + "&lib=" + encodeURIComponent(g0.id) + "&opts=" + [["nrDsSet", "set"], ["nrDsFast", "fast"], ["nrDsExp", "exp"]].filter(([i]) => $(i) && $(i).checked).map(([, k]) => k).join(",") + (!$("nrIntroBox").hidden && $("nrIntro").value ? "&introId=" + encodeURIComponent($("nrIntro").value) : ""), { cache: "no-store" })).json();
+    const plainRun = g0.ds && NR.dsPlain;
+    if (plainRun) r = await (await fetch(syncUrl("/newrun") + "&name=" + encodeURIComponent($("playNewName").value) + "&lib=" + encodeURIComponent(g0.id) + "&opts=" + nrDsOpts(g0) + (!$("nrIntroBox").hidden && $("nrIntro").value ? "&introId=" + encodeURIComponent($("nrIntro").value) : ""), { cache: "no-store" })).json();
     else r = await (await fetch(syncUrl("/rando/new"), { method: "POST", cache: "no-store", body: JSON.stringify(nrRequest()).replace(/[\u0080-\uffff]/g, c => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0")) })).json();
     if (r.error) playMsg(r.error);
     else if (r.ok) {
-      playMsg(g0.ds ? `“${r.name}” is ready${r.notes && r.notes.length ? " – " + r.notes.join("; ") : ""}.` : "");
+      playMsg(plainRun ? `“${r.name}” is ready${r.notes && r.notes.length ? " – " + r.notes.join("; ") : ""}.` : "");
       $("playNewBox").hidden = true; $("playNewName").value = ""; $("nrSeed").value = "";
       if (PJ.pending && r.id) await pjJoin(r.id, PJ.pending.code, PJ.pending.name);
       else if (r.id && NR.mode === "soullink" && $("nrRoom").value) {
@@ -6799,7 +7047,7 @@ function runArt(r, cls = "") {
 }
 function runState(r) {
   const busy = r.build === "building", failed = r.rando && r.build === "failed";
-  const ds = !r.is3ds, playable = ds ? PLAY.cores.ds : PLAY.cores.ctr && !busy && !failed;
+  const ds = !r.is3ds, playable = (ds ? PLAY.cores.ds : PLAY.cores.ctr) && !busy && !failed;
   return { busy, failed, playable: !!playable };
 }
 function runTags(r) {
@@ -6837,7 +7085,7 @@ function runCard(r) {
 }
 const playOnly = (runs) => (runs || []).filter(r => !r.room);         // a room's runs live in the Rooms tab
 // a run's progress (from /runs): the lead and team for the Pokémon themes. Sprites: PokeAPI by number, Showdown by name (starters)
-const monSprite = (sp) => sp > 0 && sp <= 1025 ? `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${sp}.png` : "";
+const monSprite = (sp) => (sp = natNo(sp)) > 0 && sp <= 1025 ? spriteStill(sp) : "";   // still: the theme layouts are sized for these
 const monSpriteByName = (n) => `https://play.pokemonshowdown.com/sprites/gen5/${String(n).toLowerCase().replace(/[^a-z0-9]/g, "")}.png`;
 function runTeam(r) { return (r.team || []).filter(m => !m.egg && m.species > 0); }
 function runLead(r) {                                     // { src, name, level, fainted } or null
@@ -7222,7 +7470,7 @@ function nrRoomsRender() {
   NR.room = undefined;
   const r = rooms.find(x => x.id === $("nrRoom").value);
   $("nrRoomNote").textContent = r ? "It lives in the room (Rooms tab), next to your partner's – not on this page." : "";
-  $("nrSeedModeBox").hidden = $("nrRoomBox").hidden || !$("nrRoom").value || !!(NR.lib.find(g => g.id === NR.game) || {}).ds;
+  $("nrSeedModeBox").hidden = $("nrRoomBox").hidden || !$("nrRoom").value || (!!(NR.lib.find(g => g.id === NR.game) || {}).ds && NR.dsPlain);
 }
 $("nrSeedMode").addEventListener("click", (e) => {
   const b = e.target.closest("[data-seedmode]");

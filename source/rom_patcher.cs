@@ -239,7 +239,24 @@ static class RomPatcher
     {
         List<string> o = new List<string>();
         if (RunSwitch(dir, "battleset")) o.Add("set"); if (RunSwitch(dir, "textfast")) o.Add("fast"); if (RunSwitch(dir, "lowexp")) o.Add("exp");
+        try
+        {   // and the ROM extras it was made with (SetRomOpts)
+            string f = Path.Combine(dir, "weshonator.ini");
+            string line = File.Exists(f) ? File.ReadAllLines(f).FirstOrDefault(l => l.Trim().StartsWith("romopts=")) : null;
+            if (line != null) o.AddRange(line.Trim().Substring(8).Split(',').Where(t => t.Length > 0 && RomTokens.Contains(t)));
+        }
+        catch { }
         return string.Join(",", o.ToArray());
+    }
+    // a plain DS run's ROM extras (NewRun's opts minus the in-game switches), kept as "romopts=…" in its weshonator.ini
+    static readonly string[] RomTokens = { "friendship", "eggs", "candies", "vwopts", "legendary", "static", "starter", "gift", "egg", "screen" };
+    public static void SetRomOpts(string dir, string opts)
+    {
+        Directory.CreateDirectory(dir);
+        string f = Path.Combine(dir, "weshonator.ini");
+        List<string> lines = File.Exists(f) ? File.ReadAllLines(f).Where(l => l.Trim().Length > 0 && !l.Trim().StartsWith("romopts=")).ToList() : new List<string>();
+        lines.Add("romopts=" + string.Join(",", (opts ?? "").Split(',').Where(t => RomTokens.Contains(t)).ToArray()));
+        File.WriteAllLines(f, lines);
     }
     public static void SetRunSwitch(string saveDir, string key, bool on)
     {
@@ -287,7 +304,7 @@ static class RomPatcher
         byte[] rom = File.ReadAllBytes(path);
         string code = Encoding.ASCII.GetString(rom, 0x0C, 4);
         game = code.StartsWith("IRA") || code.StartsWith("IRB") ? "Black / White"
-             : code.StartsWith("IRE") || code.StartsWith("IRD") ? "Black 2 / White 2" : "Gen 5 game";
+             : Gen5Code.Boundless(code) ? Gen5Code.BoundlessName : Gen5Code.B2w2(code) ? "Black 2 / White 2" : "Gen 5 game";
         int[] m = new Nds(rom).NarcMembers("a/0/1/6");
         List<long> l = new List<long>();
         int size = m[3] - m[2];                                 // entry 1 (Bulbasaur) sets the size

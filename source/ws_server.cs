@@ -104,6 +104,7 @@ class WsServer
                 for (int i = 0; i < data.Length; i++) data[i] ^= mask[i % 4];
                 if (op == 8) break;                             // close
                 if (op == 9) { Send(c, 10, data); continue; }   // ping -> pong
+                if (op >= 8) continue;                          // other control frames (pong) may come between a message's parts
                 if (op == 0 || op == 1 || op == 2) message.AddRange(data);
                 if (fin && (op == 0 || op == 1) && message.Count > 0)
                 {

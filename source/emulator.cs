@@ -1074,7 +1074,7 @@ class EmuWindow : Form
                 foreach (LiveMon m in s.Party)
                     r.AppendLine("  party: " + (m.Species < names.Species.Length ? names.Species[m.Species] : "#" + m.Species) + " '" + m.Nick + "' Lv" + m.Level +
                                  " HP " + m.Hp + "/" + m.MaxHp + " met " + place(m.Met) + " pid " + m.Pid.ToString("X8"));
-                uint ptr = (uint)Marshal.ReadInt32(core.MemData(2), 0x24) & 0xFFFFFF;
+                uint ptr = ((uint)Marshal.ReadInt32(core.MemData(2), 0x24) & 0xFFFFFF) + (Gen5Code.Boundless(names.Code) ? 0x10800u : 0);
                 int child = (ushort)Marshal.ReadInt16(core.MemData(2), (int)ptr + 0x41B5C), parent = (ushort)Marshal.ReadInt16(core.MemData(2), (int)ptr + 0x41B44);
                 r.AppendLine("  child " + child + " parent " + parent + " -> " + place(names.ZonePlace[Math.Min(child, names.ZonePlace.Length - 1)]) + " / " + place(names.ZonePlace[Math.Min(parent, names.ZonePlace.Length - 1)]));
                 r.AppendLine("  rare candies in the bag (RAM): " + lr.ItemCount(50) + "; give 999: " + lr.GiveItem(50, 999) + " -> " + lr.ItemCount(50) +
@@ -1129,6 +1129,7 @@ class EmuWindow : Form
         }
     }
     int lastKeys;
+    int liveFails;                                               // live reads that failed in a row
 
     void Loop()
     {
@@ -1211,8 +1212,14 @@ class EmuWindow : Form
                             }
                             if (frames % 120 == 0 && tracker.ReadPartner()) BeginInvokeSafe(panel.Invalidate);
                             if (embedded && ws != null) SendRun();
+                            liveFails = 0;
                         }
-                        catch (Exception e) { Log.Write("live read failed: " + e.Message); live = null; }
+                        catch (Exception e)
+                        {   // a passing error (a file in use, a moment mid-change) is tried again next time; only an error that
+                            // keeps coming for 10 s turns the live data off
+                            if (++liveFails == 1) Log.Write("live read failed: " + e.Message);
+                            if (liveFails >= 20) { Log.Write("live read failed 20 times in a row, live data off until the game restarts: " + e.Message); live = null; liveFails = 0; }
+                        }
                     }
                 }
                 lastTickFrames = tickFrames;
@@ -2044,7 +2051,7 @@ class EmuWindow : Form
         if (s == null || !s.Ok) return;
         Func<LiveMon, string, Dictionary<string, object>> mon = (m, key) => new Dictionary<string, object> {
             { "key", key }, { "species", m.Species }, { "form", m.Form }, { "nick", m.Nick }, { "level", m.Level }, { "hp", m.Hp }, { "maxHp", m.MaxHp },
-            { "item", m.Item }, { "moves", m.Moves }, { "exp", m.Exp }, { "egg", m.Egg },
+            { "item", m.Item }, { "moves", m.Moves }, { "exp", m.Exp }, { "egg", m.Egg }, { "stats", m.Stats },
             { "summary", new Dictionary<string, object> { { "nature", m.Nature }, { "ability", m.Ability }, { "ivs", m.Ivs }, { "evs", m.Evs } } } };
         List<object> party = s.Party.Where(m => !m.Egg).Select(m => (object)mon(m, "live-" + m.Pid.ToString("x8"))).ToList();
         List<object> pc = s.Boxes.Where(m => !m.Egg).Select(m =>
@@ -2053,7 +2060,7 @@ class EmuWindow : Form
             d["box"] = m.Box; d["slot"] = m.Slot;
             return (object)d;
         }).ToList();
-        string json = Json.Serialize(new Dictionary<string, object> { { "t", "party" }, { "party", party }, { "pc", pc }, { "location", tracker.ZoneName(s.Zone) } });
+        string json = Json.Serialize(new Dictionary<string, object> { { "t", "party" }, { "party", party }, { "pc", pc }, { "levelCap", s.LevelCap }, { "location", tracker.ZoneName(s.Zone) } });
         if (json == lastPartyJson) return;
         lastPartyJson = json;
         ws.SendText(json);
@@ -2242,7 +2249,9 @@ class EmuWindow : Form
         string t = Environment.GetEnvironmentVariable("WESH_CANDY");
         if (string.IsNullOrEmpty(t)) return;
         string[] p = t.Split('|');
-        if (i != int.Parse(p[0])) return;
+        string[] at = p[0].Split(',');                      // "frame,look,look…": the edit at the first, a look at the others
+        bool edit = i == int.Parse(at[0]);
+        if (!edit && !at.Skip(1).Any(x => int.Parse(x) == i)) return;
         try
         {
             if (testReader == null)
@@ -2253,13 +2262,30 @@ class EmuWindow : Form
             LiveState s = testReader.Read();
             for (int k = 0; k < 20 && !s.Ok; k++) { Thread.Sleep(250); s = testReader.Read(); }
             LiveMon m = s.Party[int.Parse(p[1])];
+            string poke = Environment.GetEnvironmentVariable("WESH_POKE");          // "RAM offset:u16;…" written at the edit (DS)
+            if (edit && !string.IsNullOrEmpty(poke) && !is3ds)
+                foreach (string w in poke.Split(';'))
+                {
+                    string[] pk = w.Split(':');
+                    Marshal.WriteInt16(core.MemData(2), Convert.ToInt32(pk[0], 16), (short)int.Parse(pk[1]));
+                    Log.Write("test candy: wrote " + pk[1] + " at " + pk[0]);
+                }
+            string give = Environment.GetEnvironmentVariable("WESH_GIVE");          // "item:count" put in the bag at the edit
+            if (edit && !string.IsNullOrEmpty(give))
+            {
+                string[] gv = give.Split(':');
+                Log.Write("test candy: give " + give + " -> " + testReader.GiveItem(int.Parse(gv[0]), int.Parse(gv[1])));
+            }
+            if (testReader is LiveReader7) Log.Write("test candy @" + i + ": " + ((LiveReader7)testReader).Copies(m.Pid));
+            if (!edit) { Log.Write("test candy @" + i + ": cap " + s.LevelCap + ", " + m.Species + " Lv" + m.Level + " exp " + m.Exp + " stats " + string.Join(",", m.Stats ?? new int[0]) + " moves " + string.Join(",", m.Moves) +
+                "; party " + string.Join(" ", s.Party.Select(x => x.Species + "/" + x.Form + " Lv" + x.Level))); return; }
             int[] st = p[4].Split(',').Select(int.Parse).ToArray();
             int candies = int.Parse(p[5]);
             if (testReader.ItemCount(50) < candies + 1) testReader.GiveItem(50, candies + 1);
             Log.Write("test candy: ivs " + string.Join(",", m.Ivs) + " evs " + string.Join(",", m.Evs) + " nature " + m.Nature + " form " + m.Form);
-            Log.Write("test candy: " + m.Species + " Lv" + m.Level + " exp " + m.Exp + " HP " + m.Hp + "/" + m.MaxHp + " moves " + string.Join(",", m.Moves) + "; candies " + testReader.ItemCount(50));
-            string err = testReader.EditMon(m.Pid, (o, l) => PkEdit.LevelUp(o, l, int.Parse(p[2]), uint.Parse(p[3]), st));
-            bool took = err == null && testReader.TakeItem(50, candies);
+            Log.Write("test candy: " + m.Species + " Lv" + m.Level + " exp " + m.Exp + " stats " + string.Join(",", m.Stats ?? new int[0]) + " HP " + m.Hp + "/" + m.MaxHp + " moves " + string.Join(",", m.Moves) + "; candies " + testReader.ItemCount(50));
+            string err = p[2] == "0" ? null : testReader.EditMon(m.Pid, (o, l) => PkEdit.LevelUp(o, l, int.Parse(p[2]), uint.Parse(p[3]), st));
+            bool took = err == null && p[2] != "0" && testReader.TakeItem(50, candies);
             if (err == null && p.Length > 6) { string[] mv = p[6].Split(':'); err = testReader.EditMon(m.Pid, (o, l) => PkEdit.SetMove(o, l, int.Parse(mv[0]), int.Parse(mv[1]), int.Parse(mv[2]))); }
             LiveMon a = testReader.Read().Party.FirstOrDefault(x => x.Pid == m.Pid);
             Log.Write("test candy: " + (err ?? "ok") + ", took " + took + " -> " + (a == null ? "gone" : a.Species + " Lv" + a.Level + " exp " + a.Exp + " HP " + a.Hp + "/" + a.MaxHp + " moves " + string.Join(",", a.Moves)) + "; candies " + testReader.ItemCount(50));
