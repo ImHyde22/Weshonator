@@ -352,13 +352,16 @@ static class SaveEditor
             Put16(d, 0x0A, Convert.ToInt32(f["item"]));
             Put32(d, 0x10, (uint)Convert.ToInt64(f["exp"]));
             int ability = Convert.ToInt32(f["ability"]), abilityNum = Convert.ToInt32(f["abilityNum"]);
-            if (g5) { d[0x15] = (byte)ability; d[0x42] = (byte)((d[0x42] & ~1) | (abilityNum == 4 ? 1 : 0)); }
-            if (g5 && l.Bb2 && ability > 255)
-            {   // Boundless Black 2: abilities past 255 keep their high byte at 0x47 behind a "B2A" mark (as the game writes it)
-                d[0x44] = (byte)'B'; d[0x45] = (byte)'2'; d[0x46] = (byte)'A'; d[0x47] = (byte)(ability >> 8);
+            if (ability < 0 || ability > (g5 && l.Bb2 ? 0xFFFF : 255)) throw new InvalidDataException("bad ability " + ability);
+            if (g5)
+            {
+                d[0x15] = (byte)ability; d[0x42] = (byte)((d[0x42] & ~1) | (abilityNum == 4 ? 1 : 0));
+                if (l.Bb2 && ability > 255)
+                {   // Boundless Black 2: abilities past 255 keep their high byte at 0x47 behind a "B2A" mark (as the game writes it)
+                    d[0x44] = (byte)'B'; d[0x45] = (byte)'2'; d[0x46] = (byte)'A'; d[0x47] = (byte)(ability >> 8);
+                }
+                else if (l.Bb2 && Bb2HighAbility(d)) Array.Clear(d, 0x44, 4);       // back to a plain one
             }
-            else if (g5 && l.Bb2 && Bb2HighAbility(d)) Array.Clear(d, 0x44, 4);       // back to a plain one
-            else if (ability > 255) throw new InvalidDataException("bad ability " + ability);
             else { d[0x14] = (byte)ability; d[0x15] = (byte)((d[0x15] & ~7) | (abilityNum == 2 || abilityNum == 4 ? abilityNum : 1)); }
             d[g5 ? 0x41 : 0x1C] = (byte)Convert.ToInt32(f["nature"]);
             int friend = Math.Max(0, Math.Min(255, Convert.ToInt32(f["friendship"])));

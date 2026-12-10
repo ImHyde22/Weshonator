@@ -1928,7 +1928,9 @@ function addItemGift(rom, item = RARE_CANDY, amount = GIFT_AMOUNT) {
   const newNarc = rebuildNarc(narc, blobs);
   const used = Math.max(...files.fat.map(f => f[1]), u32(rom, 0x80));
   const newStart = (used + 0x1FF) & ~0x1FF, newEnd = newStart + newNarc.length;
-  if (newEnd > (128 * 1024) * 2 ** rom[0x14]) return null;
+  // never into the DSi-only area of a DSi-enhanced ROM (unreadable in DS mode), nor past the cartridge
+  const limit = (rom[0x12] & 2) && u16(rom, 0x90) ? u16(rom, 0x90) * 0x80000 : (128 * 1024) * 2 ** rom[0x14];
+  if (newEnd > limit) return null;
   const out = new Uint8Array(Math.max(rom.length, newEnd)).fill(0xFF, rom.length);
   out.set(rom);
   out.set(newNarc, newStart);
@@ -5969,6 +5971,7 @@ function gameRenderRun() {
   for (let k = 0; k < n; k++) extras += lkPair(exM[k], exT[k], false);
   const taken = [...lkTaken(r).values()];
   $("gRun").innerHTML = `${hereBlock(r)}${lkFoe(r)}
+    ${r.lost ? `<div class="lk-foe bad"><b>Run lost.</b> You and ${esc(p && p.name || "your partner")} blacked out against ${esc(r.lostTo || "a story trainer")} (${esc(r.lost)}). <button data-lknotlost title="Only if this blackout shouldn't count – the Pokémon that fainted stay dead">Not lost</button></div>` : ""}
     ${r.started === false ? `<div class="lk-foe meh">The run starts with your first Poké Balls – faints don't count until then. <button data-lkstart>Start now</button></div>` : ""}
     <div class="lk-bar"><div class="g-choices se-bar">${[["filled", "Filled"], ["all", "All routes"], ["fossil", "Fossils"], ["legend", "Legendaries"], ["custom", "Own"]]
         .filter(f => !["fossil", "legend"].includes(f[0]) || kinds.has(f[0]))
@@ -6022,6 +6025,7 @@ document.addEventListener("click", (e) => {
   if (t.closest(".bh-box") && bhClick(e, gameRenderPartner)) return;
   const fb = t.closest("[data-lkfilter]");
   if (fb) { LK.filter = fb.dataset.lkfilter; localStorage.setItem("lkFilter", LK.filter); gameRenderRun(); return; }
+  if (t.closest("[data-lknotlost]")) return gameSend({ t: "runedit", op: "lost", on: false });
   if (t.closest("[data-lkstart]")) return gameSend({ t: "runedit", op: "started", on: true });
   if (t.closest("[data-lkrescan]")) { gameToast("Reading the game again…"); return gameSend({ t: "runedit", op: "rescan" }); }
   if (t.closest("[data-lknew]")) { const v = $("lkNewName").value.trim(); if (!v) return $("lkNewName").focus(); $("lkNewName").value = ""; $("lkNewName").blur(); return gameSend({ t: "runedit", op: "custom", name: v }); }
@@ -6559,13 +6563,14 @@ const RANDO_OPTS = [
     { extra: "vwGift", label: "Gift Pokémon", def: true },
     { extra: "vwEgg", label: "Gift eggs", def: true },
     { extra: "vwScreen", label: "Show the new starters on the selection screen", def: true },
+    { extra: "coopStory", label: "Co-op story fights", def: false },
   ] },
 ];
 // which of "This game"'s settings a DS game shows: Volt White 2 Redux has its own encounters (in its scripts, randomized by
 // Weshonator with the run's seed); Black / White, Black 2 / White 2 and Boundless Black 2 get the Rare Candies
 function gameSection(g0) {
   if (!g0 || !g0.ds) return null;
-  if (g0.vw2) return ["Volt White 2 Redux", "⚡", [["Redux's own encounters", ["x_vwLegendary", "x_vwStatic", "x_vwStarter", "x_vwGift", "x_vwEgg", "x_vwScreen"]], ["Extras", ["x_rareCandies"]]]];
+  if (g0.vw2) return ["Volt White 2 Redux", "⚡", [["Redux's own encounters", ["x_vwLegendary", "x_vwStatic", "x_vwStarter", "x_vwGift", "x_vwEgg", "x_vwScreen"]], ["Extras", ["x_rareCandies"]], ["Co-op", ["x_coopStory"]]]];
   return [g0.name, "🎮", [["", ["x_rareCandies"]]]];
 }
 // what each randomizer setting does, shown when you hover over it (keys as in RANDO_OPTS: key, t_TWEAK, x_extra)
@@ -6707,6 +6712,7 @@ const RANDO_TIPS = {
   x_vwGift: "Gift Pokémon (jugglers, monkeys, fossils, Eevee, Zorua…) become random Pokémon.",
   x_vwEgg: "Gift eggs (the ranch egg, Brawly's egg, the Manaphy egg…) hatch into random Pokémon.",
   x_vwScreen: "The starter selection screen shows the new starters, so you know which ball is which.",
+  x_coopStory: "For SoulLink rooms: you fight every story battle together – rivals, gym leaders, Team Plasma… – as one double battle, each with your own Pokémon. Whoever gets to the trainer first waits there for the other (B leaves). The story fights are the same for both of you (the host's trainers), even with different seeds; your starters and encounters stay your own. Hugh's first fight, before you have Poké Balls, stays your own.",
   x_battleSet: "No “Will you switch your Pokémon?” after you knock one out (every game here). Kept on in the game while you play – from the very first battle.",
   x_textFast: "The game's own text speed option is set to Fast and kept there.",
   x_lowExp: "No overleveling: battles give only 1 EXP, so Pokémon level up with Rare Candies only (EVs still count). Can be switched later in the game's ⚙ menu.",
@@ -7343,7 +7349,8 @@ async function runRestart(btn, runId, inGame, opts) {
     restartNote(inGame, `Building “${n.name}”… ${nr && nr.buildMsg ? nr.buildMsg : ""}`);
     await new Promise(res => setTimeout(res, 700));
   }
-  const p = await (await fetch(syncUrl("/play", "&run=" + encodeURIComponent(n.id)), { cache: "no-store" })).json();
+  let p;
+  try { p = await (await fetch(syncUrl("/play", "&run=" + encodeURIComponent(n.id)), { cache: "no-store" })).json(); } catch (e) { p = { error: "Couldn't reach Weshonator in the tray." }; }
   if (!p.ok) return restartNote(inGame, p.error || "Couldn't start the new attempt.");
   playMsg((n.deleted === false ? "The old attempt couldn't be removed: " + (n.deleteError || "") : ""));
   gameStart(p);
@@ -7589,8 +7596,17 @@ async function gameCloseFirst(say) {
     setTimeout(() => { try { G.ws && G.ws.close(); } catch (e) {} }, 300);
     $("gPower").textContent = "▶ On";
     if (!$("view-game").hidden) gameOffScreen("Saving and closing the game…");
+  } else if (g.port && g.token) {
+    // a game this page isn't connected to (its own window): ask it to save and close too, never just end it
+    await new Promise(res => {
+      let ws; const done = () => { try { ws.close(); } catch (e) {} res(); };
+      try { ws = new WebSocket(`ws://127.0.0.1:${g.port}/?t=${g.token}`); } catch (e) { return res(); }
+      ws.onopen = () => { try { ws.send(JSON.stringify({ t: "quit" })); } catch (e) {} setTimeout(done, 300); };
+      ws.onerror = () => res();
+      setTimeout(done, 3000);
+    });
   }
-  for (let i = 0; i < (viaPage ? 40 : 4); i++) {
+  for (let i = 0; i < 40; i++) {
     await new Promise(res => setTimeout(res, 500));
     try { const x = await (await fetch(syncUrl("/game"), { cache: "no-store" })).json(); if (!x.ok) return; } catch (e) {}
   }

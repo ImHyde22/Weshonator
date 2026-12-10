@@ -161,6 +161,7 @@ class EmuSettings
         return s;
     }
 
+    static readonly object WriteLock = new object();
     public void Save()
     {
         try
@@ -171,7 +172,9 @@ class EmuSettings
                 foreach (KeyValuePair<string, string> kv in Core) l.Add("core." + kv.Key + "=" + kv.Value);
                 foreach (string b in Buttons) l.Add("bind." + b + "=" + string.Join(" ", Bind.ContainsKey(b) ? Bind[b] : new List<string>()));
             }
-            File.WriteAllLines(File_, l);
+            // one writer at a time (the game, websocket and window threads all save), through a .tmp so a crash mid-write
+            // never leaves a half file (which would bring back every default)
+            lock (WriteLock) { File.WriteAllLines(File_ + ".tmp", l); File.Copy(File_ + ".tmp", File_, true); File.Delete(File_ + ".tmp"); }
         }
         catch (Exception e) { Log.Write("emulator settings not saved: " + e.Message); }
     }

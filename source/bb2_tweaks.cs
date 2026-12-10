@@ -262,6 +262,176 @@ static partial class Bb2Randomizer
         return string.Join(", ", said);
     }
 
+    // testing (co-op battle research): a ROM copy where every trainer with two or more Pokémon fights a double battle, in place
+    public static string TestAllDoubles(string path)
+    {
+        byte[] rom = File.ReadAllBytes(path);
+        Nds nds = new Nds(rom);
+        int[] data = nds.NarcMembers("a/0/9/1");
+        Dictionary<int, byte[]> writes = new Dictionary<int, byte[]>();
+        HashSet<int> were = new HashSet<int>();
+        int n = 0;
+        for (int i = 1; i < data.Length / 2; i++)
+        {
+            int at = data[2 * i];
+            if (data[2 * i + 1] - at < 13) continue;
+            if (rom[at + 2] == 1) { were.Add(i); continue; }
+            if (rom[at + 3] < 2) continue;                          // singles, triples and rotations all become doubles
+            byte[] d = new byte[data[2 * i + 1] - at];
+            Array.Copy(rom, at, d, 0, d.Length);
+            d[2] = 1; d[12] |= 0x80;
+            Put(rom, writes, at, d);
+            n++;
+        }
+        string err = DoublePatches(rom, nds, were, writes);
+        if (err != null) return "FAIL " + err;
+        using (FileStream f = new FileStream(path, FileMode.Open, FileAccess.Write))
+            foreach (KeyValuePair<int, byte[]> w in writes.OrderBy(x => x.Key)) { f.Seek(w.Key, SeekOrigin.Begin); f.Write(w.Value, 0, w.Value.Length); }
+        return "OK " + n + " trainers made doubles, " + were.Count + " were doubles";
+    }
+
+    // Co-op story fights (Gen 5): these trainers fight double battles, and one with a single Pokémon gets a second – a double
+    // against one Pokémon freezes at its send-out with melonDS's JIT off, which co-op needs. The extra one: same level, base
+    // stat total close to the first one's, not legendary, never the same species, picked from seed + trainer (the same ROM
+    // seed gives the same Pokémon). Its moves: the last four it learns by then (when the team has its own moves), no item.
+    // Writes the ROM in place; returns a line for the log.
+    static readonly HashSet<int> Legends = new HashSet<int>(new[] { 144, 145, 146, 150, 151, 243, 244, 245, 249, 250, 251 }
+        .Concat(Enumerable.Range(377, 10)).Concat(Enumerable.Range(480, 15)).Concat(Enumerable.Range(638, 12)));
+    public static string CoopStoryDoubles(string path, IEnumerable<int> ids, long seed)
+    {
+        byte[] rom = File.ReadAllBytes(path);
+        Nds nds = new Nds(rom);
+        int[] data = nds.NarcMembers("a/0/9/1"), team = nds.NarcMembers("a/0/9/2"), pers = nds.NarcMembers("a/0/1/6"), learn = nds.NarcMembers("a/0/1/8");
+        Func<int[], int, byte[]> member = (m, i) => { byte[] x = new byte[m[2 * i + 1] - m[2 * i]]; Array.Copy(rom, m[2 * i], x, 0, x.Length); return x; };
+        Func<int, int> bst = sp => { if (sp <= 0 || 2 * sp + 1 >= pers.Length || pers[2 * sp + 1] - pers[2 * sp] < 6) return 0; int o = pers[2 * sp], s = 0; for (int k = 0; k < 6; k++) s += rom[o + k]; return s; };
+        Func<int, int, int[]> movesAt = (sp, lv) =>
+        {
+            var mv = new List<int>();
+            if (2 * sp + 1 >= learn.Length) return new int[0];
+            for (int o = learn[2 * sp]; o + 4 <= learn[2 * sp + 1]; o += 4)
+            {
+                int m = rom[o] | rom[o + 1] << 8, l = rom[o + 2] | rom[o + 3] << 8;
+                if (m == 0xFFFF || l > lv) break;
+                mv.Remove(m); mv.Add(m);
+            }
+            return mv.Skip(Math.Max(0, mv.Count - 4)).ToArray();
+        };
+        HashSet<int> were = new HashSet<int>(Enumerable.Range(1, data.Length / 2 - 1).Where(j => data[2 * j + 1] - data[2 * j] >= 13 && rom[data[2 * j] + 2] == 1));
+        Dictionary<int, byte[]> writes = new Dictionary<int, byte[]>(), newTeams = new Dictionary<int, byte[]>();
+        int made = 0; var added = new List<string>();
+        foreach (int i in ids.Distinct().OrderBy(x => x))
+        {
+            if (i <= 0 || 2 * i + 1 >= data.Length || 2 * i + 1 >= team.Length) continue;
+            byte[] d = member(data, i);
+            if (d.Length < 13 || d[2] == 1) continue;                 // a double already
+            int fl = d[0], n = d[3], size = 8 + ((fl & 2) != 0 ? 2 : 0) + ((fl & 1) != 0 ? 8 : 0);
+            byte[] t = member(team, i);
+            if (n < 1 || t.Length < size * n) continue;
+            if (n == 1)
+            {
+                int lv = t[2] | t[3] << 8, sp0 = t[4] | t[5] << 8, b0 = bst(sp0);
+                int species = Math.Min(649, pers.Length / 2 - 1);
+                var pool = Enumerable.Range(1, species).Where(s => s != sp0 && !Legends.Contains(s) && bst(s) > 0).ToList();
+                List<int> near = new List<int>();
+                for (int pct = 10; near.Count < 5 && pct <= 100; pct += 5) near = pool.Where(s => Math.Abs(bst(s) - b0) * 100 <= b0 * pct).ToList();
+                if (near.Count == 0) near = pool;
+                int sp = near[new Random(unchecked((int)(seed * 31 + i))).Next(near.Count)];
+                byte[] e = new byte[size];
+                Array.Copy(t, 0, e, 0, 2);                            // the same difficulty (IVs) and gender / ability byte
+                e[2] = (byte)lv; e[3] = (byte)(lv >> 8); e[4] = (byte)sp; e[5] = (byte)(sp >> 8);
+                if ((fl & 1) != 0)
+                {
+                    int[] mv = movesAt(sp, lv); int mo = 8 + ((fl & 2) != 0 ? 2 : 0);
+                    for (int j = 0; j < 4; j++) { int v = j < mv.Length ? mv[j] : 0; e[mo + 2 * j] = (byte)v; e[mo + 2 * j + 1] = (byte)(v >> 8); }
+                }
+                newTeams[i] = t.Take(size).Concat(e).ToArray();
+                d[3] = 2;
+                added.Add("#" + i + " + species " + sp + " Lv" + lv);
+            }
+            d[2] = 1; d[12] |= 0x80;                                  // double battle, with the AI for doubles
+            Put(rom, writes, data[2 * i], d);
+            made++;
+        }
+        if (newTeams.Count > 0)
+        {
+            int fid = nds.FileId("a/0/9/2");
+            byte[] narc = new byte[nds.FatEnd(fid) - nds.FatStart(fid)];
+            Array.Copy(rom, nds.FatStart(fid), narc, 0, narc.Length);
+            var all = new List<byte[]>();
+            for (int j = 0; j < team.Length / 2; j++) all.Add(newTeams.ContainsKey(j) ? newTeams[j] : member(team, j));
+            Dictionary<int, byte[]> moved = ItemGift.Place(rom, fid, ItemGift.RebuildNarc(narc, all));
+            if (moved == null) return "co-op doubles: not done (no room in the ROM for the bigger teams)";
+            PutPlaced(rom, writes, moved);
+        }
+        string err = DoublePatches(rom, nds, were, writes);
+        if (err == "code not found") err = null;                     // already in (a ROM that has them)
+        if (err != null) return "co-op doubles: not done (" + err + ")";
+        using (FileStream f = new FileStream(path, FileMode.Open, FileAccess.Write))
+            foreach (KeyValuePair<int, byte[]> w in writes.OrderBy(x => x.Key)) { f.Seek(w.Key, SeekOrigin.Begin); f.Write(w.Value, 0, w.Value.Length); }
+        return "co-op doubles: " + made + " story fights made doubles" + (added.Count > 0 ? ", a second Pokémon for " + string.Join("; ", added) : "");
+    }
+
+    // co-op story fights: two battle-text lines (bank 19 of a/0/0/2) that a co-op game never shows otherwise become the
+    // waiting lines the battle patch prints – 0xB8 (Battle Video "too long", playback only) after choosing, 0xB7 (link
+    // battle time limit) while the partner sends a Pokémon in. Same number of characters, so nothing in the ROM moves.
+    public static string CoopWaitText(string path)
+    {
+        var lines = new Dictionary<int, string> { { 0xB8, "Waiting for partner...￾Press B to change." },
+                                                  { 0xB7, "Waiting for your partner...￾Please wait." } };
+        byte[] rom = File.ReadAllBytes(path);
+        Nds nds = new Nds(rom);
+        int s = nds.FatStart(nds.FileId("a/0/0/2"));
+        int o = s + 0x10, fs = BitConverter.ToInt32(rom, o + 12 + 8 * 19);
+        o += BitConverter.ToInt32(rom, o + 4); o += BitConverter.ToInt32(rom, o + 4);
+        int t0 = o + 8 + fs, sec = t0 + BitConverter.ToInt32(rom, t0 + 12);
+        foreach (var kv in lines)
+        {
+            int at = sec + BitConverter.ToInt32(rom, sec + 4 + 8 * kv.Key), cnt = BitConverter.ToUInt16(rom, sec + 8 + 8 * kv.Key);
+            int key = BitConverter.ToUInt16(rom, at + 2 * (cnt - 1)) ^ 0xFFFF;
+            for (int j = cnt - 1; j > 0; j--) key = ((key >> 3) | (key << 13)) & 0xFFFF;      // the first character's key
+            var chars = kv.Value.Select(c => (int)c).ToList();
+            if (chars.Count + 1 > cnt) return "co-op texts: line " + kv.Key.ToString("X") + " too long";
+            while (chars.Count < cnt - 1) chars.Add(0x20);
+            chars.Add(0xFFFF);
+            for (int j = 0; j < cnt; j++)
+            {
+                int v = chars[j] ^ key;
+                rom[at + 2 * j] = (byte)v; rom[at + 2 * j + 1] = (byte)(v >> 8);
+                key = ((key << 3) | (key >> 13)) & 0xFFFF;
+            }
+        }
+        File.WriteAllBytes(path, rom);
+        return "co-op texts: waiting lines in";
+    }
+
+    // Black 2 / White 2 files a battle reads: Pokémon (stats, types, abilities), level-up moves (trainers without their own
+    // moves use them), move data, trainers and their teams
+    public static readonly string[] BattleFiles = { "a/0/1/6", "a/0/1/8", "a/0/2/1", "a/0/9/1", "a/0/9/2" };
+    // these files of donor's game into path's game (each placed where it fits, else after the last file)
+    public static string TakeFiles(string path, string donorPath, string[] files)
+    {
+        byte[] donor = File.ReadAllBytes(donorPath);
+        Nds dn = new Nds(donor);
+        var took = new List<string>();
+        foreach (string f in files)
+        {
+            byte[] rom = File.ReadAllBytes(path);
+            Nds nds = new Nds(rom);
+            int did = dn.FileId(f), fid = nds.FileId(f);
+            byte[] data = new byte[dn.FatEnd(did) - dn.FatStart(did)];
+            Array.Copy(donor, dn.FatStart(did), data, 0, data.Length);
+            byte[] mine = new byte[nds.FatEnd(fid) - nds.FatStart(fid)];
+            Array.Copy(rom, nds.FatStart(fid), mine, 0, mine.Length);
+            if (mine.SequenceEqual(data)) continue;
+            Dictionary<int, byte[]> w = ItemGift.Place(rom, fid, data);
+            if (w == null) return "battle data: no room in the ROM for " + f;
+            using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Write))
+                foreach (KeyValuePair<int, byte[]> x in w.OrderBy(k => k.Key)) { fs.Seek(x.Key, SeekOrigin.Begin); fs.Write(x.Value, 0, x.Value.Length); }
+            took.Add(f);
+        }
+        return "battle data taken over: " + (took.Count == 0 ? "nothing (already the same)" : string.Join(", ", took));
+    }
+
     // every trainer a double battle: the field code (overlay 36) lets one trainer start a double battle and the player have just one
     // Pokémon, the text boxes of the trainers that were doubles already follow (a/0/8/9), and arm9 picks the single trainer's text box –
     // UPR's four Black 2 patches (TrainerOverworldTextBoxPrefix, DoubleBattleLimitPrefix, DoubleBattleGetPointerPrefix + 0xD0C7,

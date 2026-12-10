@@ -458,6 +458,55 @@ static class SoulLink
         }
     }
 
+    // ---------------------------------------------------------------- co-op story fights: the two game windows' messages
+    // (meeting at a trainer, picks, every round's choices), the same way as the screen-share messages: encrypted, not
+    // retained, through every relay (duplicates dropped by id here, the game puts them in order by its own numbers).
+    // The game window talks to the tray over /link/coop (send) and /link/coops (what arrived).
+    static readonly Dictionary<string, List<Sig>> coops = new Dictionary<string, List<Sig>>();   // run -> received
+    static readonly HashSet<string> coopSeen = new HashSet<string>();
+    static long coopSeq;
+    public static bool Coop(string run, string data)
+    {
+        LinkInfo l = LinkFor(run);
+        if (l == null || data == null || data.Length > 64 * 1024) return false;
+        byte[] id = new byte[8];
+        using (RandomNumberGenerator r = RandomNumberGenerator.Create()) r.GetBytes(id);
+        string msg = Json.Serialize(new Dictionary<string, object> { { "id", ToHex(id) }, { "at", Now() }, { "data", data } });
+        byte[] sealed_ = Seal(l.Secret, msg);
+        return clients.Count(c => c.Publish(Topic(l) + "/" + l.Slot + "/coop", sealed_, false)) > 0;
+    }
+    public static Dictionary<string, object> Coops(string run, long after)
+    {
+        lock (Lock)
+        {
+            List<Sig> l;
+            if (!coops.TryGetValue(run, out l)) l = new List<Sig>();
+            long now = Now();
+            l.RemoveAll(x => now - x.At > 60000);
+            LinkInfo li = links.FirstOrDefault(x => x.Run == run);
+            return new Dictionary<string, object> { { "seq", coopSeq }, { "slot", li != null ? li.Slot : null }, { "relays", clients.Count(c => c.Connected) },
+                                                    { "list", l.Where(x => x.Seq > after).Select(x => (object)new Dictionary<string, object> { { "seq", x.Seq }, { "data", x.Data } }).ToList() } };
+        }
+    }
+    static void ReceivedCoop(LinkInfo l, byte[] payload)
+    {
+        string json = Open(l.Secret, payload);
+        if (json == null) return;
+        Dictionary<string, object> m = Json.Deserialize<Dictionary<string, object>>(json);
+        long at = m.ContainsKey("at") ? Convert.ToInt64(m["at"]) : 0;
+        if (Math.Abs(Now() - at) > 60000) return;
+        lock (Lock)
+        {
+            string id = m["id"] as string;
+            if (id == null || !coopSeen.Add(id)) return;
+            if (coopSeen.Count > 20000) coopSeen.Clear();
+            List<Sig> list;
+            if (!coops.TryGetValue(l.Run, out list)) coops[l.Run] = list = new List<Sig>();
+            list.Add(new Sig { Seq = ++coopSeq, At = Now(), Data = m["data"] as string });
+            if (list.Count > 2000) list.RemoveRange(0, list.Count - 2000);
+        }
+    }
+
     // the partner's side arrives: newest wins (each relay may deliver it), written for the game window and the app
     static void Received(string topic, byte[] payload)
     {
@@ -469,6 +518,7 @@ static class SoulLink
         {
             string t = Topic(l);
             if (topic.StartsWith(t + "/") && !topic.StartsWith(t + "/" + l.Slot + "/") && topic.EndsWith("/signal")) { ReceivedSignal(l, payload); return; }
+            if (topic.StartsWith(t + "/") && !topic.StartsWith(t + "/" + l.Slot + "/") && topic.EndsWith("/coop")) { ReceivedCoop(l, payload); return; }
             if (!topic.StartsWith(t + "/") || topic.StartsWith(t + "/" + l.Slot + "/") || !topic.EndsWith("/state")) continue;
             if (payload == null || payload.Length == 0) return;      // their side of it was deleted (the room's run list says so)
             string json = Open(l.Secret, payload);

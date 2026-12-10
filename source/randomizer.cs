@@ -301,6 +301,13 @@ static partial class Watcher
                 { "build", "building" }, { "chain", Get(req, "chain") as string },
                 { "outputs", new Dictionary<string, object> { { "p1", new Dictionary<string, object> { { "rom", rom }, { "log", "spoiler.txt" } } } } } };
             if (ds) run["lib"] = g["id"];
+            Dictionary<string, object> rx = (Dictionary<string, object>)run["rando"], ex = rx["extras"] as Dictionary<string, object>;
+            if (ex != null && Get(ex, "coopStory") is bool && (bool)ex["coopStory"])
+            {   // co-op story fights: the battle data (trainers, Pokémon, moves) comes from this seed – the room's host's – so both
+                // games fight the same story battles; the rest of the game (starters, encounters, items) follows the run's own seed
+                long bs;
+                rx["battleSeed"] = (long.TryParse(Convert.ToString(Get(req, "battleSeed")), out bs) ? bs : seed).ToString();
+            }
             WriteRun(dir, run);
             string introId = Get(req, "introId") as string, romFile = ds ? Path.Combine(dir, rom) : null;
             bool intro = introId != null ? introId != "" && IntroApply((string)g["id"], id, romFile, introId)
@@ -333,6 +340,7 @@ static partial class Watcher
             {
                 p["upr"] = Get(rando, "upr"); p["tweaks"] = Get(rando, "tweaks"); p["extras"] = Get(rando, "extras");
                 if (mode == "same") p["seed"] = Get(rando, "seed");
+                if (Get(rando, "battleSeed") != null) p["battleSeed"] = Get(rando, "battleSeed");   // co-op: the shared battle data
             }
             else p["dsOpts"] = RomPatcher.DsOpts(r.Dir);            // a DS run: Set / Fast / 1 EXP go to the partner too
             Friends.PublishPlan(l.RoomId, p);
@@ -370,7 +378,7 @@ static partial class Watcher
             {
                 res = RandoNew(Json.Serialize(new Dictionary<string, object> { { "game", g["id"] }, { "mode", "soullink" }, { "name", name },
                     { "seed", (Get(p, "seedMode") as string) == "same" ? Get(p, "seed") : null }, { "seedMode", Get(p, "seedMode") },
-                    { "upr", Get(p, "upr") }, { "tweaks", Get(p, "tweaks") }, { "extras", Get(p, "extras") } }));
+                    { "upr", Get(p, "upr") }, { "tweaks", Get(p, "tweaks") }, { "extras", Get(p, "extras") }, { "battleSeed", Get(p, "battleSeed") } }));
             }
             Dictionary<string, object> d = Json.Deserialize<Dictionary<string, object>>(res);
             if (!d.ContainsKey("ok")) return res;
@@ -479,6 +487,12 @@ static partial class Watcher
                 // settings file: UPR fields + misc tweaks
                 StringBuilder props = new StringBuilder("# Weshonator → UPR ZX settings\n");
                 Dictionary<string, object> upr = Get(rando, "upr") as Dictionary<string, object> ?? new Dictionary<string, object>();
+                if (LibHack(g) == "volt-white-2-redux" && Get(upr, "balanceShopPrices") is bool && (bool)upr["balanceShopPrices"])
+                {   // UPR's price balancing reads White 2's item data archive, which Redux moved (a 12-byte file there): the
+                    // build crashed in Gen5RomHandler.setShopPrices. Shops still get random items, at the hack's own prices.
+                    upr = new Dictionary<string, object>(upr); upr["balanceShopPrices"] = false;
+                    Log.Write("run " + runId + ": fair shop prices skipped (Volt White 2 Redux keeps its item data where the randomizer can't read it)");
+                }
                 foreach (KeyValuePair<string, object> kv in upr)
                     if (Regex.IsMatch(kv.Key, "^[A-Za-z0-9]+$") && !(Convert.ToString(kv.Value, System.Globalization.CultureInfo.InvariantCulture) ?? "").Any(ch => ch == '\r' || ch == '\n'))
                         props.Append(kv.Key).Append('=').Append(kv.Value is bool ? ((bool)kv.Value ? "true" : "false") : Convert.ToString(kv.Value, System.Globalization.CultureInfo.InvariantCulture)).Append('\n');
@@ -498,25 +512,8 @@ static partial class Watcher
                 File.Copy(Path.Combine(ToolDir, "PokeRandoZX.jar"), Path.Combine(work, "PokeRandoZX.jar"));
                 lock (building) building[runId] = "Randomizing…";
                 string log = Path.Combine(dir, "spoiler.txt"), outLog = Path.Combine(dir, "build-log.txt");
-                ProcessStartInfo psi = new ProcessStartInfo(JavaExe(),
-                    "-Xmx4096M -cp \"" + ToolDir + ";" + Path.Combine(work, "PokeRandoZX.jar") + "\" WeshUpr \"" + LibPath(g) + "\" \"" + tmp + "\" \"" + propsFile + "\" " + seed + " \"" + log + "\"")
-                    { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = work };
                 Stopwatch sw = Stopwatch.StartNew();
-                StringBuilder output = new StringBuilder();
-                using (Process p = Process.Start(psi))
-                {
-                    p.OutputDataReceived += (s, e) => { if (e.Data != null && !e.Data.StartsWith("NCCH: Visiting")) lock (output) output.AppendLine(e.Data); };
-                    p.ErrorDataReceived += (s, e) => { if (e.Data != null) lock (output) output.AppendLine(e.Data); };
-                    p.BeginOutputReadLine(); p.BeginErrorReadLine();
-                    if (!p.WaitForExit(10 * 60 * 1000)) { try { p.Kill(); } catch { } throw new TimeoutException("the randomizer took more than 10 minutes"); }
-                    p.WaitForExit();
-                    File.WriteAllText(outLog, output.ToString(), new UTF8Encoding(false));
-                    if (p.ExitCode != 0)
-                    {
-                        string err = output.ToString().Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.StartsWith("ERROR") || l.Contains("Exception")) ?? "exit code " + p.ExitCode;
-                        throw new InvalidDataException("the randomizer failed: " + err);
-                    }
-                }
+                RunUpr(LibPath(g), tmp, propsFile, seed, log, outLog, work);
                 lock (building) building[runId] = "Finishing…";
                 if (ds) { FinishDs(runId, dir, run, g, rando, tmp, log, starters); try { Directory.Delete(work, true); } catch { } }
                 else
@@ -566,6 +563,30 @@ static partial class Watcher
     //                       (UPR does its wild Pokémon, grottos, trainers, items…): Weshonator's Redux patcher, with the run's seed,
     //                       for what the game's section turns on (older runs: Starters → starters; Legendaries, statics & gifts → the rest)
     //   extras              max friendship / fast eggs / 999 Rare Candies into the ROM; Set / Fast / 1 EXP as the run's in-game switches
+    // the UPR randomizer (Java): the library game + settings file + seed -> a randomized game (+ spoiler log); work holds its
+    // own copy of the jar (UPR keeps temp files next to it). Throws with the randomizer's error line when it fails.
+    static void RunUpr(string libRom, string outRom, string propsFile, string seed, string spoiler, string outLog, string work)
+    {
+        ProcessStartInfo psi = new ProcessStartInfo(JavaExe(),
+            "-Xmx4096M -cp \"" + ToolDir + ";" + Path.Combine(work, "PokeRandoZX.jar") + "\" WeshUpr \"" + libRom + "\" \"" + outRom + "\" \"" + propsFile + "\" " + seed + " \"" + spoiler + "\"")
+            { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = work };
+        StringBuilder output = new StringBuilder();
+        using (Process p = Process.Start(psi))
+        {
+            p.OutputDataReceived += (s, e) => { if (e.Data != null && !e.Data.StartsWith("NCCH: Visiting")) lock (output) output.AppendLine(e.Data); };
+            p.ErrorDataReceived += (s, e) => { if (e.Data != null) lock (output) output.AppendLine(e.Data); };
+            p.BeginOutputReadLine(); p.BeginErrorReadLine();
+            if (!p.WaitForExit(10 * 60 * 1000)) { try { p.Kill(); } catch { } throw new TimeoutException("the randomizer took more than 10 minutes"); }
+            p.WaitForExit();
+            File.WriteAllText(outLog, output.ToString(), new UTF8Encoding(false));
+            if (p.ExitCode != 0)
+            {
+                string err = output.ToString().Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.StartsWith("ERROR") || l.Contains("Exception")) ?? "exit code " + p.ExitCode;
+                throw new InvalidDataException("the randomizer failed: " + err);
+            }
+        }
+    }
+
     static void FinishDs(string runId, string dir, Dictionary<string, object> run, Dictionary<string, object> g, Dictionary<string, object> rando,
                          string built, string log, List<string> starters)
     {
@@ -612,6 +633,35 @@ static partial class Watcher
                     File.Delete(sp);
                 }
             }
+        }
+        if (vw2 && on("coopStory"))
+        {   // co-op story fights: every story trainer fights a double battle (one with a single Pokémon gets a second) – the
+            // two players' story fights become one shared double battle. Same seed on both sides = the same extra Pokémon.
+            string bwork = Path.Combine(dir, "work-battle"), donor = Path.Combine(dir, "battle.nds");
+            try
+            {
+                string seed = (string)rando["seed"], bs = (Get(rando, "battleSeed") as string) ?? seed;
+                if (bs == seed)
+                {   // this run's own seed is the battle seed (the host's run, or "same for both")
+                    int[] ids = DexReader.Gen5(built).Trainers.Where(t => t.Story && CoopBattle.CoopFight(t.Id)).Select(t => t.Id).ToArray();
+                    Log.Write("run " + runId + ": " + Bb2Randomizer.CoopStoryDoubles(built, ids, long.Parse(seed)));
+                }
+                else
+                {   // the partner's run: the same settings with the host's seed, in a hidden copy, give the battle data – trainers,
+                    // Pokémon stats / types / abilities, level-up moves, move data – so both games fight the same story battles
+                    if (Directory.Exists(bwork)) Directory.Delete(bwork, true);
+                    Directory.CreateDirectory(bwork);
+                    File.Copy(Path.Combine(ToolDir, "PokeRandoZX.jar"), Path.Combine(bwork, "PokeRandoZX.jar"));
+                    RunUpr(LibPath(g), donor, Path.Combine(dir, "settings.properties"), bs, Path.Combine(bwork, "spoiler.txt"), Path.Combine(bwork, "build-log.txt"), bwork);
+                    int[] ids = DexReader.Gen5(donor).Trainers.Where(t => t.Story && CoopBattle.CoopFight(t.Id)).Select(t => t.Id).ToArray();
+                    Log.Write("run " + runId + ": battle data from seed " + bs + ": " + Bb2Randomizer.CoopStoryDoubles(donor, ids, long.Parse(bs)));
+                    Log.Write("run " + runId + ": " + Bb2Randomizer.CoopStoryDoubles(built, new int[0], long.Parse(seed)));   // the double-battle code
+                    Log.Write("run " + runId + ": " + Bb2Randomizer.TakeFiles(built, donor, Bb2Randomizer.BattleFiles));
+                }
+            }
+            catch (Exception e) { Log.Write("run " + runId + ": co-op doubles failed: " + e.Message); }
+            try { Log.Write("run " + runId + ": " + Bb2Randomizer.CoopWaitText(built)); } catch (Exception e) { Log.Write("run " + runId + ": co-op texts failed: " + e.Message); }
+            try { if (File.Exists(donor)) File.Delete(donor); if (Directory.Exists(bwork)) Directory.Delete(bwork, true); } catch { }
         }
         bool fr = on("friendship"), eggs = on("fastEggs"), candies = !vw2 && candiesWanted;
         if (fr || eggs || candies)

@@ -487,6 +487,9 @@ class EmuWindow : Form
     bool lowExpActive;                                          // 3DS: battles give 1 EXP (as of this start)
     string saveDirGiven;                                        // 3DS: the run's save folder (souldew's for its runs)
     bool is3ds;
+    HashSet<int> whenDone;
+    CoopBattle coop;                                                                         // co-op story battle (research build: WESH_COOP)
+    int coopKeys;                                                                   // testing: WESH_WHEN rules that fired
     bool hwWanted, hwBottomLeft, hwCore, hwDebug; int hwMajor, hwMinor;
     IntPtr hwReset, hwDestroy;
     // Vulkan (3DS): the core renders, we show its image (vk_context.cs). If it can't start, OpenGL takes over for good
@@ -723,7 +726,7 @@ class EmuWindow : Form
         ToolStripMenuItem smooth = item("Smooth scaling", () => { settings.Smooth = !settings.Smooth; settings.Changed(); Invalidate(); });
         ToolStripMenuItem side = item("Run panel  (F2)", ToggleSidebar);
         menu.Opening += delegate { side.Checked = settings.Sidebar; };
-        menu.Items.AddRange(new ToolStripItem[] { pause, item("Reset game  (Ctrl+R)", () => { if (core != null) core.Reset(); }), new ToolStripSeparator(),
+        menu.Items.AddRange(new ToolStripItem[] { pause, item("Reset game  (Ctrl+R)", () => Job(() => { if (core != null) core.Reset(); })), new ToolStripSeparator(),
             vol, layout, cursor, smooth, side, new ToolStripSeparator(), item("Controls…  (F1)", ShowControls), item("Full screen  (F11)", ToggleFullscreen) });
         menu.Opening += delegate
         {
@@ -914,6 +917,29 @@ class EmuWindow : Form
     }
 
     // testing: run N frames without a window, write the last frame as PNG
+    // co-op story battles: the run's SoulLink pairs and the party, read when the choose screen opens (the window's tracker,
+    // or one of its own when there is none – the headless test runner)
+    void CoopRun()
+    {
+        if (coop == null) return;
+        try
+        {
+            DexReader.Gen5Names names = DexReader.Gen5(romPath);
+            RunTracker t = tracker ?? new RunTracker(romPath, names, DexReader.Gen5Game(names));
+            LiveReader lr = new LiveReader(core.MemData(2), core.MemSize(2), names.Code, names.ZoneTable);
+            coop.SetRun(() => { LiveState s = lr.Read(); return s.Ok ? s.Party.Select(m => m.Egg || m.Hp == 0 ? -1L : (long)m.Pid).ToArray() : null; },   // fainted / eggs: -1, can't be picked
+                        () => { t.ReadPartner(); return t.LinkedPairs(); },
+                        (trainer, pids) => t.CoopLost(trainer, pids));
+            coop.SetFightKey(t.CoopFightKey);
+            var story = names.Trainers.Where(x => x.Story && CoopBattle.CoopFight(x.Id)).Select(x => x.Id).ToList();
+            coop.SetStory(story);
+            Log.Write("co-op: " + story.Count + " shared story fights in this run (" + string.Join(",", story.Take(12)) + (story.Count > 12 ? ",…" : "") + ")");
+            var same = names.Trainers.Where(x => x.Story).GroupBy(x => t.CoopFightKey(x.Id)).Where(g => g.Count() > 1).ToList();
+            Log.Write("co-op: " + same.Count + " story fights with several versions: " + string.Join("; ", same.Select(g => g.First().ClassName + " " + g.First().Name + " " + string.Join("/", g.Select(x => x.Id)))));
+        }
+        catch (Exception e) { Log.Write("co-op: no run data (" + e.Message + ")"); }
+    }
+
     public void RunHeadless(int n, string png, bool live = false)
     {
         Start();
@@ -928,8 +954,27 @@ class EmuWindow : Form
             surfaceHwnd = tf.Handle; testNative = true;
         }
         DsMusicTest musicTest = live && !is3ds ? DsMusicTest.FromEnv(romPath, () => core.MemData(2), core.MemSize(2), core.Av.SampleRate, core.Av.Fps, png) : null;
+        if (!is3ds) coop = CoopBattle.FromEnv(() => core.MemData(2), core.SaveState, LoadStateBytes, t => { if (t != "") Log.Write("co-op says: " + t); });
+        if (!is3ds && coop == null && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WESH_RUN")))     // a room's co-op run, like the window does
+            coop = CoopBattle.FromRun(Environment.GetEnvironmentVariable("WESH_RUN"), () => core.MemData(2), core.SaveState, LoadStateBytes, t => { if (t != "") Log.Write("co-op says: " + t); });
+        CoopRun();
+        int coopHolds = 0, coopHeld = 0, coopBack = 0, coopBackAfter = 60;                            // testing: WESH_COOP_BACK="n[:polls]" takes the n-th choice back
+        string cb = Environment.GetEnvironmentVariable("WESH_COOP_BACK");
+        if (!string.IsNullOrEmpty(cb)) { string[] cbp = cb.Split(':'); int.TryParse(cbp[0], out coopBack); if (cbp.Length > 1) int.TryParse(cbp[1], out coopBackAfter); }
+        Stopwatch coopWait = new Stopwatch();
+        var coopBackAts = new HashSet<int>((Environment.GetEnvironmentVariable("WESH_COOP_BACKAT") ?? "").Split(',').Select(x => { int v; return int.TryParse(x, out v) ? v : -1; }));   // testing: frames to press B at
         for (int i = 0; i < n; i++)
         {
+            if (coop != null && coop.Holding)
+            {   // waiting for the other player: no frames run, the touch schedule waits too
+                if (!coopWait.IsRunning) { coopWait.Restart(); coopHolds++; coopHeld = 0; }
+                coop.Pump();
+                if (++coopHeld == coopBackAfter && coopHolds == coopBack) { Log.Write("test: taking choice " + coopHolds + " back"); coop.TakeBack(); }
+                if (coopWait.Elapsed.TotalSeconds > 60) { Log.Write("test: co-op wait timed out"); break; }
+                Thread.Sleep(5); i--; continue;
+            }
+            coopWait.Reset();
+            if (coop != null && coopBackAts.Contains(i)) { Log.Write("test: pressing B for co-op"); coop.PressB(); }
             testKeys = true;
             if (Environment.GetEnvironmentVariable("WESH_NOKEYS") == null)
             {
@@ -961,9 +1006,34 @@ class EmuWindow : Form
             if (!string.IsNullOrEmpty(st))
                 foreach (string at in st.Split('|').Skip(1))                                       // "file|frame|frame…": loaded at each
                     if (i == int.Parse(at)) { LoadStateBytes(File.ReadAllBytes(st.Split('|')[0])); Log.Write("test: state loaded at frame " + i); }
+            string wr = Environment.GetEnvironmentVariable("WESH_WRITE");                      // testing: "frame:address:u32;…" written into main RAM (DS)
+            if (!string.IsNullOrEmpty(wr) && !is3ds)
+                foreach (string w in wr.Split(';'))
+                {
+                    string[] pk = w.Split(':');
+                    if (pk.Length == 3 && int.Parse(pk[0]) == i) { Marshal.WriteInt32(core.MemData(2), Convert.ToInt32(pk[1], 16) & 0x3FFFFF, Convert.ToInt32(pk[2], 16)); Log.Write("test: wrote " + pk[2] + " at " + pk[1]); }
+                }
             Stopwatch fw = Stopwatch.StartNew();
             core.Run();
+            if (coop != null) coop.AfterFrame();
             if (fw.ElapsedMilliseconds > 500) Log.Write("test: frame " + i + " took " + fw.ElapsedMilliseconds + " ms");
+            string when = Environment.GetEnvironmentVariable("WESH_WHEN");                   // testing: "addr:mask:value:writeAddr:u32[:writeAddr:u32…];…" – once, at the end of the first frame where (u32 & mask) == value
+            if (!string.IsNullOrEmpty(when) && !is3ds)
+            {
+                if (whenDone == null) whenDone = new HashSet<int>();
+                string[] rules = when.Split(';');
+                for (int r = 0; r < rules.Length; r++)
+                {
+                    string[] pk = rules[r].Split(':');
+                    if (whenDone.Contains(r) || pk.Length < 5 || (r > 0 && !whenDone.Contains(r - 1))) continue;   // in order: each waits for the one before
+                    IntPtr mem = core.MemData(2);
+                    int v = Marshal.ReadInt32(mem, Convert.ToInt32(pk[0], 16) & 0x3FFFFF);
+                    if ((v & Convert.ToInt32(pk[1], 16)) != Convert.ToInt32(pk[2], 16)) continue;
+                    whenDone.Add(r);
+                    for (int k = 3; k + 1 < pk.Length; k += 2) Marshal.WriteInt32(mem, Convert.ToInt32(pk[k], 16) & 0x3FFFFF, Convert.ToInt32(pk[k + 1], 16));
+                    Log.Write("test: rule " + r + " fired at frame " + i);
+                }
+            }
             if (musicTest != null) musicTest.Frame(i);
             TestCandy(i);
             if (i % 120 == 0 && png != null) File.WriteAllText(png + ".progress", "frame " + i);
@@ -997,6 +1067,7 @@ class EmuWindow : Form
         lock (frameLock) if (frame != null) frame.Save(png, ImageFormat.Png);
         string saveAt = Environment.GetEnvironmentVariable("WESH_SAVEAT");                    // testing: keep a save state of the end
         if (!string.IsNullOrEmpty(saveAt)) File.WriteAllBytes(saveAt, core.SaveState());
+        if (Environment.GetEnvironmentVariable("WESH_RAMBIN") == "1" && !is3ds) { byte[] ram = new byte[0x400000]; Marshal.Copy(core.MemData(2), ram, 0, ram.Length); File.WriteAllBytes(png + "-ram.bin", ram); }   // testing: main RAM at the end
         if (live && is3ds)
         {   // testing: write every RAM region next to the PNG for offline searching
             StringBuilder r = new StringBuilder();
@@ -1166,6 +1237,9 @@ class EmuWindow : Form
         byte[] pstBytes = string.IsNullOrEmpty(pst) ? null : File.ReadAllBytes(pst.Split('|')[0]);
         if (pstBytes != null && Environment.GetEnvironmentVariable("WESH_NOFIRST") != "1") { LoadStateBytes(pstBytes); Log.Write("ffprof: state loaded"); }
         int reloadEvery; int.TryParse(Environment.GetEnvironmentVariable("WESH_RELOADEVERY"), out reloadEvery);   // testing: reload it every N frames
+        if (!is3ds && coop == null) coop = CoopBattle.FromEnv(() => core.MemData(2), core.SaveState, LoadStateBytes, t => { if (t != "") Toast(t); });
+        if (!is3ds && coop == null && tracker != null) coop = CoopBattle.FromRun(tracker.Key, () => core.MemData(2), core.SaveState, LoadStateBytes, t => { if (t != "") Toast(t); });   // a room's co-op run
+        CoopRun();
         double pCore = 0, pLive = 0, pFlush = 0, pPresent = 0, pWait = 0, pTickMax = 0, pCoreMax = 0, pLast = 0; int pTicks = 0, pFrames = 0, pShown = 0;
         try
         {
@@ -1193,6 +1267,16 @@ class EmuWindow : Form
                     }
                 }
                 if (quickTest != null) QuickTest();
+                if (coop != null && coop.Holding)
+                {   // co-op battle: waiting for the other player – no frames; B takes the choice back
+                    if ((keys & 1) != 0 && (coopKeys & 1) == 0) coop.TakeBack();
+                    coopKeys = keys;
+                    coop.Pump();
+                    if (repaint) Present();
+                    Thread.Sleep(5); next = clock.Elapsed.TotalMilliseconds; continue;
+                }
+                if (coop != null && (keys & 1) != 0 && (coopKeys & 1) == 0) coop.PressB();   // patch mode: B while waiting
+                coopKeys = keys;
                 int sp = curSpeed = Speed;
                 bool unlimited = sp == EmuSettings.Unlimited;            // as many frames as fit in a 60th of a second, no waiting
                 double tickStart = clock.Elapsed.TotalMilliseconds;
@@ -1228,6 +1312,7 @@ class EmuWindow : Form
                     audioFrame = i; tickFrames++;
                     runTime.Restart();
                     core.Run();
+                    if (coop != null && coop.AfterFrame()) { frames++; break; }   // co-op battle: this player's choice is in, hold
                     if (prof) { double cm = runTime.Elapsed.TotalMilliseconds; pCore += cm; if (cm > pCoreMax) pCoreMax = cm; pFrames++; }
                     if (prof && pstBytes != null && reloadEvery > 0 && frames > 0 && (reloadEvery < 1000 ? frames == reloadEvery : frames % reloadEvery == 0)) { LoadStateBytes(pstBytes); Log.Write("ffprof: state reloaded at frame " + frames); }
                     if (sp == 1 && frames > 300)
@@ -1649,7 +1734,9 @@ class EmuWindow : Form
             case 15:                                                                // GET_VARIABLE: our settings, else the core's default
             {
                 string key = Marshal.PtrToStringAnsi(Marshal.ReadIntPtr(data)), val;
-                lock (settings.Lock) if (key == null || !settings.Core.TryGetValue(key, out val)) return false;
+                // co-op battles patch the battle code in memory: without the JIT the CPU always runs what's in memory now
+                if (key == "melonds_jit_enable" && Environment.GetEnvironmentVariable("WESH_COOP") != null) val = "disabled";
+                else lock (settings.Lock) if (key == null || !settings.Core.TryGetValue(key, out val)) return false;
                 if (key == "citra_graphics_api" && val != "Software") val = WantVulkan ? "Vulkan" : "OpenGL";
                 if (key == "melonds_render_mode" && dsSoftware) val = "software";
                 if (key == "melonds_render_mode") { if (renderAtStart == null) renderAtStart = val; else val = renderAtStart; }   // the renderer is picked at start: a switch waits for the next start
@@ -1951,6 +2038,16 @@ class EmuWindow : Form
             if (id == 0) return (short)(((k >> 24) & 1) * 0x7FFF - ((k >> 23) & 1) * 0x7FFF);
             return (short)(((k >> 22) & 1) * 0x7FFF - ((k >> 21) & 1) * 0x7FFF);
         }
+        if (coop != null && coop.BlockInput)                      // co-op battle: the partner is choosing – only the engine's taps
+        {
+            if (device == 6 || device == 2)
+            {
+                if (id == 0) return (short)coop.TouchX;
+                if (id == 1) return (short)coop.TouchY;
+                if (id == 2 || (device == 6 && id == 3)) return (short)(coop.Touching ? 1 : 0);
+            }
+            return 0;
+        }
         if (device == 1)                                          // joypad
         {
             int m = keys;
@@ -2008,7 +2105,7 @@ class EmuWindow : Form
             if (k == Keys.F2) { ToggleSidebar(); return true; }
             if (k == Keys.F11) { ToggleFullscreen(); return true; }
             if (k == Keys.P && !Bound(Keys.P)) { paused = !paused; Invalidate(); return true; }
-            if (k == Keys.R && (keyData & Keys.Control) != 0) { if (core != null) core.Reset(); return true; }
+            if (k == Keys.R && (keyData & Keys.Control) != 0) { Job(() => { if (core != null) core.Reset(); }); return true; }
             if (k == Keys.Escape && FormBorderStyle == FormBorderStyle.None) { ToggleFullscreen(); return true; }
             lock (down) down.Add(k);
             return true;
@@ -2083,6 +2180,7 @@ class EmuWindow : Form
             d["beaten"] = tracker.Data.Beaten;
             if (tracker.Data.Game == RunTracker.ReduxGame) { d["challenge"] = tracker.Data.Challenge; d["trainerLevels"] = tracker.StoryLevels(); }
             d["started"] = tracker.Data.Started;
+            if (tracker.Data.Lost != null) { d["lost"] = tracker.Data.Lost; d["lostTo"] = tracker.Data.LostTo ?? ""; }
             d["game"] = tracker.Data.Game;
             d["pending"] = tracker.Pending;
             d["foe"] = s != null && s.InBattle && !s.Trainer && s.FoeSpecies > 0
@@ -2169,7 +2267,7 @@ class EmuWindow : Form
             }
             case "focus": active = Convert.ToBoolean(m["on"]); if (!active) { lock (down) down.Clear(); touching = false; } return;
             case "pause": paused = Convert.ToBoolean(m["on"]); SendState(); return;
-            case "reset": if (core != null) core.Reset(); return;
+            case "reset": Job(() => { if (core != null) core.Reset(); }); return;
             case "volume": settings.Volume = Math.Max(0, Math.Min(100, Convert.ToInt32(m["v"]))); settings.Changed(); SendState(); return;
             case "core": SetCore(Convert.ToString(m["key"]), Convert.ToString(m["value"])); SendState(); return;
             case "controls": BeginInvokeSafe(() => { ShowControls(); }); return;

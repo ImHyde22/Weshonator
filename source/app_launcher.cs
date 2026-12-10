@@ -118,6 +118,34 @@ static class Program
                 File.WriteAllText(args[2], msg, new UTF8Encoding(false));
                 return 0;
             }
+            if (args.Length >= 3 && args[0] == "--coop-texts")       // testing: the co-op waiting lines into a ROM copy (rom, out)
+            {
+                string msg;
+                try { msg = Bb2Randomizer.CoopWaitText(args[1]); } catch (Exception e) { msg = "FAIL " + e; }
+                File.WriteAllText(args[2], msg, new UTF8Encoding(false));
+                return 0;
+            }
+            if (args.Length >= 5 && args[0] == "--take-files")       // testing: files of one ROM into another (rom, donor, "a/0/1/6,…", out)
+            {
+                string msg;
+                try { msg = Bb2Randomizer.TakeFiles(args[1], args[2], args[3].Split(',')); } catch (Exception e) { msg = "FAIL " + e; }
+                File.WriteAllText(args[4], msg, new UTF8Encoding(false));
+                return 0;
+            }
+            if (args.Length >= 5 && args[0] == "--coop-doubles")     // testing: co-op story doubles in a ROM copy (rom, ids "a,b", seed, out)
+            {
+                string msg;
+                try { msg = Bb2Randomizer.CoopStoryDoubles(args[1], args[2].Split(',').Select(int.Parse), long.Parse(args[3])); } catch (Exception e) { msg = "FAIL " + e; }
+                File.WriteAllText(args[4], msg, new UTF8Encoding(false));
+                return 0;
+            }
+            if (args.Length >= 3 && args[0] == "--test-doubles")    // testing: every trainer a double battle, in a ROM copy (in place)
+            {
+                string msg;
+                try { msg = Bb2Randomizer.TestAllDoubles(args[1]); } catch (Exception e) { msg = "FAIL " + e; }
+                File.WriteAllText(args[2], msg, new UTF8Encoding(false));
+                return 0;
+            }
             if (args.Length >= 3 && args[0] == "--save-test")       // testing: save editor round trip (writes nothing)
             {
                 string msg;
@@ -650,6 +678,17 @@ static class Sync
                     {
                         string run; args.TryGetValue("run", out run);
                         status = 200; body = SoulLink.Signal(run ?? "", postBody) ? "{\"ok\":true}" : "{\"ok\":false}";
+                    }
+                    else if (path == "/link/coop" && parts[0] == "POST")
+                    {
+                        string run; args.TryGetValue("run", out run);
+                        status = 200; body = SoulLink.Coop(run ?? "", postBody) ? "{\"ok\":true}" : "{\"ok\":false}";
+                    }
+                    else if (path == "/link/coops")
+                    {
+                        string run, after; args.TryGetValue("run", out run); args.TryGetValue("after", out after);
+                        long a; long.TryParse(after, out a);
+                        status = 200; body = new JavaScriptSerializer().Serialize(SoulLink.Coops(run ?? "", a));
                     }
                     else if (path == "/link/signals")
                     {

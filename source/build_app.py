@@ -34,7 +34,7 @@ from vw2_species import NAMES, LEGENDARY
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP_NAME = "Weshonator 3000"
-APP_VERSION = "1.36.0"
+APP_VERSION = "1.37.0"
 REPO = "ImHyde22/Weshonator"
 RELEASE_DIR = os.path.join(HERE, "release")
 RELEASE_ASSET = "Weshonator-3000.exe"                     # no spaces: GitHub would rename it
@@ -220,7 +220,7 @@ def build_exe():
            "/reference:System.Windows.Forms.dll", "/reference:System.Drawing.dll",
            "/reference:System.Web.Extensions.dll", "/reference:System.Management.dll", os.path.join(HERE, "app_launcher.cs"),
            os.path.join(HERE, "dex_reader.cs"), os.path.join(HERE, "save_reader.cs"), os.path.join(HERE, "rom_patcher.cs"),
-           os.path.join(HERE, "save_editor.cs"), os.path.join(HERE, "save_tables.cs"), os.path.join(HERE, "emulator.cs"), os.path.join(HERE, "emulator_input.cs"), os.path.join(HERE, "live_reader.cs"), os.path.join(HERE, "live_reader7.cs"), os.path.join(HERE, "run_tracker.cs"), os.path.join(HERE, "mqtt.cs"), os.path.join(HERE, "ws_server.cs"), os.path.join(HERE, "soullink.cs"), os.path.join(HERE, "friends.cs"), os.path.join(HERE, "fast_sound.cs"), os.path.join(HERE, "ds_music.cs"), os.path.join(HERE, "aac_decoder.cs"), os.path.join(HERE, "gl_context.cs"), os.path.join(HERE, "vk_context.cs"), os.path.join(HERE, "randomizer.cs"), os.path.join(HERE, "bb2_randomizer.cs"), os.path.join(HERE, "bb2_pokemon.cs"), os.path.join(HERE, "bb2_items.cs"), os.path.join(HERE, "bb2_tweaks.cs"),
+           os.path.join(HERE, "save_editor.cs"), os.path.join(HERE, "save_tables.cs"), os.path.join(HERE, "emulator.cs"), os.path.join(HERE, "emulator_input.cs"), os.path.join(HERE, "coop_battle.cs"), os.path.join(HERE, "live_reader.cs"), os.path.join(HERE, "live_reader7.cs"), os.path.join(HERE, "run_tracker.cs"), os.path.join(HERE, "mqtt.cs"), os.path.join(HERE, "ws_server.cs"), os.path.join(HERE, "soullink.cs"), os.path.join(HERE, "friends.cs"), os.path.join(HERE, "fast_sound.cs"), os.path.join(HERE, "ds_music.cs"), os.path.join(HERE, "aac_decoder.cs"), os.path.join(HERE, "gl_context.cs"), os.path.join(HERE, "vk_context.cs"), os.path.join(HERE, "randomizer.cs"), os.path.join(HERE, "bb2_randomizer.cs"), os.path.join(HERE, "bb2_pokemon.cs"), os.path.join(HERE, "bb2_items.cs"), os.path.join(HERE, "bb2_tweaks.cs"),
            # every class of our UPR front end (WeshUpr, WeshGen5, EasyEvos and their inner classes) as "weshupr/<name>.class"
            *[f"/resource:{c},weshupr/{os.path.basename(c)}" for c in sorted(glob.glob(os.path.join(os.path.dirname(WESHUPR_CLASS), "*.class")))],
            "/reference:System.Numerics.dll", "/reference:Microsoft.VisualBasic.dll", "/reference:System.IO.Compression.dll",

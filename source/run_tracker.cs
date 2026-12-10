@@ -40,6 +40,7 @@ class RunData
     public List<string> Beaten = new List<string>();           // boss fights ticked off (level caps)
     public bool Challenge;                                     // Redux: Challenge Mode (seen in a fight, or set by hand)
     public List<CustomPlace> Custom = new List<CustomPlace>();  // encounters named by hand
+    public string Lost, LostTo;                                // co-op story fight lost (both blacked out): when, against whom
 }
 
 class RunTracker
@@ -141,6 +142,102 @@ class RunTracker
         if (Partner != null && Partner.TryGetValue("picks", out o) && o is ArrayList)
             foreach (Dictionary<string, object> p in (ArrayList)o) d[Convert.ToInt32(p["place"])] = p;
         return d;
+    }
+
+    // SoulLink pairs, my Pokémon's PID → the partner's, by the page's rule (lkModel): links drawn by hand first (the newest
+    // choice per pair wins, both players' lists), then the same route, unless that pair was unlinked by hand
+    public Dictionary<long, long> LinkedPairs()
+    {
+        var res = new Dictionary<long, long>();
+        lock (Lock)
+        {
+            Func<object, long> num = o => { try { return o == null ? 0 : Convert.ToInt64(o); } catch { return 0; } };
+            Func<Dictionary<string, object>, string, object> g = (d, k) => { object v; return d != null && (d.TryGetValue(k, out v) || d.TryGetValue(k.ToLowerInvariant(), out v)) ? v : null; };
+            var mine = new List<long[]>();                           // { pid, place, extra }
+            foreach (Encounter e in Data.Encounters)
+                if (e.Picks.Count > 0 && e.Picks[0] != null) mine.Add(new long[] { e.Picks[0].Pid, e.Place, 0 });
+            foreach (Pick p in Data.Extras) mine.Add(new long[] { p.Pid, p.Place, 1 });
+            var theirs = new List<long[]>();
+            foreach (string list in new[] { "picks", "extras" })
+            {
+                object o;
+                if (Partner == null || !Partner.TryGetValue(list, out o) || !(o is ArrayList)) continue;
+                foreach (object x in (ArrayList)o)
+                {
+                    var p = x as Dictionary<string, object>;
+                    if (p == null) continue;
+                    long place = g(p, "place") != null ? num(g(p, "place")) : -1;
+                    long id = g(p, "id") != null ? num(g(p, "id")) : -1000000 - place;
+                    theirs.Add(new long[] { id, place, list == "extras" ? 1 : 0 });
+                }
+            }
+            var recs = new Dictionary<string, object[]>();           // "a|b" → { a, b, on, at }
+            Action<long, long, bool, long> rec = (a, b, on, at) => { string k = a + "|" + b; object[] r; if (!recs.TryGetValue(k, out r) || (long)r[3] < at) recs[k] = new object[] { a, b, on, at }; };
+            foreach (LinkRec l in Data.Links) rec(l.A, l.B, l.On, l.At);
+            object pl;
+            if (Partner != null && Partner.TryGetValue("links", out pl) && pl is ArrayList)
+                foreach (object x in (ArrayList)pl)
+                {
+                    var l = x as Dictionary<string, object>;
+                    if (l == null) continue;
+                    object on = g(l, "On");
+                    rec(num(g(l, "B")), num(g(l, "A")), on == null || Convert.ToBoolean(on), num(g(l, "At")));   // theirs: A is their Pokémon
+                }
+            var usedM = new HashSet<long>(); var usedT = new HashSet<long>();
+            foreach (object[] r in recs.Values.OrderByDescending(r => (long)r[3]))
+            {
+                long a = (long)r[0], b = (long)r[1];
+                if (!(bool)r[2] || !mine.Any(m => m[0] == a) || !theirs.Any(t => t[0] == b) || usedM.Contains(a) || usedT.Contains(b)) continue;
+                usedM.Add(a); usedT.Add(b); res[a] = b;
+            }
+            foreach (long[] a in mine)
+            {
+                if (a[2] != 0 || usedM.Contains(a[0])) continue;
+                long[] b = theirs.FirstOrDefault(t => t[2] == 0 && t[1] == a[1] && !usedT.Contains(t[0]));
+                if (b == null) continue;
+                object[] r;
+                if (recs.TryGetValue(a[0] + "|" + b[0], out r) && !(bool)r[2]) continue;
+                usedM.Add(a[0]); usedT.Add(b[0]); res[a[0]] = b[0];
+            }
+        }
+        return res;
+    }
+
+    // co-op story fights: one key for every version of the same fight. The rival's team (and trainer number) depends on
+    // the starter he got, so two players with different starters reach different numbers for the same fight: story
+    // "Pokémon Trainer" fights (Hugh, Bianca, Cheren, N) with the same name and team levels at consecutive numbers are one
+    // fight (key = the lowest number). Not other classes: different Plasma Grunts share name and levels but stand elsewhere.
+    public int CoopFightKey(int trainer)
+    {
+        DexReader.Trainer7 t = names.Trainers.FirstOrDefault(x => x.Id == trainer);
+        if (t == null || !t.Story || t.ClassName != "Pokémon Trainer") return trainer;
+        Func<DexReader.Trainer7, string> levels = x => string.Join(",", x.Team.Select(m => m[2]).OrderBy(l => l));
+        string lv = levels(t);
+        int key = trainer;
+        for (;;)
+        {
+            DexReader.Trainer7 b = names.Trainers.FirstOrDefault(x => x.Id == key - 1);
+            if (b == null || !b.Story || b.Class != t.Class || b.Name != t.Name || levels(b) != lv) return key;
+            key--;
+        }
+    }
+
+    // co-op story battles: both players blacked out against a story trainer – the 3 that fought are dead and the run is lost
+    public void CoopLost(int trainer, IEnumerable<long> pids)
+    {
+        lock (Lock)
+        {
+            string now = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
+            foreach (long pid in pids)
+            {
+                Pick p = Find(pid);
+                if (p != null && !p.Dead) { p.Dead = true; p.Died = now; }
+            }
+            DexReader.Trainer7 t = names.Trainers.FirstOrDefault(x => x.Id == trainer);
+            Data.Lost = now; Data.LostTo = t != null ? t.ClassName + " " + t.Name : "trainer " + trainer;
+            Version++; Save();
+            Log.Write("run: lost against " + Data.LostTo + " (co-op story fight)");
+        }
     }
 
     public string PlaceName(int id)
@@ -774,6 +871,9 @@ class RunTracker
                 }
                 case "challenge":      // Redux: Challenge Mode on / off by hand
                     Data.Challenge = Convert.ToBoolean(m["on"]);
+                    break;
+                case "lost":           // "Not lost": a co-op blackout counted by mistake (the dead Pokémon stay dead)
+                    if (!Convert.ToBoolean(m["on"])) { Data.Lost = null; Data.LostTo = null; }
                     break;
                 case "started":
                     Data.Started = Convert.ToBoolean(m["on"]);
