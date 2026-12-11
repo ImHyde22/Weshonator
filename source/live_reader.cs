@@ -22,7 +22,7 @@ static class Gen5Code
 
 class LiveMon
 {
-    public uint Pid, OtId, Exp; public int Species, Form, Level, Hp, MaxHp, Met, Item, Nature, Ability; public bool Egg, Party; public string Nick;
+    public uint Pid, OtId, Exp; public int Species, Form, Level, Hp, MaxHp, Met, EggMet, Item, Nature, Ability; public bool Egg, Party; public string Nick;   // EggMet: where the egg came from (0: not from an egg)
     public int[] Moves = new int[4], Ivs = new int[6], Evs = new int[6];            // IVs / EVs in Showdown order (HP Atk Def SpA SpD Spe)
     public int[] Stats;                                         // party only: the game's stats, Showdown order
     public int Box = -1, Slot = -1;
@@ -344,7 +344,7 @@ class LiveReader : IGameReader
         uint iv = BitConverter.ToUInt32(o, 0x38);
         LiveMon m = new LiveMon {
             Pid = pid, OtId = BitConverter.ToUInt32(o, 0x0C), Species = BitConverter.ToUInt16(o, 8), Form = o[0x40] >> 3,
-            Item = BitConverter.ToUInt16(o, 0x0A), Met = BitConverter.ToUInt16(o, 0x80), Egg = ((iv >> 30) & 1) != 0, Party = party };
+            Item = BitConverter.ToUInt16(o, 0x0A), Met = BitConverter.ToUInt16(o, 0x80), EggMet = BitConverter.ToUInt16(o, 0x7E), Egg = ((iv >> 30) & 1) != 0, Party = party };
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < 10; i++) { int c = BitConverter.ToUInt16(o, 0x48 + 2 * i); if (c == 0xFFFF || c == 0) break; sb.Append(c == 0x246E ? '♀' : c == 0x246D ? '♂' : (char)c); }
         m.Nick = sb.ToString();

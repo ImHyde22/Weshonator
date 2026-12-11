@@ -93,7 +93,7 @@
     const host = document.getElementById("playRuns");
     if (!host || !mine() || typeof PLAY === "undefined" || !PLAY.runs) return;
     const warn = host.querySelector(".se-warn");
-    host.innerHTML = (warn ? warn.outerHTML : "") + playRender(playOnly(PLAY.runs), PLAY.cores);
+    host.innerHTML = keepWarns(host) + playRender(playOnly(PLAY.runs), PLAY.cores);
     if (focusId) { const b = [...host.querySelectorAll("[data-mprun]")].find(x => x.dataset.mprun === focusId); if (b) b.focus({ preventScroll: true }); }
   }
   document.addEventListener("click", (e) => {

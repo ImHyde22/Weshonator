@@ -85,7 +85,7 @@
     if (!box || !PLAY.runs) return;
     cur = b.dataset.lbrun;
     const w = box.querySelector(".se-warn"), top = (box.querySelector(".lb-rows") || {}).scrollTop || 0;
-    box.innerHTML = (w ? w.outerHTML : "") + playRender(playOnly(PLAY.runs), PLAY.cores);
+    box.innerHTML = keepWarns(box) + playRender(playOnly(PLAY.runs), PLAY.cores);
     const rows = box.querySelector(".lb-rows"), sel = box.querySelector(".lb-row.on");
     if (rows) rows.scrollTop = top;
     if (sel) sel.focus({ preventScroll: true });

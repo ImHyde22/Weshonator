@@ -91,7 +91,7 @@
     if (!box || !PLAY.runs) return;
     cur = b.dataset.rzrun;
     const w = box.querySelector(".se-warn"), top = (box.querySelector(".rz-arts") || {}).scrollTop || 0;
-    box.innerHTML = (w ? w.outerHTML : "") + playRender(playOnly(PLAY.runs), PLAY.cores);
+    box.innerHTML = keepWarns(box) + playRender(playOnly(PLAY.runs), PLAY.cores);
     const arts = box.querySelector(".rz-arts"), sel = box.querySelector(".rz-art.on");
     if (arts) arts.scrollTop = top;
     if (sel) sel.focus({ preventScroll: true });

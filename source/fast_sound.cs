@@ -269,6 +269,7 @@ class FastMusic : IFastMusic
     readonly Dictionary<int, short[]> decoded = new Dictionary<int, short[]>();   // the last few AAC tracks, decoded
     readonly List<int> decodedOrder = new List<int>();
     int decodedRate = 48000, decodedCh = 2;
+    readonly Dictionary<int, int[]> decodedFmt = new Dictionary<int, int[]>();     // track → rate, channels
     int lastTrack = -1, sameCount; string lastSig; DateTime sigSince;
     public bool Playing { get { return cur != null; } }
     public string NowPlaying { get { MusicPlayer c = cur ?? ready2; return c == null ? (decoding >= 0 ? "decoding " + tracks[decoding].Path : "-") : tracks[c.Track].Path; } }   // testing
@@ -545,8 +546,9 @@ class FastMusic : IFastMusic
         {
             try
             {
-                short[] pcm;
-                lock (decoded) decoded.TryGetValue(t, out pcm);
+                short[] pcm; int[] fmt = null;
+                lock (decoded) { decoded.TryGetValue(t, out pcm); decodedFmt.TryGetValue(t, out fmt); }
+                int myRate = fmt != null ? fmt[0] : decodedRate, myCh = fmt != null ? fmt[1] : decodedCh;   // each track keeps its own
                 if (pcm == null)
                 {
                     byte[] f = new byte[tr.Size];
@@ -554,15 +556,15 @@ class FastMusic : IFastMusic
                     int rate, ch;
                     pcm = AacDecoder.Decode(f, out rate, out ch);
                     if (pcm == null) { failed = true; Status = "off: AAC can't be decoded on this Windows"; return; }
-                    decodedRate = rate; decodedCh = ch;
+                    decodedRate = myRate = rate; decodedCh = myCh = ch;
                     lock (decoded)
                     {
-                        decoded[t] = pcm; decodedOrder.Remove(t); decodedOrder.Add(t);
-                        while (decodedOrder.Count > 4) { decoded.Remove(decodedOrder[0]); decodedOrder.RemoveAt(0); }   // about 30 MB each at most
+                        decoded[t] = pcm; decodedFmt[t] = new[] { rate, ch }; decodedOrder.Remove(t); decodedOrder.Add(t);
+                        while (decodedOrder.Count > 4) { decoded.Remove(decodedOrder[0]); decodedFmt.Remove(decodedOrder[0]); decodedOrder.RemoveAt(0); }   // about 30 MB each at most
                     }
                 }
-                long start = (long)frame * 1024 + (long)((DateTime.UtcNow - asked).TotalSeconds * decodedRate);
-                if (decoding == t) ready2 = new PcmPlayer(t, pcm, decodedCh, decodedRate, start, tr.LoopStart, tr.LoopEnd, outRate) { Vol = tr.Vol };
+                long start = (long)frame * 1024 + (long)((DateTime.UtcNow - asked).TotalSeconds * myRate);
+                if (decoding == t) ready2 = new PcmPlayer(t, pcm, myCh, myRate, start, tr.LoopStart, tr.LoopEnd, outRate) { Vol = tr.Vol };
             }
             catch (Exception e) { Log.Write("fast-forward music: " + e.Message); }
             finally { if (decoding == t) decoding = -1; }

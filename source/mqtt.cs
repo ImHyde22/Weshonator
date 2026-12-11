@@ -22,7 +22,8 @@ class MqttClient
     Stream stream; TcpClient tcp;
     volatile bool stopped;
     string willTopic; byte[] willPayload;
-    ushort nextId = 1;
+    ushort nextId = 1; DateTime connectedAt;
+    ushort NextId() { lock (writeLock) { ushort id = nextId++; if (nextId == 0) nextId = 1; return id; } }
 
     public MqttClient(string host, int port, string clientId) { Host = host; this.port = port; this.clientId = clientId; }
 
@@ -43,13 +44,18 @@ class MqttClient
                 if (!ar.AsyncWaitHandle.WaitOne(8000)) throw new IOException("timeout");
                 tcp.EndConnect(ar);
                 tcp.NoDelay = true;
+                // a relay that stops answering (but keeps the connection open) must not look connected forever: the
+                // handshake and its answer get 15 s; afterwards something comes at least every 30 s (the answers to our
+                // pings), so 90 s of silence means it's dead and we connect again. A write that hangs gives up after 20 s.
+                tcp.ReceiveTimeout = 15000; tcp.SendTimeout = 20000;
                 SslStream ssl = new SslStream(tcp.GetStream(), false);
                 ssl.AuthenticateAsClient(Host, null, (SslProtocols)3072, true);       // TLS 1.2
                 stream = ssl;
                 SendConnect();
                 int type; byte[] body = ReadPacket(out type);
                 if (type != 2 || body.Length < 2 || body[1] != 0) throw new IOException("refused " + (body.Length > 1 ? body[1] : -1));
-                Connected = true; wait = 2000;
+                ssl.ReadTimeout = 90000;
+                Connected = true; connectedAt = DateTime.UtcNow;   // the wait only shrinks again once the connection held a while
                 lock (subscriptions) foreach (string s in subscriptions) SendSubscribe(s);
                 if (OnConnected != null) ThreadPool.QueueUserWorkItem(delegate { try { OnConnected(); } catch (Exception e) { Log.Write("mqtt: " + e.Message); } });
                 // keep-alive pings on a timer; the reader blocks (the TLS layer buffers data, so polling the socket could miss it)
@@ -61,6 +67,7 @@ class MqttClient
                     }
             }
             catch (Exception e) { if (!stopped) Log.Write("mqtt " + Host + ": " + e.Message); }
+            if (Connected && (DateTime.UtcNow - connectedAt).TotalSeconds >= 30) wait = 2000;   // it stayed up: quick again next time
             Connected = false;
             Close();
             if (stopped) break;
@@ -90,7 +97,7 @@ class MqttClient
         if (!Connected) return false;
         List<byte> b = new List<byte>();
         Str(b, topic);
-        ushort id = nextId++; if (nextId == 0) nextId = 1;
+        ushort id = NextId();
         b.Add((byte)(id >> 8)); b.Add((byte)id);               // QoS 1
         b.AddRange(payload);
         try { Send(Packet((byte)(0x32 | (retain ? 1 : 0)), b)); return true; } catch { return false; }
@@ -110,7 +117,7 @@ class MqttClient
     void SendSubscribe(string filter)
     {
         List<byte> b = new List<byte>();
-        ushort id = nextId++; if (nextId == 0) nextId = 1;
+        ushort id = NextId();
         b.Add((byte)(id >> 8)); b.Add((byte)id);
         Str(b, filter); b.Add(1);                               // QoS 1: retained state arrives reliably
         try { Send(Packet(0x82, b)); } catch { }

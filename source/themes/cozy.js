@@ -101,7 +101,7 @@
     if (!b || !box || !PLAY.runs) return;
     cur = b.dataset.cirun;
     const w = box.querySelector(".se-warn");
-    box.innerHTML = (w ? w.outerHTML : "") + playRender(playOnly(PLAY.runs), PLAY.cores);
+    box.innerHTML = keepWarns(box) + playRender(playOnly(PLAY.runs), PLAY.cores);
     const sel = box.querySelector(".ci-note.on");
     if (sel) sel.focus({ preventScroll: true });
   });

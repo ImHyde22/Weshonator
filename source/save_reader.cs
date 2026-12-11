@@ -45,6 +45,7 @@ static class SaveReader
             case 0x80000: gen5 = true; start = 0x400; boxes = 24; boxSize = 0x1000; size = 136; break;    // Black/White, B2/W2
             case 0x100000: gen5 = true; start = 0x400; boxes = 40; boxSize = 0x1000; size = 136; break;   // Boundless Black 2 (25-40 from 0x25F00)
             case 0x65600: gen5 = false; start = 0x22600; boxes = 31; boxSize = 30 * 232; size = 232; break; // X/Y
+            case 0x76000: gen5 = false; start = 0x33000; boxes = 31; boxSize = 30 * 232; size = 232; break; // Omega Ruby / Alpha Sapphire
             case 0x6BE00: gen5 = false; start = 0x4E00; boxes = 32; boxSize = 30 * 232; size = 232; break;  // Sun/Moon
             case 0x6CC00: gen5 = false; start = 0x5200; boxes = 32; boxSize = 30 * 232; size = 232; break;  // Ultra Sun/Moon
             default: throw new InvalidDataException("unknown save size " + s.Length);

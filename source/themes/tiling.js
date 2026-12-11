@@ -113,7 +113,7 @@
     if (!box || !PLAY.runs) return;
     cur = id;
     const w = box.querySelector(".se-warn"), top = (box.querySelector(".tl-list") || {}).scrollTop || 0;
-    box.innerHTML = (w ? w.outerHTML : "") + playRender(playOnly(PLAY.runs), PLAY.cores);
+    box.innerHTML = keepWarns(box) + playRender(playOnly(PLAY.runs), PLAY.cores);
     const list = box.querySelector(".tl-list"), sel = box.querySelector(".tl-run.on");
     if (list) list.scrollTop = top;
     if (sel) { sel.scrollIntoView({ block: "nearest" }); if (keepFocus) sel.focus({ preventScroll: true }); }

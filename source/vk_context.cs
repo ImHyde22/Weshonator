@@ -333,8 +333,11 @@ class VkContext : IDisposable
                 Marshal.WriteIntPtr(want, 8, IntPtr.Zero);
                 IntPtr mine = inChain(st);
                 if (mine != IntPtr.Zero) { for (int k = 0; k < bools; k++) if (Marshal.ReadInt32(want, 16 + 4 * k) != 0 && Marshal.ReadInt32(mine, 16 + 4 * k) == 0) { Marshal.WriteInt32(mine, 16 + 4 * k, 1); added.Add(e[0].Substring(3) + " feature " + k); } }
-                else if (Enumerable.Range(0, bools).Any(k => Marshal.ReadInt32(want, 16 + 4 * k) != 0)) added.Add(e[0].Substring(3) + " features");
-                else { Marshal.WriteIntPtr(want, 8, head); head = want; }
+                else
+                {   // the core didn't chain this one: ours goes in, with the features the card has turned on
+                    if (Enumerable.Range(0, bools).Any(k => Marshal.ReadInt32(want, 16 + 4 * k) != 0)) added.Add(e[0].Substring(3) + " features");
+                    Marshal.WriteIntPtr(want, 8, head); head = want;
+                }
                 if (!exts.Contains(e[0])) { exts.Add(e[0]); added.Add(e[0].Substring(3)); }
             }
             Marshal.WriteIntPtr(ci, 8, head);

@@ -52,6 +52,7 @@ static partial class Watcher
     static void InstallTools()
     {
         lock (toolLock)
+        try
         {
             if (JavaExe() == null)
             {
@@ -60,8 +61,12 @@ static partial class Watcher
                 Download(JreUrl, zip);
                 if (Sha256(zip) != JreSha256) { File.Delete(zip); throw new InvalidDataException("the Java download is damaged – try again"); }
                 toolState = "Unpacking Java…";
+                // unpacked next to it, then moved in one step: a half-unpacked Java (app closed, disk full) is never taken for a whole one
+                string part = root + ".part";
+                if (Directory.Exists(part)) Directory.Delete(part, true);
+                System.IO.Compression.ZipFile.ExtractToDirectory(zip, part);
                 if (Directory.Exists(root)) Directory.Delete(root, true);
-                System.IO.Compression.ZipFile.ExtractToDirectory(zip, root);
+                Directory.Move(part, root);
                 File.Delete(zip);
                 Log.Write("installed Java (Temurin JRE 21)");
             }
@@ -93,8 +98,8 @@ static partial class Watcher
                     string cls = Path.Combine(ToolDir, name.Substring(8));
                     if (!File.Exists(cls) || !File.ReadAllBytes(cls).SequenceEqual(b)) File.WriteAllBytes(cls, b);
                 }
-            toolState = "";
         }
+        finally { toolState = ""; }                               // a failed download doesn't keep saying "Downloading…"
     }
 
     // ---- game library ----------------------------------------------------------------------------
@@ -125,9 +130,7 @@ static partial class Watcher
     static void LibSave(List<Dictionary<string, object>> l)
     {
         Directory.CreateDirectory(LibDir);
-        File.WriteAllText(LibFile + ".tmp", Json.Serialize(l), new UTF8Encoding(false));
-        File.Copy(LibFile + ".tmp", LibFile, true);             // never a moment without the file
-        File.Delete(LibFile + ".tmp");
+        Paths.WriteSafe(LibFile, Json.Serialize(l));
     }
     static Dictionary<string, object> LibGet(string id) { return LibLoad().FirstOrDefault(g => (g["id"] as string) == id); }
     // the hack a library game is (null = the game itself); entries from before "hack" only say vw2
@@ -260,14 +263,13 @@ static partial class Watcher
     static void WriteRun(string dir, Dictionary<string, object> run)
     {
         string p = Path.Combine(dir, "run.json");
-        File.WriteAllText(p + ".tmp", Json.Serialize(run), new UTF8Encoding(false));
-        File.Copy(p + ".tmp", p, true);                         // never a moment without the file
-        File.Delete(p + ".tmp");
+        Paths.WriteSafe(p, Json.Serialize(run));
     }
 
     // POST body: { game, name, mode: "solo"|"soullink", seed (optional), upr: {UPR setting: value}, tweaks: [..], extras: {friendship, fastEggs} }
     public static string RandoNew(string body)
     {
+        string dir = null;
         try
         {
             Dictionary<string, object> req = Json.Deserialize<Dictionary<string, object>>(body);
@@ -276,12 +278,16 @@ static partial class Watcher
             bool ds = (bool)g["ds"], vw2 = Get(g, "vw2") is bool && (bool)g["vw2"];
             string name = ((Get(req, "name") as string) ?? "").Trim();
             if (name.Length == 0) name = (string)g["name"] + " – " + DateTime.Now.ToString("d MMM yyyy");
-            if (name.Length > 60) name = name.Substring(0, 60);
+            if (name.Length > 60)
+            {   // shortened before an attempt's " #n", which has to stay (it numbers the attempts)
+                System.Text.RegularExpressions.Match an = System.Text.RegularExpressions.Regex.Match(name, @"\s+#\d+$");
+                name = an.Success ? name.Substring(0, Math.Max(1, 60 - an.Length)).TrimEnd() + an.Value : name.Substring(0, 60);
+            }
             long seed;
             if (!long.TryParse(Convert.ToString(Get(req, "seed")), out seed)) seed = NewSeed();
             string id;
             using (RandomNumberGenerator r = RandomNumberGenerator.Create()) { byte[] b = new byte[4]; r.GetBytes(b); id = "w" + BitConverter.ToString(b).Replace("-", "").ToLowerInvariant(); }
-            string dir = Path.Combine(Paths.OwnRuns, id);
+            dir = Path.Combine(Paths.OwnRuns, id);
             Directory.CreateDirectory(dir);
             // a DS game is randomized into the run's own copy of the ROM (the base game is copied first, so the run is
             // listed while it builds); a 3DS game plays the library's game with the changed files laid over it
@@ -315,7 +321,13 @@ static partial class Watcher
             StartBuild(id);
             return Json.Serialize(new Dictionary<string, object> { { "ok", true }, { "id", id }, { "name", name }, { "intro", intro } });
         }
-        catch (Exception e) { Log.Write("new randomized run failed: " + e); return Err(e.Message); }
+        catch (Exception e)
+        {
+            Log.Write("new randomized run failed: " + e);
+            // a run folder without its run.json (the ROM copy failed: disk full…) is only a half-copied ROM: gone again
+            try { if (dir != null && Directory.Exists(dir) && !File.Exists(Path.Combine(dir, "run.json"))) Directory.Delete(dir, true); } catch { }
+            return Err(e.Message);
+        }
     }
 
     // ---- rooms: a run's plan (game + every randomizer setting + the seed if both play the same one) for the partner
@@ -336,6 +348,8 @@ static partial class Watcher
                 { "runName", Regex.Replace(r.Name, @"\s+#\d+$", "") }, { "ds", rando == null }, { "seedMode", mode }, { "attempt", l.Attempt }, { "pair", l.Pair },
                 { "vw2", g != null && Get(g, "vw2") is bool && (bool)g["vw2"] }, { "hack", g == null ? null : LibHack(g) } };
             if (replaces != null) p["replaces"] = replaces;
+            p["app"] = AppInfo.Version;                          // the same seed only gives the same game with the same app and base game
+            try { if (g != null) p["romSize"] = new FileInfo(LibPath(g)).Length; } catch { }
             if (rando != null)
             {
                 p["upr"] = Get(rando, "upr"); p["tweaks"] = Get(rando, "tweaks"); p["extras"] = Get(rando, "extras");
@@ -392,6 +406,16 @@ static partial class Watcher
                 if (!del.ContainsKey("ok")) d["deleteError"] = del["error"];
             }
             Log.Write("room " + roomId + ": built " + id + " from the partner's plan (seed " + Get(p, "seedMode") + ")");
+            // the same seed / the shared co-op battles need the same Weshonator version and the same base game on both sides
+            List<string> differ = new List<string>();
+            string theirApp = Get(p, "app") as string;
+            if (theirApp != null && theirApp != AppInfo.Version) differ.Add("you have Weshonator " + AppInfo.Version + ", your partner " + theirApp);
+            try { if (Get(p, "romSize") != null && Convert.ToInt64(Get(p, "romSize")) != new FileInfo(LibPath(g)).Length) differ.Add("your copies of the game aren't the same file"); } catch { }
+            if (differ.Count > 0 && ((Get(p, "seedMode") as string) == "same" || Get(p, "battleSeed") != null))
+            {
+                d["warning"] = "Heads-up: " + string.Join("; ", differ) + " – the two games may not come out the same. Update or use the same game file, then build again.";
+                Log.Write("room " + roomId + ": " + d["warning"]);
+            }
             return Json.Serialize(d);
         }
         catch (Exception e) { Log.Write("plan build failed: " + e); return Err(e.Message); }
@@ -425,7 +449,12 @@ static partial class Watcher
             Dictionary<string, object> rando = Get(run, "rando") as Dictionary<string, object>;
             if (rando == null) return Err("This run wasn't made by the randomizer.");
             if (Playing(runId)) return Err("Quit the game first.");
-            if (Played(runId)) return Err("This run has a save already – use “Same settings again” for a fresh run.");
+            // a build that never finished can always go again (its save is only the intro's, the game was never played)
+            string bst = Get(run, "build") as string;
+            if (bst != "failed" && bst != "building" && Played(runId)) return Err("This run has a save already – use “Same settings again” for a fresh run.");
+            LinkInfo rl = SoulLink.LinkFor(runId);
+            if (rl != null && rl.RoomId != null)                 // the partner already has this run's plan (and maybe its seed)
+                return Err("This run is in a room – your partner already got its plan. Use “End & reset run” for a new attempt together.");
             bool busy; lock (building) busy = building.ContainsKey(runId);
             if (busy) return Err("It's still building.");
             long seed;
@@ -493,6 +522,14 @@ static partial class Watcher
                     upr = new Dictionary<string, object>(upr); upr["balanceShopPrices"] = false;
                     Log.Write("run " + runId + ": fair shop prices skipped (Volt White 2 Redux keeps its item data where the randomizer can't read it)");
                 }
+                Dictionary<string, object> ex0 = Get(rando, "extras") as Dictionary<string, object>;
+                if (ex0 != null && Get(ex0, "coopStory") is bool && (bool)ex0["coopStory"]
+                    && new[] { "randomizeTrainerNames", "randomizeTrainerClassNames" }.Any(k => Get(upr, k) is bool && (bool)upr[k]))
+                {   // co-op story fights find the story trainers by their names and classes ("Leader", "Hugh"…): random names would
+                    // share the wrong fights, and each player's own seed would name them differently
+                    upr = new Dictionary<string, object>(upr); upr["randomizeTrainerNames"] = false; upr["randomizeTrainerClassNames"] = false;
+                    Log.Write("run " + runId + ": random trainer names skipped (co-op story fights need the real names)");
+                }
                 foreach (KeyValuePair<string, object> kv in upr)
                     if (Regex.IsMatch(kv.Key, "^[A-Za-z0-9]+$") && !(Convert.ToString(kv.Value, System.Globalization.CultureInfo.InvariantCulture) ?? "").Any(ch => ch == '\r' || ch == '\n'))
                         props.Append(kv.Key).Append('=').Append(kv.Value is bool ? ((bool)kv.Value ? "true" : "false") : Convert.ToString(kv.Value, System.Globalization.CultureInfo.InvariantCulture)).Append('\n');
@@ -545,7 +582,13 @@ static partial class Watcher
                 state = "ready";
                 Log.Write("run " + runId + " randomized in " + sw.ElapsedMilliseconds + " ms (seed " + seed + ")");
             }
-            catch (Exception e) { msg = e.Message; Log.Write("build of run " + runId + " failed: " + e); }
+            catch (Exception e)
+            {
+                msg = e.Message; Log.Write("build of run " + runId + " failed: " + e);
+                // the half-made build files go (a 512 MB build.nds, UPR's work folders): Reroll starts clean
+                foreach (string f in new[] { "build.nds", "battle.nds" }) try { File.Delete(Path.Combine(dir, f)); } catch { }
+                foreach (string d in new[] { "build", "work", "work-battle" }) try { if (Directory.Exists(Path.Combine(dir, d))) Directory.Delete(Path.Combine(dir, d), true); } catch { }
+            }
             record:
             try
             {
@@ -644,7 +687,7 @@ static partial class Watcher
                 if (bs == seed)
                 {   // this run's own seed is the battle seed (the host's run, or "same for both")
                     int[] ids = DexReader.Gen5(built).Trainers.Where(t => t.Story && CoopBattle.CoopFight(t.Id)).Select(t => t.Id).ToArray();
-                    Log.Write("run " + runId + ": " + Bb2Randomizer.CoopStoryDoubles(built, ids, long.Parse(seed)));
+                    Log.Write("run " + runId + ": " + CoopStep(Bb2Randomizer.CoopStoryDoubles(built, ids, long.Parse(seed))));
                 }
                 else
                 {   // the partner's run: the same settings with the host's seed, in a hidden copy, give the battle data – trainers,
@@ -654,12 +697,17 @@ static partial class Watcher
                     File.Copy(Path.Combine(ToolDir, "PokeRandoZX.jar"), Path.Combine(bwork, "PokeRandoZX.jar"));
                     RunUpr(LibPath(g), donor, Path.Combine(dir, "settings.properties"), bs, Path.Combine(bwork, "spoiler.txt"), Path.Combine(bwork, "build-log.txt"), bwork);
                     int[] ids = DexReader.Gen5(donor).Trainers.Where(t => t.Story && CoopBattle.CoopFight(t.Id)).Select(t => t.Id).ToArray();
-                    Log.Write("run " + runId + ": battle data from seed " + bs + ": " + Bb2Randomizer.CoopStoryDoubles(donor, ids, long.Parse(bs)));
-                    Log.Write("run " + runId + ": " + Bb2Randomizer.CoopStoryDoubles(built, new int[0], long.Parse(seed)));   // the double-battle code
-                    Log.Write("run " + runId + ": " + Bb2Randomizer.TakeFiles(built, donor, Bb2Randomizer.BattleFiles));
+                    Log.Write("run " + runId + ": battle data from seed " + bs + ": " + CoopStep(Bb2Randomizer.CoopStoryDoubles(donor, ids, long.Parse(bs))));
+                    Log.Write("run " + runId + ": " + CoopStep(Bb2Randomizer.CoopStoryDoubles(built, new int[0], long.Parse(seed))));   // the double-battle code
+                    Log.Write("run " + runId + ": " + CoopStep(Bb2Randomizer.TakeFiles(built, donor, Bb2Randomizer.BattleFiles)));
                 }
             }
-            catch (Exception e) { Log.Write("run " + runId + ": co-op doubles failed: " + e.Message); }
+            catch (Exception e)
+            {
+                Log.Write("run " + runId + ": co-op doubles failed: " + e.Message);
+                try { if (File.Exists(donor)) File.Delete(donor); if (Directory.Exists(bwork)) Directory.Delete(bwork, true); } catch { }
+                throw new InvalidOperationException("the co-op story fights couldn't be built (" + e.Message + ") – press Reroll to try again");
+            }
             try { Log.Write("run " + runId + ": " + Bb2Randomizer.CoopWaitText(built)); } catch (Exception e) { Log.Write("run " + runId + ": co-op texts failed: " + e.Message); }
             try { if (File.Exists(donor)) File.Delete(donor); if (Directory.Exists(bwork)) Directory.Delete(bwork, true); } catch { }
         }
@@ -674,6 +722,15 @@ static partial class Watcher
         Dictionary<string, object> p1 = (Dictionary<string, object>)((Dictionary<string, object>)run["outputs"])["p1"];
         File.Copy(built, Path.Combine(dir, (string)p1["rom"]), true);
         File.Delete(built);
+        // a new ROM (Reroll): "1 EXP is on" belonged to the old one – the next start patches this one afresh
+        try { File.Delete(Path.Combine(dir, (string)p1["rom"]) + ".wesh-1exp"); } catch { }
+    }
+
+    // a co-op build step's answer: "not done" / "no room" means the two games wouldn't match – the build fails
+    static string CoopStep(string msg)
+    {
+        if (msg != null && (msg.Contains("not done") || msg.Contains("no room"))) throw new InvalidOperationException(msg);
+        return msg;
     }
 
     public static string RandoStatus(string runId)
@@ -1007,6 +1064,12 @@ static partial class Watcher
             if (r == null) return Err("run not found");
             if (!r.Own) return Err("Runs made in souldew restart in souldew.");
             if (Playing(runId)) return Err("Quit the game first.");
+            LinkInfo gl = SoulLink.LinkFor(runId);
+            if (gl != null && gl.RoomId != null && !Friends.RoomExists(gl.RoomId))
+            {   // its room was deleted (by the partner, or the friend removed): the run goes on alone
+                SoulLink.Leave(runId);
+                Log.Write("run " + runId + ": its room is gone, restarting it on its own");
+            }
             string lib = LibFor(r), res;
             if (Get(ReadRun(r.Dir), "rando") != null) res = RandoAgain(runId, intro);
             else if (lib != null && r.Rom.EndsWith(".nds", StringComparison.OrdinalIgnoreCase))

@@ -79,7 +79,7 @@
     if (!box || !PLAY.runs) return;
     cur = b.dataset.cbrun;
     const w = box.querySelector(".se-warn"), top = (box.querySelector(".cb-pages") || {}).scrollTop || 0;
-    box.innerHTML = (w ? w.outerHTML : "") + playRender(playOnly(PLAY.runs), PLAY.cores);
+    box.innerHTML = keepWarns(box) + playRender(playOnly(PLAY.runs), PLAY.cores);
     const pages = box.querySelector(".cb-pages"), sel = box.querySelector(".cb-sm.on");
     if (pages) pages.scrollTop = top;
     if (sel) sel.focus({ preventScroll: true });

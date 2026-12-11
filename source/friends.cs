@@ -18,8 +18,10 @@ using System.Web.Script.Serialization;
 class RoomRun { public string Pair, Run, Name; public long At; public bool Gone; public Dictionary<string, object> Plan; }
 // NameAt: when the room was last renamed (the newer name wins, on both sides)
 class FriendRoom { public string Id, Secret, Name, Owner; public long Created, Seen, PlanSeen, NameAt; public bool Gone; public List<RoomRun> Runs = new List<RoomRun>(); }
-class FriendInfo { public string Id, Secret, Name, Avatar, Trainer, Status; public long Added, LastHeard, SentAt; public List<FriendRoom> Rooms = new List<FriendRoom>(); }   // Status: friend / sent / incoming
-class ProfileInfo { public string Id, Secret, Name, Avatar, Trainer; public long Created; public Dictionary<string, object> Stats = new Dictionary<string, object>(); }
+// Pub: the friend's public key (pinned at first sight); TheyHaveMine: they confirmed they have mine; Paired: a message
+// sealed with our pair key came from them – from then on only those count (see "pair keys" below)
+class FriendInfo { public string Id, Secret, Name, Avatar, Trainer, Status, Pub; public bool TheyHaveMine, Paired; public long Added, LastHeard, SentAt; public List<FriendRoom> Rooms = new List<FriendRoom>(); }   // Status: friend / sent / incoming
+class ProfileInfo { public string Id, Secret, Name, Avatar, Trainer, Key, Pub; public long Created; public Dictionary<string, object> Stats = new Dictionary<string, object>(); }
 // Removed: friends I removed – their side still sends to my inbox, so they stay ignored until I add their code again
 class FriendsFile { public ProfileInfo Me; public List<FriendInfo> Friends = new List<FriendInfo>(); public List<string> Removed = new List<string>(); }
 
@@ -83,6 +85,8 @@ static class Friends
                 Save();
             }
             if (data.Me.Stats == null) data.Me.Stats = new Dictionary<string, object>();
+            if (string.IsNullOrEmpty(data.Me.Key) || string.IsNullOrEmpty(data.Me.Pub))
+                try { NewKeys(); Save(); Log.Write("friends: made this profile's key pair"); } catch (Exception e) { Log.Write("friends: no key pair (" + e.Message + ")"); }
             foreach (FriendInfo f in data.Friends) { if (f.Rooms == null) f.Rooms = new List<FriendRoom>(); foreach (FriendRoom r in f.Rooms) if (r.Runs == null) r.Runs = new List<RoomRun>(); }
         }
     }
@@ -127,34 +131,84 @@ static class Friends
             lock (Lock)
             {
                 if (ReadFile(FileName) != null) File.Copy(FileName, FileName + ".bak", true);
-                File.WriteAllText(FileName + ".tmp", Json.Serialize(data)); File.Copy(FileName + ".tmp", FileName, true); File.Delete(FileName + ".tmp");
+                Paths.WriteSafe(FileName, Json.Serialize(data));
             }
         }
         catch (Exception e) { Log.Write("friends save: " + e.Message); }
     }
     static IEnumerable<FriendRoom> AllRooms() { lock (Lock) return data.Friends.Where(f => f.Status == "friend").SelectMany(f => f.Rooms).Where(r => !r.Gone).ToList(); }
 
+    // ---------------------------------------------------------------- pair keys
+    // The friend code holds my id and my inbox key, so whoever has the code could read what friends send me (their keys
+    // and our rooms' keys with it) and pretend to be one of them. So each profile also has a key pair (ECDH P-256): the
+    // public halves are swapped in the first messages, and from then on each friendship uses its own key, made from my
+    // private key and their public one – nobody else can make it, the friend code doesn't help. A friend on an older
+    // version (no public key) keeps the old way. Their public key is pinned at first sight, and once a pair-keyed message
+    // came from them, inbox-key messages claiming to be them are ignored.
+    static void NewKeys()
+    {
+        CngKeyCreationParameters cp = new CngKeyCreationParameters { ExportPolicy = CngExportPolicies.AllowPlaintextExport, KeyCreationOptions = CngKeyCreationOptions.None };
+        using (CngKey k = CngKey.Create(CngAlgorithm.ECDiffieHellmanP256, null, cp))
+        {
+            data.Me.Key = Convert.ToBase64String(k.Export(CngKeyBlobFormat.EccPrivateBlob));
+            data.Me.Pub = Convert.ToBase64String(k.Export(CngKeyBlobFormat.EccPublicBlob));
+        }
+    }
+    static readonly Dictionary<string, string> pairKeys = new Dictionary<string, string>();
+    static string PairKey(FriendInfo f)
+    {
+        if (f == null || string.IsNullOrEmpty(f.Pub) || string.IsNullOrEmpty(data.Me.Key)) return null;
+        string k;
+        lock (Lock) if (pairKeys.TryGetValue(f.Id + " " + f.Pub, out k)) return k;
+        try
+        {
+            using (CngKey mine = CngKey.Import(Convert.FromBase64String(data.Me.Key), CngKeyBlobFormat.EccPrivateBlob))
+            using (CngKey theirs = CngKey.Import(Convert.FromBase64String(f.Pub), CngKeyBlobFormat.EccPublicBlob))
+            using (ECDiffieHellmanCng dh = new ECDiffieHellmanCng(mine) { KeyDerivationFunction = ECDiffieHellmanKeyDerivationFunction.Hash, HashAlgorithm = CngAlgorithm.Sha256 })
+                k = Hex(dh.DeriveKeyMaterial(theirs));
+        }
+        catch (Exception e) { Log.Write("friends: no pair key with " + f.Id + " (" + e.Message + ")"); return null; }
+        lock (Lock) pairKeys[f.Id + " " + f.Pub] = k;
+        return k;
+    }
+    static string PubMark(string pub) { return string.IsNullOrEmpty(pub) ? null : H("pub:" + pub).Substring(0, 16); }
+    static bool GoodPub(string pub)
+    {
+        try { using (CngKey k = CngKey.Import(Convert.FromBase64String(pub), CngKeyBlobFormat.EccPublicBlob)) return k.Algorithm == CngAlgorithm.ECDiffieHellmanP256; }
+        catch { return false; }
+    }
+
     public static string MyCode { get { return "WESHF" + SoulLink.MakeCode(data.Me.Id, data.Me.Secret).Substring(4); } }
     public static string MyName { get { return data == null ? null : data.Me.Name; } }
 
     // ---------------------------------------------------------------- publishing my side to a friend's inbox
+    static List<object> RoomsFor(FriendInfo f)
+    {   // a copy under the lock: the relays' threads add rooms meanwhile
+        lock (Lock) return f.Rooms.Select(r => (object)new Dictionary<string, object> { { "id", r.Id }, { "secret", r.Secret }, { "name", r.Name }, { "owner", r.Owner }, { "created", r.Created }, { "gone", r.Gone }, { "nameAt", r.NameAt } }).ToList();
+    }
     static void Send(FriendInfo f, bool gone = false)
     {
         string topic = Inbox(f.Id) + "/" + H("from:" + data.Me.Id);
         if (gone) { SoulLink.PublishAll(topic, new byte[0], true); return; }       // an empty retained message deletes mine there
         Dictionary<string, object> m = new Dictionary<string, object> {
             { "id", data.Me.Id }, { "secret", data.Me.Secret }, { "name", data.Me.Name }, { "avatar", data.Me.Avatar }, { "trainer", data.Me.Trainer }, { "at", Now() },
-            { "rooms", f.Rooms.Select(r => (object)new Dictionary<string, object> { { "id", r.Id }, { "secret", r.Secret }, { "name", r.Name }, { "owner", r.Owner }, { "created", r.Created }, { "gone", r.Gone }, { "nameAt", r.NameAt } }).ToList() } };
-        SoulLink.PublishAll(topic, SoulLink.Seal(f.Secret, Json.Serialize(m)), true);
+            { "rooms", RoomsFor(f) } };
+        if (!string.IsNullOrEmpty(data.Me.Pub)) m["pub"] = data.Me.Pub;
+        if (f.Pub != null) m["peer"] = PubMark(f.Pub);                 // "I have your public key"
+        string pk = f.TheyHaveMine ? PairKey(f) : null;
+        SoulLink.PublishAll(topic, SoulLink.Seal(pk ?? f.Secret, Json.Serialize(m)), true);
     }
-    public static void Resend() { if (data == null) return; lock (Lock) runsSent.Clear(); List<FriendInfo> l; lock (Lock) l = data.Friends.Where(f => f.Status != "incoming").ToList(); foreach (FriendInfo f in l) Send(f); }
+    // all: after a relay (re)connected – everything goes out again there, run lists and presence too; the periodic resend
+    // only repeats the small friend messages (run lists go out when they change, or every 5 minutes)
+    public static void Resend() { Resend(false); }
+    public static void Resend(bool all) { if (data == null) return; if (all) lock (Lock) { runsSent.Clear(); lastPresence = null; } List<FriendInfo> l; lock (Lock) l = data.Friends.Where(f => f.Status != "incoming").ToList(); foreach (FriendInfo f in l) Send(f); }
     // now and then: everything again (retained, tiny) – a message that got lost (relay down at that moment) still arrives
     static DateTime lastResend = DateTime.UtcNow;
     public static void Tick()
     {
         if (data == null || (DateTime.UtcNow - lastResend).TotalSeconds < 60) return;
         lastResend = DateTime.UtcNow;
-        try { Resend(); } catch (Exception e) { Log.Write("friends resend: " + e.Message); }
+        try { Resend(false); } catch (Exception e) { Log.Write("friends resend: " + e.Message); }
     }
 
     // something in my inbox: a friend's side (profile + shared rooms), or a request from someone new
@@ -162,19 +216,35 @@ static class Friends
     {
         if (data == null || !topic.StartsWith(Inbox(data.Me.Id) + "/")) return;
         if (payload == null || payload.Length == 0) return;
-        string json = SoulLink.Open(data.Me.Secret, payload);
+        // a known friend's channel: their pair key first
+        FriendInfo known;
+        lock (Lock) known = data.Friends.FirstOrDefault(x => topic == Inbox(data.Me.Id) + "/" + H("from:" + x.Id));
+        string pk = PairKey(known), json = pk != null ? SoulLink.Open(pk, payload) : null;
+        bool paired = json != null;
+        if (json == null)
+        {
+            if (known != null && known.Paired) return;                 // they use our pair key: this one is someone else's
+            json = SoulLink.Open(data.Me.Secret, payload);
+        }
         if (json == null) return;
         Dictionary<string, object> m;
         try { m = Json.Deserialize<Dictionary<string, object>>(json); } catch { return; }
         string id = m.ContainsKey("id") ? m["id"] as string : null, secret = m.ContainsKey("secret") ? m["secret"] as string : null;
         if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(secret) || id == data.Me.Id || topic != Inbox(data.Me.Id) + "/" + H("from:" + id)) return;
-        bool becameFriend = false; List<FriendRoom> newRooms = new List<FriendRoom>();
+        string pub = m.ContainsKey("pub") ? m["pub"] as string : null, peer = m.ContainsKey("peer") ? m["peer"] as string : null;
+        if (pub != null && !GoodPub(pub)) pub = null;
+        bool becameFriend = false, resend = false; List<FriendRoom> newRooms = new List<FriendRoom>(); List<string> goneRooms = new List<string>();
         lock (Lock)
         {
             FriendInfo f = data.Friends.FirstOrDefault(x => x.Id == id);
             if (f == null && data.Removed.Contains(id)) return;      // removed by me: not a new request
+            if (f != null && f.Secret != null && f.Secret != secret) { Log.Write("friends: a message as " + id + " with another key – ignored"); return; }
+            if (f != null && f.Pub != null && pub != null && pub != f.Pub) { Log.Write("friends: a message as " + id + " with another public key – ignored"); return; }
             if (f == null) { f = new FriendInfo { Id = id, Status = "incoming", Added = Now() }; data.Friends.Add(f); }
             else if (f.Status == "sent") { f.Status = "friend"; becameFriend = true; }
+            if (f.Pub == null && pub != null) { f.Pub = pub; resend = true; }          // pinned: my next message tells them I have it
+            if (!f.TheyHaveMine && peer != null && peer == PubMark(data.Me.Pub)) { f.TheyHaveMine = true; resend = true; }
+            if (paired && !f.Paired) { f.Paired = true; Log.Write("friends: " + id + " uses our pair key now"); }
             f.Secret = secret; f.LastHeard = Now();
             f.Name = Clean(m.ContainsKey("name") ? m["name"] as string : null, "Friend");
             f.Avatar = Clean(m.ContainsKey("avatar") ? m["avatar"] as string : null, "🙂", 4);
@@ -191,13 +261,19 @@ static class Friends
                     if (isNew) { if (gone) continue; mine = new FriendRoom { Id = rid, Secret = rs, Owner = r["owner"] as string, Created = r.ContainsKey("created") ? Convert.ToInt64(r["created"]) : Now() }; f.Rooms.Add(mine); newRooms.Add(mine); }
                     long nameAt = 0; try { if (r.ContainsKey("nameAt")) nameAt = Convert.ToInt64(r["nameAt"]); } catch { }
                     if (isNew || nameAt > mine.NameAt) { mine.Name = Clean(r["name"] as string, "Our room", 40); mine.NameAt = nameAt; }   // renamed by them more recently
-                    if (gone) mine.Gone = true;
+                    if (gone && !mine.Gone) { mine.Gone = true; if (!isNew) goneRooms.Add(mine.Id); }
                 }
+        }
+        foreach (string g in goneRooms)
+        {   // they deleted a room we share: its runs go back to the Play page, unlinked (as when I delete one)
+            foreach (LinkInfo l in SoulLink.RoomLinks(g)) SoulLink.Leave(l.Run);
+            Log.Write("room " + g + ": deleted by the partner, its runs are unlinked");
         }
         Save();
         foreach (FriendRoom r in newRooms) SoulLink.SubscribeAll(SoulLink.RoomTopic(r.Id) + "/#");
         SoulLink.SubscribeAll(PresenceTopic(id));
         if (becameFriend) Log.Write("friends: now friends with " + id);
+        if (resend) { FriendInfo f; lock (Lock) f = data.Friends.FirstOrDefault(x => x.Id == id); if (f != null && f.Status != "incoming") Send(f); }
     }
 
     // ---------------------------------------------------------------- online / offline
@@ -247,6 +323,9 @@ static class Friends
             Presence p;
             if (!presence.TryGetValue(fr.Id, out p)) presence[fr.Id] = p = new Presence();
             if (at > 0 && at < p.At) return;                       // an older copy (another relay)
+            // a relay's last will ("off" without a time) only means that one relay lost them: another relay that heard
+            // from them within the last minute knows better (their next heartbeat comes within 25 s anyway)
+            if (at == 0 && st == "off" && p.Live > 0 && Now() - p.Live < 60000) return;
             if (at > 0) p.At = at;
             p.State = st;
             if (st == "off") p.Live = 0;                           // quit, or the connection dropped (the relay's last will)
@@ -383,8 +462,17 @@ static class Friends
     // ---------------------------------------------------------------- run plans: the host's settings for the partner
     // Whoever builds (or restarts) a run in a room publishes its plan there: the game, every randomizer setting, and
     // the seed when both should play the same one. The partner is asked once and builds the same with one click.
+    public static bool RoomExists(string roomId) { return roomId != null && RoomById(roomId) != null; }
     static FriendRoom RoomById(string roomId) { lock (Lock) return data.Friends.Where(f => f.Status == "friend").SelectMany(f => f.Rooms).FirstOrDefault(x => x.Id == roomId && !x.Gone); }
     static string MySlot(FriendRoom r) { return r.Owner == data.Me.Id ? "p1" : "p2"; }
+    // my newest plan per room: sent again whenever a relay (re)connects – a relay that was down when it went out gets it too
+    static readonly Dictionary<string, KeyValuePair<string, byte[]>> myPlans = new Dictionary<string, KeyValuePair<string, byte[]>>();
+    public static void RepublishPlans()
+    {
+        List<KeyValuePair<string, KeyValuePair<string, byte[]>>> l;
+        lock (Lock) l = myPlans.ToList();
+        foreach (var kv in l) if (RoomById(kv.Value.Key) != null) SoulLink.PublishAll(kv.Key, kv.Value.Value, true);
+    }
     public static void PublishPlan(string roomId, Dictionary<string, object> plan)
     {
         FriendRoom r = RoomById(roomId);
@@ -397,8 +485,11 @@ static class Friends
             if (e != null) e.Plan = new Dictionary<string, object>(plan);       // kept with the run: either of us can build it again
         }
         Save(); lastRunsTick = DateTime.MinValue;
-        SoulLink.PublishAll(SoulLink.RoomTopic(r.Id) + "/" + MySlot(r) + "/plan", SoulLink.Seal(r.Secret, Json.Serialize(plan)), true);
-        Log.Write("room " + r.Id + ": run plan sent (" + plan["gameName"] + ", seed " + plan["seedMode"] + ")");
+        string topic = SoulLink.RoomTopic(r.Id) + "/" + MySlot(r) + "/plan";
+        byte[] msg = SoulLink.Seal(r.Secret, Json.Serialize(plan));
+        lock (Lock) myPlans[topic] = new KeyValuePair<string, byte[]>(r.Id, msg);
+        int sent = SoulLink.PublishAll(topic, msg, true);
+        Log.Write("room " + r.Id + ": run plan " + (sent > 0 ? "sent" : "kept – no relay reachable, it goes out when one is") + " (" + plan["gameName"] + ", seed " + plan["seedMode"] + ")");
     }
     public static void ReceivedPlan(string topic, byte[] payload)
     {
@@ -426,6 +517,9 @@ static class Friends
             {
                 // answered already, or I have (or had) my run of it
                 if (at <= r.PlanSeen || r.Runs.Any(x => x.Pair == pair)) { roomPlans.Remove(r.Id); return; }
+                // each relay keeps its own copy: one that missed the newest plan can still deliver an older one later
+                Dictionary<string, object> have;
+                if (roomPlans.TryGetValue(r.Id, out have)) { long hat = 0; try { hat = Convert.ToInt64(have["at"]); } catch { } if (hat > at) return; }
                 p["room"] = r.Id; p["roomName"] = r.Name;
                 roomPlans[r.Id] = p;
             }
@@ -481,7 +575,7 @@ static class Friends
     // one room for the page: the partner's waiting plan, and every run of the room – my half and theirs – newest first
     static Dictionary<string, object> RoomStatus(FriendRoom r)
     {
-        try { foreach (RoomRun x in r.Runs.Where(x => !x.Gone).ToList()) if (!Watcher.RunExists(x.Run)) SoulLink.RunDeleted(x.Run); }   // deleted outside the app
+        try { foreach (RoomRun x in r.Runs.Where(x => !x.Gone).ToList()) if (Watcher.RunFolderGone(x.Run)) SoulLink.RunDeleted(x.Run); }   // deleted outside the app
         catch { }
         Dictionary<string, object> d = new Dictionary<string, object> { { "id", r.Id }, { "name", r.Name }, { "mine", r.Owner == data.Me.Id }, { "created", r.Created }, { "slot", MySlot(r) } };
         Dictionary<string, object> p;
@@ -540,7 +634,8 @@ static class Friends
         FriendInfo f;
         lock (Lock) { f = data.Friends.FirstOrDefault(x => x.Id == id); if (f == null) throw new InvalidDataException("not found"); f.Status = "friend"; }
         Save(); Send(f);
-        foreach (FriendRoom r in f.Rooms) SoulLink.SubscribeAll(SoulLink.RoomTopic(r.Id) + "/#");
+        List<FriendRoom> rooms; lock (Lock) rooms = f.Rooms.ToList();
+        foreach (FriendRoom r in rooms) SoulLink.SubscribeAll(SoulLink.RoomTopic(r.Id) + "/#");
     }
     public static void Remove(string id)
     {

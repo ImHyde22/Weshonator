@@ -44,7 +44,10 @@ class WsServer
         while (true)
         {
             TcpClient t;
-            try { t = listener.AcceptTcpClient(); } catch { return; }
+            try { t = listener.AcceptTcpClient(); }
+            catch (ObjectDisposedException) { return; }
+            catch (InvalidOperationException) { return; }
+            catch (Exception e) { Log.Write("game connection: accept failed (" + e.Message + "), going on"); Thread.Sleep(100); continue; }
             ThreadPool.QueueUserWorkItem(delegate { Handshake(t); });
         }
     }
@@ -54,6 +57,8 @@ class WsServer
         try
         {
             t.NoDelay = true;
+            t.SendTimeout = 10000;                                // a stalled page can't hold up the game's thread for long
+            t.ReceiveTimeout = 10000;                             // the upgrade request comes at once (cleared after it)
             NetworkStream s = t.GetStream();
             // read the HTTP upgrade request up to the blank line
             StringBuilder req = new StringBuilder();
@@ -63,6 +68,7 @@ class WsServer
                 req.Append((char)b);
                 crlf = (b == '\r' || b == '\n') ? crlf + 1 : 0;
             }
+            t.ReceiveTimeout = 0;                                 // from now on the page may be quiet for as long as it likes
             string text = req.ToString(), key = null, path = "";
             foreach (string line in text.Split(new[] { "\r\n" }, StringSplitOptions.None))
             {
@@ -106,6 +112,7 @@ class WsServer
                 if (op == 9) { Send(c, 10, data); continue; }   // ping -> pong
                 if (op >= 8) continue;                          // other control frames (pong) may come between a message's parts
                 if (op == 0 || op == 1 || op == 2) message.AddRange(data);
+                if (message.Count > 16 * 1024 * 1024) break;    // a message this big isn't from the page
                 if (fin && (op == 0 || op == 1) && message.Count > 0)
                 {
                     string msg = Encoding.UTF8.GetString(message.ToArray());

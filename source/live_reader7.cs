@@ -655,7 +655,7 @@ class LiveReader7 : IGameReader
         uint iv = BitConverter.ToUInt32(o, 0x74);
         LiveMon m = new LiveMon {
             Pid = ec, OtId = BitConverter.ToUInt32(o, 0x0C), Species = species, Form = o[0x1D] >> 3, Item = BitConverter.ToUInt16(o, 0x0A),
-            Met = BitConverter.ToUInt16(o, 0xDA), Egg = ((iv >> 30) & 1) != 0, Party = party, Exp = BitConverter.ToUInt32(o, 0x10),
+            Met = BitConverter.ToUInt16(o, 0xDA), EggMet = BitConverter.ToUInt16(o, 0xD8), Egg = ((iv >> 30) & 1) != 0, Party = party, Exp = BitConverter.ToUInt32(o, 0x10),
             Ability = o[0x14], Nature = o[0x1C] };
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < 12; i++) { int c = BitConverter.ToUInt16(o, 0x40 + 2 * i); if (c == 0) break; sb.Append((char)c); }

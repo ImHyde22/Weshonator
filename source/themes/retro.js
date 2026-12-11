@@ -85,7 +85,7 @@
     const box = $("playRuns");
     if (!box || !PLAY.runs) return;
     const w = box.querySelector(".se-warn"), top = (box.querySelector(".rw-icons") || {}).scrollTop || 0;
-    box.innerHTML = (w ? w.outerHTML : "") + playRender(playOnly(PLAY.runs), PLAY.cores);
+    box.innerHTML = keepWarns(box) + playRender(playOnly(PLAY.runs), PLAY.cores);
     const ic = box.querySelector(".rw-icons"), f = focus && box.querySelector(focus);
     if (ic) ic.scrollTop = top;
     if (f) f.focus({ preventScroll: true });

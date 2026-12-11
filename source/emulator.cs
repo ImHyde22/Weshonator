@@ -726,7 +726,7 @@ class EmuWindow : Form
         ToolStripMenuItem smooth = item("Smooth scaling", () => { settings.Smooth = !settings.Smooth; settings.Changed(); Invalidate(); });
         ToolStripMenuItem side = item("Run panel  (F2)", ToggleSidebar);
         menu.Opening += delegate { side.Checked = settings.Sidebar; };
-        menu.Items.AddRange(new ToolStripItem[] { pause, item("Reset game  (Ctrl+R)", () => Job(() => { if (core != null) core.Reset(); })), new ToolStripSeparator(),
+        menu.Items.AddRange(new ToolStripItem[] { pause, item("Reset game  (Ctrl+R)", () => Job(ResetGame)), new ToolStripSeparator(),
             vol, layout, cursor, smooth, side, new ToolStripSeparator(), item("Controls…  (F1)", ShowControls), item("Full screen  (F11)", ToggleFullscreen) });
         menu.Opening += delegate
         {
@@ -793,7 +793,7 @@ class EmuWindow : Form
             Log.Write("OpenGL didn't start for the DS game (" + e.Message + "), drawing with the CPU");
             if (gl != null) { try { gl.Dispose(); } catch { } gl = null; }
             if (core != null) core.Dispose();
-            core = null;
+            core = null; optStrings.Clear();                    // those strings were the old core's memory
             hwWanted = false; hwReset = hwDestroy = IntPtr.Zero; renderAtStart = null;
             dsSoftware = true;
             StartCore();
@@ -802,9 +802,11 @@ class EmuWindow : Form
         {
             Log.Write("Vulkan didn't start (" + e.Message + "), using OpenGL from now on");
             try { File.WriteAllText(VulkanOffFile, DateTime.Now.ToString("s") + " " + e.Message + Environment.NewLine); } catch { }
+            VkContext oldVk = vk;
             if (vk != null) { vk.Dispose(); vk = null; }
             if (core != null) core.Dispose();
-            core = null;
+            core = null; optStrings.Clear();
+            GC.KeepAlive(oldVk);
             hwWanted = hwVulkan = false; hwReset = hwDestroy = vkNegotiation = IntPtr.Zero;
             forceOpenGl = true;
             StartCore();
@@ -919,6 +921,10 @@ class EmuWindow : Form
     // testing: run N frames without a window, write the last frame as PNG
     // co-op story battles: the run's SoulLink pairs and the party, read when the choose screen opens (the window's tracker,
     // or one of its own when there is none – the headless test runner)
+    // a room's co-op run (the app passes the run in WESH_RUN): the JIT stays off from the start
+    static bool? coopRunJitOff;
+    static bool CoopRunJitOff { get { if (coopRunJitOff == null) coopRunJitOff = CoopBattle.IsCoopRun(Environment.GetEnvironmentVariable("WESH_RUN")); return coopRunJitOff.Value; } }
+
     void CoopRun()
     {
         if (coop == null) return;
@@ -1005,7 +1011,7 @@ class EmuWindow : Form
             string st = Environment.GetEnvironmentVariable("WESH_STATE");                      // testing: "file|frame" loads a state
             if (!string.IsNullOrEmpty(st))
                 foreach (string at in st.Split('|').Skip(1))                                       // "file|frame|frame…": loaded at each
-                    if (i == int.Parse(at)) { LoadStateBytes(File.ReadAllBytes(st.Split('|')[0])); Log.Write("test: state loaded at frame " + i); }
+                    if (i == int.Parse(at)) { LoadStateBytes(File.ReadAllBytes(st.Split('|')[0])); if (coop != null && i > 10) coop.StateLoaded("a save state", false); Log.Write("test: state loaded at frame " + i); }
             string wr = Environment.GetEnvironmentVariable("WESH_WRITE");                      // testing: "frame:address:u32;…" written into main RAM (DS)
             if (!string.IsNullOrEmpty(wr) && !is3ds)
                 foreach (string w in wr.Split(';'))
@@ -1246,7 +1252,12 @@ class EmuWindow : Form
             while (!stopping)
             {
                 RunJobs();
-                if (paused) { if (repaint) Present(); Thread.Sleep(20); next = clock.Elapsed.TotalMilliseconds; continue; }
+                if (paused)
+                {
+                    if (!flushedPaused) { flushedPaused = true; FlushSram(false); }   // an in-game save just before pausing reaches the disk
+                    if (repaint) Present(); Thread.Sleep(20); next = clock.Elapsed.TotalMilliseconds; continue;
+                }
+                flushedPaused = false;
                 if (!testKeys)
                 {   // keyboard (only while this window has focus) + every controller, through the bindings
                     InputState input = Controllers.Read(active ? KeySnapshot() : new HashSet<Keys>());
@@ -1269,12 +1280,16 @@ class EmuWindow : Form
                 if (quickTest != null) QuickTest();
                 if (coop != null && coop.Holding)
                 {   // co-op battle: waiting for the other player – no frames; B takes the choice back
+                    if (!flushedHold) { flushedHold = true; FlushSram(false); }
+                    coop.BKey((keys & 1) != 0);
                     if ((keys & 1) != 0 && (coopKeys & 1) == 0) coop.TakeBack();
                     coopKeys = keys;
                     coop.Pump();
                     if (repaint) Present();
                     Thread.Sleep(5); next = clock.Elapsed.TotalMilliseconds; continue;
                 }
+                flushedHold = false;
+                if (coop != null) coop.BKey((keys & 1) != 0);
                 if (coop != null && (keys & 1) != 0 && (coopKeys & 1) == 0) coop.PressB();   // patch mode: B while waiting
                 coopKeys = keys;
                 int sp = curSpeed = Speed;
@@ -1386,14 +1401,26 @@ class EmuWindow : Form
                 }
             }
         }
-        catch (Exception e) { Error = e.Message; Log.Write("emulator stopped: " + e); }
+        catch (Exception e)
+        {
+            Error = e.Message; Log.Write("emulator stopped: " + e);
+            try { Toast("The game stopped because of an error – close it and start it again (your in-game save is kept)"); } catch { }
+        }
         finally { timeEndPeriod(1); }
         if (played.Elapsed.TotalSeconds > 5)
             Log.Write("played " + frames + " frames in " + played.Elapsed.TotalSeconds.ToString("0") + " s (" + (frames / played.Elapsed.TotalSeconds).ToString("0.0") + " per second" +
                       (Native ? ", drawn into the app window" : "") + "); " + hitches + " slow frames at 1x" + (hitches > 0 ? ", worst " + worstHitch.ToString("0") + " ms" : "") +
                       "; " + lateShown + " of " + shown + " frames shown late");
         // quitting: the "when you quit" save state, made here (on the core's own thread, GPU cores need that)
-        if (embedded && Error == null && frames > 120) try { SaveStateNow("auto"); } catch (Exception e) { Log.Write("auto save state failed: " + e.Message); }
+        if (embedded && Error == null && frames > 120 && coop != null && coop.Busy) Log.Write("no \"when you quit\" save state: quit during a co-op fight or while waiting at a story trainer");
+        else if (embedded && Error == null && frames > 120 && frames < 1800 && File.Exists(Path.Combine(StateDir, "auto.state")))
+            Log.Write("no new \"when you quit\" save state: played under 30 s, the one from before stays");   // opened and closed at the title screen
+        else if (embedded && Error == null && frames > 120)
+        {
+            quitSaving = true;
+            try { SaveStateNow("auto"); } catch (Exception e) { Log.Write("auto save state failed: " + e.Message); }
+            finally { quitSaving = false; }
+        }
         if (gl != null) gl.Release();
     }
     volatile int audioFrame;
@@ -1462,6 +1489,12 @@ class EmuWindow : Form
         }
         else if (quickLoads >= q[3] && frames >= quickNext) { quickNext = long.MaxValue; turbo = false; Log.Write("quicktest: done, " + frames + " frames, live data " + (live == null ? "off" : live.Read().Ok ? "ok" : "not ok")); BeginInvokeSafe(Close); }
     }
+    void ResetGame()
+    {
+        if (core == null) return;
+        core.Reset();
+        if (coop != null) try { coop.StateLoaded("a reset", true); } catch (Exception e) { Log.Write("co-op: " + e.Message); }
+    }
     void SaveState(string slot) { Job(() => { SaveStateNow(slot); Toast(slot == "quick" ? "Quick save done" : "Saved to slot " + slot); SendStates(); }); }
     void LoadState(string slot)
     {
@@ -1470,6 +1503,7 @@ class EmuWindow : Form
             string f = Path.Combine(StateDir, slot + ".state");
             if (!File.Exists(f)) { Toast("No save state there yet"); return; }
             LoadStateBytes(File.ReadAllBytes(f));
+            if (coop != null) try { coop.StateLoaded("a save state", false); } catch (Exception e) { Log.Write("co-op: " + e.Message); }
             Log.Write("save state " + slot + " loaded (speed " + curSpeed + "×)");
             Toast(slot == "auto" ? "Back to where you quit" : slot == "quick" ? "Quick save loaded" : "Slot " + slot + " loaded");
         });
@@ -1483,8 +1517,16 @@ class EmuWindow : Form
     {
         LiveReader7 old7 = live as LiveReader7;
         if (old7 != null) old7.Stop();
+        // a DS state carries the game's battery save as it was then: loaded as is, the older save went into the .sav a few
+        // seconds later and the newer in-game save was gone. The save memory stays as it is now (like a real cartridge).
+        byte[] sram = null; int size = is3ds ? 0 : core.MemSize(0); IntPtr sp = is3ds ? IntPtr.Zero : core.MemData(0);
+        if (size > 0 && sp != IntPtr.Zero) { sram = new byte[size]; Marshal.Copy(sp, sram, 0, size); }
         try { core.LoadState(st); }
-        finally { AfterStateLoad(old7); }
+        finally
+        {
+            if (sram != null && core.MemSize(0) == sram.Length && core.MemData(0) != IntPtr.Zero) Marshal.Copy(sram, 0, core.MemData(0), sram.Length);
+            AfterStateLoad(old7);
+        }
     }
     void AfterStateLoad(LiveReader7 old7)
     {
@@ -1521,7 +1563,7 @@ class EmuWindow : Form
     {
         byte[] st = core.SaveState();
         string f = Path.Combine(StateDir, slot + ".state");
-        File.WriteAllBytes(f + ".tmp", st); File.Copy(f + ".tmp", f, true); File.Delete(f + ".tmp");
+        Paths.WriteSafe(f, st);
         byte[] raw = lastRaw;                                     // a small picture of the screen for the list
         if (raw == null && gl != null && glW > 0) raw = gl.Read(glW, glH, hwBottomLeft);   // drawn natively: copy this one back
         if (raw == null && vk != null && glW > 0) raw = vk.Read(glW, glH);
@@ -1632,13 +1674,18 @@ class EmuWindow : Form
 
     void Toast(string text) { if (ws != null) ws.SendText(Json.Serialize(new Dictionary<string, object> { { "t", "toast" }, { "text", text } })); }
 
-    bool stopped;
+    bool stopped, flushedPaused, flushedHold; volatile bool quitSaving;
     void StopCore()
     {
         if (stopped) return;
         stopped = true;
         stopping = true;
         if (thread != null) thread.Join(15000);
+        if (thread != null && thread.IsAlive && quitSaving)
+        {   // still writing the "when you quit" state (a 3DS state is big, a slow disk takes a while): give it time
+            Log.Write("game: still saving the \"when you quit\" state, waiting up to a minute more");
+            thread.Join(60000);
+        }
         if (thread != null && thread.IsAlive)
         {   // the core hangs: keep the save, but don't unload the core under it (the process ends anyway)
             Log.Write("game: the emulation didn't stop within 15 s – closing without unloading the core");
@@ -1648,10 +1695,12 @@ class EmuWindow : Form
         FlushSram(true);
         if (wave != null) wave.Dispose();
         if (gl != null) gl.MakeCurrent();                       // the core frees its GPU things on unload
+        VkContext keepVk = vk;                                    // its callbacks stay alive while the core unloads
         if (vk != null) { vk.Dispose(); vk = null; }            // ours first: the device is the core's
         VulkanStarted();
         if (core != null) core.Dispose();
-        core = null;
+        core = null; optStrings.Clear();
+        GC.KeepAlive(keepVk);
         if (is3ds && !string.IsNullOrEmpty(saveDirGiven) && saveDir != null) PipelineList.SwapOut(saveDir);
         if (gl != null) { gl.Dispose(); gl = null; }
         try   // the DS core leaves an empty "melonDS DS" folder next to the save: tidy up
@@ -1685,9 +1734,22 @@ class EmuWindow : Form
         if (lastSram != null && Same(b, lastSram)) return;
         bool blank = true; foreach (byte x in b) if (x != 0xFF && x != 0) { blank = false; break; }
         if (blank && !File.Exists(SavPath)) return;
-        try { File.WriteAllBytes(SavPath + ".tmp", b); File.Copy(SavPath + ".tmp", SavPath, true); File.Delete(SavPath + ".tmp"); lastSram = b; }
-        catch (Exception e) { Log.Write("save write failed: " + e.Message); }
+        if (blank && !BlankFile(SavPath))
+        {   // an empty save never replaces a real one (the game can't erase its save by itself – something went wrong)
+            if (!blankSaid) { blankSaid = true; Log.Write("the game's save memory is empty – not written over the save file"); }
+            return;
+        }
+        // quitting: a few tries (a backup or the save reader may have the file open this moment)
+        for (int i = 0; ; i++)
+            try { Paths.WriteSafe(SavPath, b); lastSram = b; return; }
+            catch (Exception e)
+            {
+                if (!force || i >= 5) { Log.Write("save write failed: " + e.Message); return; }
+                Thread.Sleep(300);
+            }
     }
+    bool blankSaid;
+    static bool BlankFile(string f) { try { foreach (byte x in File.ReadAllBytes(f)) if (x != 0xFF && x != 0) return false; return true; } catch { return false; } }
     static bool Same(byte[] a, byte[] b) { if (a.Length != b.Length) return false; for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) return false; return true; }
 
     // ---- libretro callbacks ----
@@ -1735,7 +1797,7 @@ class EmuWindow : Form
             {
                 string key = Marshal.PtrToStringAnsi(Marshal.ReadIntPtr(data)), val;
                 // co-op battles patch the battle code in memory: without the JIT the CPU always runs what's in memory now
-                if (key == "melonds_jit_enable" && Environment.GetEnvironmentVariable("WESH_COOP") != null) val = "disabled";
+                if (key == "melonds_jit_enable" && (Environment.GetEnvironmentVariable("WESH_COOP") != null || CoopRunJitOff)) val = "disabled";
                 else lock (settings.Lock) if (key == null || !settings.Core.TryGetValue(key, out val)) return false;
                 if (key == "citra_graphics_api" && val != "Software") val = WantVulkan ? "Vulkan" : "OpenGL";
                 if (key == "melonds_render_mode" && dsSoftware) val = "software";
@@ -1750,7 +1812,7 @@ class EmuWindow : Form
             case 52: Marshal.WriteInt32(data, 0); return true;                      // GET_CORE_OPTIONS_VERSION: legacy
             case 16: case 53: case 54: case 55: case 67: case 68: case 69: return true;   // option lists: accept, use defaults
             case 38: Marshal.WriteIntPtr(data, userP); return true;                 // GET_USERNAME
-            case 39: Marshal.WriteInt32(data, 1); return true;                      // GET_LANGUAGE: English
+            case 39: Marshal.WriteInt32(data, 0); return true;                      // GET_LANGUAGE: English (RETRO_LANGUAGE_ENGLISH = 0)
             case 47: Marshal.WriteInt32(data, 3); return true;                      // GET_AUDIO_VIDEO_ENABLE (melonDS draws every frame anyway: "video off" saved nothing, measured)
             case 51: return true;                                                   // GET_INPUT_BITMASKS
             case 32:                                                                // SET_SYSTEM_AV_INFO
@@ -2105,7 +2167,7 @@ class EmuWindow : Form
             if (k == Keys.F2) { ToggleSidebar(); return true; }
             if (k == Keys.F11) { ToggleFullscreen(); return true; }
             if (k == Keys.P && !Bound(Keys.P)) { paused = !paused; Invalidate(); return true; }
-            if (k == Keys.R && (keyData & Keys.Control) != 0) { Job(() => { if (core != null) core.Reset(); }); return true; }
+            if (k == Keys.R && (keyData & Keys.Control) != 0) { Job(ResetGame); return true; }
             if (k == Keys.Escape && FormBorderStyle == FormBorderStyle.None) { ToggleFullscreen(); return true; }
             lock (down) down.Add(k);
             return true;
@@ -2267,7 +2329,7 @@ class EmuWindow : Form
             }
             case "focus": active = Convert.ToBoolean(m["on"]); if (!active) { lock (down) down.Clear(); touching = false; } return;
             case "pause": paused = Convert.ToBoolean(m["on"]); SendState(); return;
-            case "reset": Job(() => { if (core != null) core.Reset(); }); return;
+            case "reset": Job(ResetGame); return;
             case "volume": settings.Volume = Math.Max(0, Math.Min(100, Convert.ToInt32(m["v"]))); settings.Changed(); SendState(); return;
             case "core": SetCore(Convert.ToString(m["key"]), Convert.ToString(m["value"])); SendState(); return;
             case "controls": BeginInvokeSafe(() => { ShowControls(); }); return;
@@ -2317,6 +2379,7 @@ class EmuWindow : Form
     }
 
     // "Weshonator 3000.exe --embed <rom> <port> <token>": the game for the app page (no window of its own)
+    static Mutex playMutex;
     public static int Embed(string rom, int port, string token, string saveDir = null)
     {
         string dll = CoreFor(rom);
@@ -2325,7 +2388,7 @@ class EmuWindow : Form
         bool first;
         Mutex mx = new Mutex(true, "Weshonator3000-play-" + id, out first);
         if (!first) return 1;
-        GC.KeepAlive(mx);
+        playMutex = mx;                                            // held until the process ends (a local could be collected)
         EmuWindow w = new EmuWindow(rom, dll, false, true);
         w.saveDirGiven = saveDir;
         IntPtr h = w.Handle;                                       // a message loop for BeginInvoke and the controls dialog
@@ -2334,7 +2397,7 @@ class EmuWindow : Form
         w.ws.OnText = w.OnPageMessage;
         w.ws.OnClient = () => { w.SendState(); w.SendStates(); w.lastRunJson = null; w.lastPartyJson = null; };
         try { w.Start(); }
-        catch (Exception e) { Log.Write("embed failed: " + e); return 1; }
+        catch (Exception e) { Log.Write("embed failed: " + e); VulkanStarted(); return 1; }
         // when the page is gone for a while (app closed), save and quit
         System.Windows.Forms.Timer watch = new System.Windows.Forms.Timer { Interval = 2000 };
         int lonely = 0; bool seen = false;
@@ -2389,7 +2452,7 @@ class EmuWindow : Form
         bool first;
         Mutex m = new Mutex(true, "Weshonator3000-play-" + id, out first);
         if (!first) { MessageBox.Show("This game is already open in Weshonator.", Program.Name); return 1; }
-        GC.KeepAlive(m);
+        playMutex = m;
         EmuWindow w = new EmuWindow(rom, dll, false);
         try { w.Start(); }
         catch (Exception e) { Log.Write("play failed: " + e); MessageBox.Show("Couldn't start the game:\n\n" + e.Message, Program.Name); return 1; }

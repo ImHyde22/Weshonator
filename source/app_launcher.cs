@@ -283,6 +283,21 @@ static class PackageGuard
 
 static class Paths
 {
+    // Saving a file so a crash or power cut leaves either the old file or the new one, never a cut-off one: the new
+    // content goes to "<file>.tmp" (flushed to the disk), then replaces the file in one step. The file is never missing.
+    public static void WriteSafe(string path, string text) { WriteSafe(path, new UTF8Encoding(false).GetBytes(text)); }
+    public static void WriteSafe(string path, byte[] data)
+    {
+        string tmp = path + ".tmp";
+        using (FileStream fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
+        { fs.Write(data, 0, data.Length); fs.Flush(true); }
+        if (!File.Exists(path)) { File.Move(tmp, path); return; }
+        for (int i = 0; ; i++)
+            try { File.Replace(tmp, path, null, true); return; }
+            catch (IOException) { if (i >= 4) break; System.Threading.Thread.Sleep(40); }       // someone is reading it this moment
+            catch (UnauthorizedAccessException) { break; }                                        // read-only file etc.
+        File.Copy(tmp, path, true); File.Delete(tmp);                                             // the old way, if replacing can't work here
+    }
     public static string Home
     {
         get
@@ -368,7 +383,7 @@ class Settings
             if (eq < 0) continue;
             string k = line.Substring(0, eq).Trim(), v = line.Substring(eq + 1).Trim();
             if (k == "autopatch") s.AutoPatch = v == "1";
-            else if (k == "enabled_at") s.EnabledAtUtc = DateTime.Parse(v, null, System.Globalization.DateTimeStyles.RoundtripKind).ToUniversalTime();
+            else if (k == "enabled_at") { DateTime d; if (DateTime.TryParse(v, null, System.Globalization.DateTimeStyles.RoundtripKind, out d)) s.EnabledAtUtc = d.ToUniversalTime(); }
             else if (k == "kinds") s.Kinds = new HashSet<string>(v.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries));
             else if (k == "fast_eggs") s.FastEggs = v == "1";
             else if (k == "starter_screen") s.StarterScreen = v == "1";
@@ -377,14 +392,14 @@ class Settings
             else if (k == "rom_friendship") s.RomFriendship = v == "1";
             else if (k == "rom_fast_eggs") s.RomFastEggs = v == "1";
             else if (k == "rom_rare_candies") s.RomRareCandies = v == "1";
-            else if (k == "rom_enabled_at") s.RomEnabledAtUtc = DateTime.Parse(v, null, System.Globalization.DateTimeStyles.RoundtripKind).ToUniversalTime();
+            else if (k == "rom_enabled_at") { DateTime d; if (DateTime.TryParse(v, null, System.Globalization.DateTimeStyles.RoundtripKind, out d)) s.RomEnabledAtUtc = d.ToUniversalTime(); }
         }
         return s;
     }
 
     public void Save()
     {
-        lock (Lock) File.WriteAllLines(File_, new[] {
+        lock (Lock) Paths.WriteSafe(File_, string.Join(Environment.NewLine, new[] {
             "autopatch=" + (AutoPatch ? "1" : "0"),
             "enabled_at=" + EnabledAtUtc.ToString("o"),
             "kinds=" + string.Join(",", Kinds),
@@ -395,7 +410,7 @@ class Settings
             "rom_friendship=" + (RomFriendship ? "1" : "0"),
             "rom_fast_eggs=" + (RomFastEggs ? "1" : "0"),
             "rom_rare_candies=" + (RomRareCandies ? "1" : "0"),
-            "rom_enabled_at=" + RomEnabledAtUtc.ToString("o") });
+            "rom_enabled_at=" + RomEnabledAtUtc.ToString("o") }) + Environment.NewLine);
     }
 }
 
@@ -514,12 +529,16 @@ static class Sync
         return "null";
     }
 
+    static bool SafeName(string s) { return !string.IsNullOrEmpty(s) && s.Length <= 100 && s.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 && s != "." && s != ".."; }
     static void Loop()
     {
         while (true)
         {
             TcpClient c;
-            try { c = listener.AcceptTcpClient(); } catch { return; }
+            try { c = listener.AcceptTcpClient(); }
+            catch (ObjectDisposedException) { return; }                  // stopped
+            catch (InvalidOperationException) { return; }
+            catch (Exception e) { Log.Write("tray server: accept failed (" + e.Message + "), going on"); System.Threading.Thread.Sleep(100); continue; }   // one bad client doesn't end the server
             ThreadPool.QueueUserWorkItem(delegate { Handle(c); });
         }
     }
@@ -558,8 +577,12 @@ static class Sync
                             int eq = kv.IndexOf('=');
                             if (eq > 0) args[kv.Substring(0, eq)] = Uri.UnescapeDataString(kv.Substring(eq + 1));
                         }
-                    string t;
+                    string t, runArg;
+                    // a run is a folder name: nothing that leads out of the runs folder (..\, a full path)
+                    bool badRun = (args.TryGetValue("run", out runArg) && !SafeName(runArg)) ||
+                                  (path == "/friends/linkrun" && args.TryGetValue("a", out runArg) && !SafeName(runArg));
                     if (!args.TryGetValue("t", out t) || t != token) status = 403;
+                    else if (badRun) { status = 400; body = "{\"error\":\"bad run\"}"; }
                     else if (path == "/settings") { status = 200; body = Json(Settings.Load()); }
                     else if (path == "/show") { status = 200; AppHost.OnUi(() => Window.Open()); }
                     else if (path == "/party")
@@ -634,7 +657,7 @@ static class Sync
                             try
                             {
                                 if (path == "/store/get") body = File.Exists(f) ? File.ReadAllText(f, Encoding.UTF8) : "null";
-                                else { Directory.CreateDirectory(Path.GetDirectoryName(f)); File.WriteAllText(f + ".tmp", postBody ?? "null", new UTF8Encoding(false)); File.Copy(f + ".tmp", f, true); File.Delete(f + ".tmp"); body = "{\"ok\":true}"; }
+                                else { Directory.CreateDirectory(Path.GetDirectoryName(f)); Paths.WriteSafe(f, postBody ?? "null"); body = "{\"ok\":true}"; }
                             }
                             catch (Exception e) { body = new JavaScriptSerializer().Serialize(new Dictionary<string, object> { { "error", e.Message } }); }
                         }
@@ -1279,7 +1302,13 @@ static partial class Watcher
     class RunInfo { public string Id, Dir, Name, Game, Slot, Rom, Log, GameId, Base, Lib, Chain; public DateTime Active; public bool Own, Vw2; public string Hack; }
 
     // this player's runs of a game the Pokédex can read, most recently played first
-    public static bool RunExists(string id) { return Runs().Any(x => x.Id == id); }
+    // really deleted: its folder is gone (a run that's still building, or whose run.json is being written or can't be read
+    // this moment, is not in Runs() but still there)
+    public static bool RunFolderGone(string id)
+    {
+        if (string.IsNullOrEmpty(id) || id.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return false;
+        return !Directory.Exists(Path.Combine(Paths.OwnRuns, id)) && !(Directory.Exists(Paths.Runs) && Directory.Exists(Path.Combine(Paths.Runs, id)));
+    }
     public static string[] RunMeta(string id) { RunInfo r = Runs().FirstOrDefault(x => x.Id == id); return r == null ? null : new[] { LibFor(r), r.Name }; }   // library game, name
     static List<RunInfo> Runs()
     {
@@ -1845,6 +1874,9 @@ static partial class Watcher
             string backup = BackupSave(id, save, Path.GetFileName(save));
             string msg = SaveEditor.Apply(save, edits, RomOf(id));
             Log.Write("save edit " + save + ": " + msg + " (backup " + backup + ")");
+            if (SaveEditor.PidMoves.Count > 0)
+                try { RunTracker.Rekey(id, SaveEditor.PidMoves); }          // shiny on/off in Gen 5: the run keeps knowing that Pokémon
+                catch (Exception e) { Log.Write("save edit: run history not updated: " + e.Message); }
             return Json.Serialize(new Dictionary<string, object> { { "ok", true }, { "message", msg }, { "backup", backup } });
         }
         catch (Exception e) { Log.Write("save write " + id + " failed: " + e); return Err(e.Message); }

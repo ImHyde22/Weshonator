@@ -285,6 +285,7 @@ class CoopPatch
 
     void BuildParty()
     {   // the combined party into the patch's buffer; the battle setup copies it instead of the game's party
+        resultAt = 0; resultStart = null;                         // nothing left over from a fight that broke off
         byte[][] h = host ? myMons : partnerMons, q = host ? partnerMons : myMons;
         var b = new byte[PartySize];
         Array.Copy(ownSnap, 0, b, 0, 4);                          // capacity
@@ -515,6 +516,16 @@ class CoopPatch
     readonly Dictionary<int, int> got = new Dictionary<int, int>();   // the other player's choice for each round
     readonly Dictionary<int, int> gotSw = new Dictionary<int, int>(); // the other player's switch-in for each switch request
     int frames, lastCount, lastSw, myRoundAct, backRound, backGoing, reservedRound, mySw, swGoing; bool installed;
+    int reservedAt = -1, reservedIdx;                            // where this game marked the partner's switch-in (STAND BY)
+    void UnReserve()
+    {
+        if (reservedAt >= 0 && Marshal.ReadByte(mem(), reservedAt + 6) == reservedIdx + 1)
+        {
+            Marshal.WriteByte(mem(), reservedAt + 6, (byte)reservedIdx);
+            Log.Write("co-op patch: stand-by taken off again (the partner took the switch back)");
+        }
+        reservedAt = -1; reservedRound = 0;
+    }
     // send-in messages are keyed by round (round * 8 + the n-th request in it), not by a running count: when one side has
     // nothing left the two games don't always both count a request, and a running count would then drift apart for good
     int swKey, swRound, swNth; bool swRedo;
@@ -541,8 +552,12 @@ class CoopPatch
             if ((aiPut & (1 << i)) == 0 && Has(AiAt[i], AiOld[i])) { Put(AiAt[i], AiNew[i]); aiPut |= 1 << i; }
     }
 
+    // only the shared fight that GO started gets the patch – every other battle (wild Pokémon, normal trainers, Hugh's first
+    // fight) is this player's own and plays like the plain game
+    bool armed;
     void TryInstall()
     {
+        if (!armed) return;
         for (int i = 0; i < SiteAt.Length; i++) if (!Has(SiteAt[i], SiteOld[i])) return;
         Put(PatchBase, PatchCode);
         for (int k = 0; k < 0x40; k += 4) W32(Mail + k, 0);
@@ -562,6 +577,7 @@ class CoopPatch
         Log.Write("co-op patch: installed (" + (host ? "host, partner's slot 1" : "partner, host's slot 0") + ")");
     }
 
+    DateTime leaveAskedAt;
     // B while waiting for the partner: ask whether the choice can still be changed (only while the partner is still choosing)
     public void TakeBack()
     {
@@ -571,7 +587,9 @@ class CoopPatch
             if (scripted && sceneSnap == null) { say("This story scene started before co-op could save – wait for your partner here"); return; }
             if (!host && R32(FMail) == 6)
             {   // after the choose screen the host may already be starting the fight: the host decides
-                if (!leaveAsked) { leaveAsked = true; link.Send("LEAVEREQ " + myTrainer + " 0"); Log.Write("co-op field: asking the host to leave trainer " + myTrainer); }
+                if (!link.PartnerHere) { Leave("(the host's game isn't running)", ""); return; }
+                if (!leaveAsked) { leaveAsked = true; leaveAskedAt = DateTime.UtcNow; link.Send("LEAVEREQ " + myTrainer + " 0"); Log.Write("co-op field: asking the host to leave trainer " + myTrainer); }
+                else if ((DateTime.UtcNow - leaveAskedAt).TotalSeconds > 10) Leave("(no answer from the host's game)", "");
                 return;
             }
             Leave("before the fight started", "");
@@ -592,6 +610,7 @@ class CoopPatch
     long freeSnapAt = -1, freeSnapOldAt = -1;
     bool inEvent;
     int atSentAt, partnerAway = -1;           // -1: nothing said yet, 1: said the partner's game isn't running
+    int freeSnapTick = Environment.TickCount - 1000;
     void RewindPoints(int st)
     {
         int g = R32(GameSys);
@@ -600,10 +619,15 @@ class CoopPatch
         if (!ev && st == 0)
         {
             inEvent = false; sceneSnap = null;
-            if (freeSnapAt < 0 || frames - freeSnapAt >= 60)
+            if ((freeSnapAt < 0 || frames - freeSnapAt >= 60) && Environment.TickCount - freeSnapTick >= 1000)
             {
-                freeSnapOld = freeSnap; freeSnapOldAt = freeSnapAt;
-                freeSnap = saveState(); freeSnapAt = frames;
+                try
+                {
+                    byte[] snap = saveState();
+                    freeSnapOld = freeSnap; freeSnapOldAt = freeSnapAt;
+                    freeSnap = snap; freeSnapAt = frames; freeSnapTick = Environment.TickCount;
+                }
+                catch (Exception e) { freeSnapTick = Environment.TickCount; Log.Write("co-op field: rewind point not saved (" + e.Message + ")"); }
             }
         }
         else if (ev && !inEvent)
@@ -646,11 +670,22 @@ class CoopPatch
         say("Your two games don't match any more (round " + round + ") – the fight may end differently for each of you. Press B twice to undo it");
     }
     int fightRestarts; DateTime awaySince = DateTime.MinValue, undoAskedAt = DateTime.MinValue; bool fightBroken;
+    // B as a key: only deliberate presses undo a fight – after B was let go for a moment (turbo B and mashing through text
+    // let it go only for a few frames)
+    bool bDown; DateTime bUpSince = DateTime.UtcNow; double bUpBefore = 99;
+    public void BKey(bool down)
+    {
+        if (down && !bDown) { bDown = true; bUpBefore = (DateTime.UtcNow - bUpSince).TotalSeconds; }
+        else if (!down && bDown) { bDown = false; bUpSince = DateTime.UtcNow; }
+    }
     bool UndoByB()
-    {   // B while the partner's game is away: first press asks, a second one within 3 seconds undoes the fight
+    {   // B while the partner's game is away: first press asks, a second one 1 to 4 seconds later undoes the fight
         if (!wbPending || fightBroken || (awaySince == DateTime.MinValue && !drifted)) return false;
-        if ((DateTime.UtcNow - undoAskedAt).TotalSeconds <= 3) { undoAskedAt = DateTime.MinValue; Abandon(drifted ? "you undid it because the games didn't match" : "you undid it while your partner's game was away", true); }
-        else { undoAskedAt = DateTime.UtcNow; say("Press B again to undo this fight (back to before it, the trainer stays unbeaten)"); }
+        if (bUpBefore < 0.3) return true;                        // not a deliberate press
+        double since = (DateTime.UtcNow - undoAskedAt).TotalSeconds;
+        if (since >= 1 && since <= 4) { undoAskedAt = DateTime.MinValue; Abandon(drifted ? "you undid it because the games didn't match" : "you undid it while your partner's game was away", true); }
+        else if (since < 1) { }                                  // too quick after the first: not counted
+        else { undoAskedAt = DateTime.UtcNow; say("Press B once more (in a second) to undo this fight – back to before it, the trainer stays unbeaten"); }
         return true;
     }
     void WatchPartner()
@@ -670,7 +705,7 @@ class CoopPatch
     }
     void Abandon(string why, bool tell)
     {
-        fightBroken = true;
+        fightBroken = true; armed = false; resultAt = 0; resultStart = null;
         if (tell) link.Send("ABANDON " + battleTrainer + " 0");
         if (sceneSnap == null)
         {
@@ -761,6 +796,11 @@ class CoopPatch
         int st = R32(FMail);
         if (st != lastFieldState) { Log.Write("co-op field: state " + lastFieldState + " -> " + st); lastFieldState = st; if (st != 5) W32(FMail + 0x50, 0); }
         if (st == 5) PickSync();
+        if (st == 6 && myTrainer < 0)
+        {   // a choose screen from a loaded save state: nobody meets there any more, the player walks off
+            Log.Write("co-op field: a choose screen from before, leaving that trainer");
+            W32(FMail, 3); W32(FMail + 0xC, 1); sightBackAt = frames + 300; return;
+        }
         RewindPoints(st);
         if (st == 6 && myChosen == null && myTrainer >= 0)
         {   // back from the choose screen
@@ -907,7 +947,7 @@ class CoopPatch
             BuildParty();
         }
         for (int i = 0; i < 8; i++) Marshal.WriteByte(mem(), (FMail + 0x20 + i) & 0x3FFFFF, Convert.ToByte(hex.Substring(2 * i, 2), 16));
-        battleSeed = hex;
+        battleSeed = hex; armed = true;
         W32(FMail + 0x10, 1); W32(FMail, 2);
         myTrainer = -1; partnerAt = -1;
         say(leaveAsked ? "Too late to leave – your partner already started the fight" : "");
@@ -920,6 +960,13 @@ class CoopPatch
         frames++;
         string m;
         while ((m = link.Poll()) != null)
+            try { Message(m); }
+            catch (Exception e) { Log.Write("co-op: message skipped (" + e.Message + "): " + (m.Length > 80 ? m.Substring(0, 80) + "…" : m)); }
+        AfterMessages();
+    }
+
+    void Message(string m)
+    {
         {
             string[] p = m.Split(' '); int r, v;
             if (p.Length >= 3 && p[0] == "GO" && int.TryParse(p[1], out r))
@@ -936,7 +983,7 @@ class CoopPatch
                     Go(r, p[2]);
                 }
                 else Log.Write("co-op field: host started trainer " + r + " but this game isn't waiting there");
-                continue;
+                return;
             }
             if (p.Length == 3 && p[0] == "PARTY" && int.TryParse(p[1], out r))
             {
@@ -945,7 +992,7 @@ class CoopPatch
                     partnerParty = p[2] == "-" ? new long[0] : p[2].Split(',').Select(x => x == "-1" ? -1L : Convert.ToInt64(x, 16)).ToArray();
                     Log.Write("co-op field: partner's party " + p[2]);
                 }
-                continue;
+                return;
             }
             if (p.Length >= 3 && p[0] == "MONS" && int.TryParse(p[1], out r))
             {
@@ -956,16 +1003,16 @@ class CoopPatch
                     Log.Write("co-op field: partner's " + partnerMons.Length + " Pokemon arrived");
                     if (pendingGo != null) { string g = pendingGo; pendingGo = null; Go(pendingGoT, g); }
                 }
-                continue;
+                return;
             }
             if (p.Length >= 3 && p[0] == "CHOSEN" && int.TryParse(p[1], out r))
             {
                 if (myTrainer == r && Gen(p, 3) == pickGen) { partnerChosen = p[2]; Log.Write("co-op field: partner confirmed " + p[2]); }
-                continue;
+                return;
             }
             if (p.Length == 2 && p[0] == "SWNONE") p = new[] { p[0], p[1], "0" };
-            if (p.Length == 3 && p[0] == "SAME" && int.TryParse(p[1], out r)) { if (wbPending) CheckSame(r, p[2]); continue; }   // dice: hex, not a number
-            if (p.Length != 3 || !int.TryParse(p[1], out r) || !int.TryParse(p[2], out v)) continue;
+            if (p.Length == 3 && p[0] == "SAME" && int.TryParse(p[1], out r)) { if (wbPending) CheckSame(r, p[2]); return; }   // dice: hex, not a number
+            if (p.Length != 3 || !int.TryParse(p[1], out r) || !int.TryParse(p[2], out v)) return;
             if (p[0] == "ACT") { got[r] = v; Log.Write("co-op patch: partner's choice " + v.ToString("X") + " for round " + r); }
             else if (p[0] == "SWNONE") { gotSw[r] = 0; Log.Write("co-op patch: partner has nothing to send in for request " + r); }
             else if (p[0] == "SW") { gotSw[r] = v; Log.Write("co-op patch: partner's switch-in " + v.ToString("X") + " for request " + r); }
@@ -1013,6 +1060,7 @@ class CoopPatch
             else if (p[0] == "BACK")
             {   // the partner wants their choice back: fine as long as this game hasn't used it yet (this player still choosing)
                 bool ok = got.Remove(r);
+                if (ok && r == reservedRound) UnReserve();             // their switch is taken back: that Pokémon isn't on stand-by any more
                 link.Send((ok ? "BACKOK " : "BACKNO ") + r + " 0");
                 Log.Write("co-op patch: partner takes round " + r + " back: " + (ok ? "OK" : "too late, already in"));
             }
@@ -1028,11 +1076,57 @@ class CoopPatch
             else if (p[0] == "ABANDON") { if (wbPending && !fightBroken) Abandon("your partner's game had already undone it", false); }
             else if (p[0] == "BACKNO" && r == backRound) { backRound = 0; Log.Write("co-op patch: round " + r + " can't be taken back, the partner already locked in"); }
         }
+    }
+
+    // the partner's game started again while this game waits at a trainer or picks: its side of the meeting is gone
+    int seenRestarts;
+    void PartnerRestarted()
+    {
+        partnerAt = -1; partnerChosen = null; partnerMons = null; partnerParty = null; pendingGo = null;
+        if (myTrainer < 0) return;
+        int st = R32(FMail);
+        Log.Write("co-op field: the partner's game started again, its side of trainer " + myTrainer + " is gone");
+        if (st >= 4 && st <= 6)
+        {
+            partnerGone = true;
+            if (st == 6) Leave("after the partner's game started again", "Your partner's game started again, so you left this fight – walk back in when you're both ready");
+            else say("Your partner's game started again – close the screen (CONFIRM or CANCEL) to leave this fight");
+        }
+        else say("Your partner's game started again – wait here until they're back, or press B to leave");
+    }
+
+    // a save state was loaded or the game reset by the player: whatever co-op was doing belongs to another moment
+    public bool Busy { get { return wbPending || myTrainer >= 0; } }
+    public void StateLoaded(string what, bool reset)
+    {
+        if (wbPending && !fightBroken)
+        {
+            link.Send("ABANDON " + battleTrainer + " 0");
+            Log.Write("co-op: " + what + " during the shared fight against trainer " + battleTrainer + ", the fight is undone for the partner");
+            say("You loaded " + what + " during a shared fight – it's undone for your partner too");
+        }
+        else if (myTrainer >= 0) { link.Send("LEAVE " + myTrainer + " 0"); Log.Write("co-op: " + what + " while at trainer " + myTrainer + ", left it"); }
+        wbPending = false; fightBroken = false; armed = false; installed = false; resultAt = 0; resultStart = null; bagKeep = null; takenHp = -1;
+        myTrainer = -1; partnerAt = -1; scripted = false; leaveAsked = false; partnerGone = false;
+        myChosen = null; partnerChosen = null; myMons = null; partnerMons = null; pendingGo = null;
+        sceneSnap = null; inEvent = false; freeSnap = freeSnapOld = null; freeSnapAt = freeSnapOldAt = -1;
+        awaySince = DateTime.MinValue; drifted = false;
+        if (reset) { fieldIn = false; return; }                  // the field patch goes in again once the field code is there
+        if (!fieldIn) return;
+        int st = R32(FMail);
+        fieldWaits = st == 1 ? -1 : R32(FMail + 8); lastFieldState = st;   // waiting at a trainer in the loaded save: met anew
+        if (Has(SiteAt[0], SiteNew[0])) say("This save state was made during a shared fight – it can't go on alone. Load one from before the fight");
+    }
+
+    void AfterMessages()
+    {
+        int rs = link.Restarts;
+        if (rs != seenRestarts) { seenRestarts = rs; if (!wbPending) PartnerRestarted(); }
         if (wbPending && !fightBroken) WatchPartner();
         if (frames % 10 == 0) Field();
         else if (fieldIn && lastFieldState == 5 && R32(FMail) == 5) PickSync();   // the choose screen: every frame
         if (wbPending && R32(FMail + 0x70) != 0) WatchResult();
-        if (installed && !Has(SiteAt[0], SiteNew[0])) { installed = false; if (bagKeep != null && BagTaken()) RestoreBag(); bagKeep = null; Log.Write("co-op patch: battle over"); }
+        if (installed && !Has(SiteAt[0], SiteNew[0])) { installed = false; armed = false; if (bagKeep != null && BagTaken()) RestoreBag(); bagKeep = null; Log.Write("co-op patch: battle over"); }
         if (!installed) { if (frames % 10 == 0) TryInstall(); return; }
         if (aiPut != (1 << AiAt.Length) - 1) TryAiSites();
         int count = R32(Mail + 0x1C);
@@ -1070,6 +1164,7 @@ class CoopPatch
                 {
                     Marshal.WriteByte(mem(), res + n, (byte)((answer >> 7) & 7)); Marshal.WriteByte(mem(), res + 3 + n, (byte)((answer >> 4) & 7));
                     Marshal.WriteByte(mem(), res + 6, (byte)(n + 1));
+                    reservedAt = res; reservedIdx = n;
                     Log.Write("co-op patch: party member " + ((answer >> 7) & 7) + " on stand-by (the partner is switching it in)");
                 }
             }
@@ -1189,17 +1284,28 @@ class CoopBattle
 
     // a room's run built with co-op story fights (run.json rando.extras.coopStory) and linked to the room: the room's owner
     // (SoulLink slot p1) is the host. Messages go through the tray.
+    // a run built with co-op story fights (run.json rando.extras.coopStory)
+    public static bool IsCoopRun(string runKey)
+    {
+        try
+        {
+            if (string.IsNullOrEmpty(runKey) || runKey.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return false;
+            string runJson = Path.Combine(Paths.OwnRuns, runKey, "run.json");
+            if (!File.Exists(runJson)) return false;
+            var run = new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Dictionary<string, object>>(File.ReadAllText(runJson));
+            object rando, extras, on;
+            return run.TryGetValue("rando", out rando) && rando is Dictionary<string, object> && ((Dictionary<string, object>)rando).TryGetValue("extras", out extras)
+                && extras is Dictionary<string, object> && ((Dictionary<string, object>)extras).TryGetValue("coopStory", out on) && on is bool && (bool)on;
+        }
+        catch { return false; }
+    }
+
     public static CoopBattle FromRun(string runKey, Func<IntPtr> mem, Func<byte[]> saveState, Action<byte[]> loadState, Action<string> say)
     {
         try
         {
-            string runJson = Path.Combine(Paths.OwnRuns, runKey, "run.json");
-            if (string.IsNullOrEmpty(runKey) || !File.Exists(runJson)) return null;
+            if (!IsCoopRun(runKey)) return null;
             var json = new System.Web.Script.Serialization.JavaScriptSerializer();
-            var run = json.Deserialize<Dictionary<string, object>>(File.ReadAllText(runJson));
-            object rando, extras, on;
-            if (!run.TryGetValue("rando", out rando) || !(rando is Dictionary<string, object>) || !((Dictionary<string, object>)rando).TryGetValue("extras", out extras)
-                || !(extras is Dictionary<string, object>) || !((Dictionary<string, object>)extras).TryGetValue("coopStory", out on) || !(on is bool) || !(bool)on) return null;
             string links = Path.Combine(Paths.Home, "soullink.json");
             if (!File.Exists(links)) { Log.Write("co-op: run " + runKey + " has co-op story fights but no SoulLink partner"); return null; }
             var all = json.Deserialize<List<Dictionary<string, object>>>(File.ReadAllText(links));
@@ -1227,6 +1333,8 @@ class CoopBattle
     public void SetRun(Func<long[]> party, Func<Dictionary<long, long>> pairs, Action<int, long[]> lost) { if (patch != null) patch.SetRun(party, pairs, lost); }
     public void SetFightKey(Func<int, int> key) { if (patch != null) patch.SetFightKey(key); }
     public void SetStory(IEnumerable<int> ids) { if (patch != null) patch.SetStory(ids); }
+    public bool Busy { get { return patch != null && patch.Busy; } }                    // in a shared fight or waiting at a story trainer
+    public void StateLoaded(string what, bool reset) { if (patch != null) patch.StateLoaded(what, reset); }
 
     public bool Holding { get { return phase == Phase.Locked; } }
 
@@ -1322,7 +1430,12 @@ class CoopBattle
     // ---- once per game frame, on the emulator thread, between frames. True = the game must hold from now on.
     public bool AfterFrame()
     {
-        if (patch != null) { patch.AfterFrame(); return false; }
+        if (patch != null)
+        {   // co-op must never stop the game: an error is logged (once a second at most) and the next frame tries again
+            try { patch.AfterFrame(); }
+            catch (Exception e) { if (Environment.TickCount - errorSaidAt > 1000) { errorSaidAt = Environment.TickCount; Log.Write("co-op: error, the game goes on: " + e); } }
+            return false;
+        }
         frames++;
         Pump();
         if (B < 0 || frames % 60 == 0 && !BlockAlive())
@@ -1508,7 +1621,9 @@ class CoopBattle
 
     // the player pressed B while waiting
     // B pressed (the window's keys): in patch mode the game itself is waiting, the choice is taken back from there
-    public void PressB() { if (patch != null) patch.TakeBack(); }
+    int errorSaidAt = Environment.TickCount - 2000;
+    public void PressB() { if (patch != null) try { patch.TakeBack(); } catch (Exception e) { Log.Write("co-op: B: " + e.Message); } }
+    public void BKey(bool down) { if (patch != null) patch.BKey(down); }
 
     public void TakeBack()
     {

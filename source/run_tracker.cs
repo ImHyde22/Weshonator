@@ -46,6 +46,25 @@ class RunData
 class RunTracker
 {
     static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+    // the save editor changed some Gen 5 PIDs (the PID is the Pokémon's identity there): the run's history follows them
+    public static void Rekey(string runKey, List<long[]> moves)
+    {
+        if (string.IsNullOrEmpty(runKey) || runKey.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return;
+        string f = Path.Combine(Paths.Home, "nuzlocke", runKey + ".json");
+        if (!File.Exists(f)) return;
+        RunData d = Json.Deserialize<RunData>(File.ReadAllText(f));
+        if (d == null) return;
+        int n = 0;
+        foreach (long[] m in moves)
+        {
+            foreach (Pick p in d.Encounters.SelectMany(e => e.Picks).Concat(d.Extras)) if (p != null && p.Pid == m[0]) { p.Pid = m[1]; n++; }
+            for (int i = 0; i < d.Seen.Count; i++) if (d.Seen[i] == m[0]) d.Seen[i] = m[1];
+            foreach (LinkRec l in d.Links) if (l.A == m[0]) l.A = m[1];
+        }
+        if (n == 0) return;
+        Paths.WriteSafe(f, Json.Serialize(d));
+        Log.Write("run " + runKey + ": " + n + " Pokémon followed to their new PID (shiny changed in the save editor)");
+    }
     public readonly RunData Data;
     public readonly string Key;                                 // the run id (souldew run) or a short hash of the ROM path
     readonly string file;
@@ -88,11 +107,28 @@ class RunTracker
         string folder = Path.Combine(Paths.Home, "nuzlocke");
         Directory.CreateDirectory(folder);
         file = Path.Combine(folder, key + ".json");
-        try { if (File.Exists(file)) Data = Json.Deserialize<RunData>(File.ReadAllText(file)); }
+        try
+        {
+            if (File.Exists(file))
+            {
+                string text = null;
+                for (int i = 0; ; i++)                            // briefly in use (the tray reads it every 3 s): try again
+                    try { text = File.ReadAllText(file); break; }
+                    catch (IOException) { if (i >= 10) throw; System.Threading.Thread.Sleep(100); }
+                Data = Json.Deserialize<RunData>(text);
+                if (Data == null && new FileInfo(file).Length > 0) throw new InvalidDataException("not a run file");
+                if (Data == null && File.Exists(file + ".tmp"))
+                {   // empty file next to a full new copy (a crash between the two steps of a save): that copy is the run
+                    Data = Json.Deserialize<RunData>(File.ReadAllText(file + ".tmp"));
+                    if (Data != null) Log.Write("run file empty – taken from its unfinished save (" + Path.GetFileName(file) + ".tmp)");
+                }
+            }
+        }
         catch (Exception e)
         {   // kept aside, so the first save doesn't replace the run's history with an empty one
             Log.Write("run file unreadable (kept as .broken): " + e.Message);
-            try { File.Copy(file, file + ".broken-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"), true); } catch { }
+            try { File.Copy(file, file + ".broken-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"), true); }
+            catch (Exception e2) { noSave = true; Log.Write("run file couldn't be kept aside either (" + e2.Message + ") – this session won't write it"); }
         }
         if (Data == null) Data = new RunData();
         Data.Game = game; Data.Rom = Path.GetFileName(romPath);
@@ -117,7 +153,7 @@ class RunTracker
         string json = Json.Serialize(d);
         if (json == lastLive && (DateTime.UtcNow - lastLiveWrite).TotalSeconds < 5) return;
         d["at"] = (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalMilliseconds;
-        try { File.WriteAllText(LiveFile + ".tmp", Json.Serialize(d)); File.Copy(LiveFile + ".tmp", LiveFile, true); File.Delete(LiveFile + ".tmp"); lastLive = json; lastLiveWrite = DateTime.UtcNow; }
+        try { Paths.WriteSafe(LiveFile, Json.Serialize(d)); lastLive = json; lastLiveWrite = DateTime.UtcNow; }
         catch { }
     }
     public bool ReadPartner()
@@ -127,8 +163,9 @@ class RunTracker
             if (!File.Exists(PartnerFile)) { bool had = Partner != null; Partner = null; return had; }
             DateTime t = File.GetLastWriteTimeUtc(PartnerFile);
             if (t == partnerTime) return false;
-            partnerTime = t;
             Dictionary<string, object> p = Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(PartnerFile));
+            if (p == null) return false;                          // read mid-write: the last good one stays, tried again next time
+            partnerTime = t;
             lock (Lock) { Partner = p; Version++; }
             return true;
         }
@@ -726,11 +763,21 @@ class RunTracker
                 }
                 if (Data.Seen.Contains(m.Pid)) continue;
                 Data.Seen.Add(m.Pid);
-                int at = m.Met, legend = LegendPlace(m.Species, m.Met);
+                int at = m.Met, legend;
+                bool toExtras = false;
                 if (!Data.Started && At(StarterId) == null) { at = StarterId; Log.Write("run: " + SpeciesName(m.Species) + " is the starter"); }   // before the first Poké Balls
-                else if (legend >= 0) { at = legend; Log.Write("run: " + SpeciesName(m.Species) + " is a static/gift legendary → " + PlaceName(at)); }
+                else if (m.EggMet != 0)
+                {   // hatched from an egg: Met is only where it hatched – a gift egg's own entry if this game has one, else an extra
+                    Special egg = GameLegends.FirstOrDefault(x => x.Name.IndexOf("egg", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                                                                  (x.Species == m.Species || (x.Alt != null && x.Alt.Contains(m.Species))) && At(x.Id) == null);
+                    if (egg != null) { at = egg.Id; Log.Write("run: " + SpeciesName(m.Species) + " hatched → " + egg.Name); }
+                    else { toExtras = true; Log.Write("run: " + SpeciesName(m.Species) + " hatched from an egg → extras (not " + PlaceName(m.Met) + ")"); }
+                }
+                else if ((legend = LegendPlace(m.Species, m.Met)) >= 0) { at = legend; Log.Write("run: " + SpeciesName(m.Species) + " is a static/gift legendary → " + PlaceName(at)); }
+                else if (at >= SpecialBase) { toExtras = true; Log.Write("run: " + SpeciesName(m.Species) + " met at a special place (" + at + ") → extras"); }   // Poké Pelago, events…
                 Pick p = new Pick { Pid = m.Pid, Species = m.Species, Level = m.Level, Nick = m.Nick, Caught = DateTime.Now.ToString("yyyy-MM-dd HH:mm"),
                                     Dead = Data.Started && m.Party && m.MaxHp > 0 && m.Hp == 0, Place = at };
+                if (toExtras) { if (p.Place >= SpecialBase || m.EggMet != 0) p.Place = -1; Data.Extras.Add(p); changed = true; continue; }
                 Encounter e = Data.Encounters.FirstOrDefault(x => x.Place == at);
                 if (e == null) { e = new Encounter { Place = at, Name = PlaceName(at) }; Data.Encounters.Add(e); }
                 while (e.Picks.Count < Data.Players.Count) e.Picks.Add(null);
@@ -894,9 +941,11 @@ class RunTracker
         return Data.Extras.FirstOrDefault(p => p.Pid == pid);
     }
 
+    bool noSave;                                                // the run file couldn't be read nor kept aside: never overwrite it
     void Save()
     {
-        try { File.WriteAllText(file + ".tmp", Json.Serialize(Data)); File.Copy(file + ".tmp", file, true); File.Delete(file + ".tmp"); }
+        if (noSave) return;
+        try { Paths.WriteSafe(file, Json.Serialize(Data)); }
         catch (Exception e) { Log.Write("run file not saved: " + e.Message); }
     }
 }

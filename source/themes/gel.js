@@ -90,7 +90,7 @@
     const box = $("playRuns");
     if (!box || !PLAY.runs) return;
     const w = box.querySelector(".se-warn");
-    box.innerHTML = (w ? w.outerHTML : "") + playRender(playOnly(PLAY.runs), PLAY.cores);
+    box.innerHTML = keepWarns(box) + playRender(playOnly(PLAY.runs), PLAY.cores);
     const el = box.querySelector(focus);
     if (el) el.focus({ preventScroll: true });
   }

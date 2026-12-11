@@ -207,8 +207,11 @@ static class SaveEditor
     // edits: { party: [mon…] (the whole new party, in order), box: [{box, slot, mon|null}], bag: [{name, items:[[id,n]…]}],
     //          trainer: {money, bp, badges} }.  mon: { raw (base64, the original decrypted data or a template), fresh (new
     //          Pokémon from a template), fields: {...}, stats: [hp, atk, def, spa, spd, spe] (party), level }
+    // Gen 5 Pokémon whose PID the last Apply changed (shiny on/off): old, new
+    public static List<long[]> PidMoves = new List<long[]>();
     public static string Apply(string path, Dictionary<string, object> edits, string rom = null)
     {
+        PidMoves = new List<long[]>();
         byte[] s = File.ReadAllBytes(path);
         Layout l = Detect(s, rom);
         if (l.Gen >= 6 && !BlocksValid(s, l)) throw new InvalidDataException("the save's checksums don't match – not touching it");
@@ -224,6 +227,10 @@ static class SaveEditor
         {
             ArrayList list = (ArrayList)v;
             if (list.Count < 1 || list.Count > 6) throw new InvalidDataException("the party needs 1 to 6 Pokémon");
+            int tidNow = BitConverter.ToUInt16(s, l.Tid), sidNow = BitConverter.ToUInt16(s, l.Tid + 2);
+            for (int i = 0; i < Math.Min(6, (int)s[l.PartyCountAt]); i++)
+                if (ReadMon(s, l.Party + i * l.PartySize, l, tidNow, sidNow) == null)   // a Bad Egg: the editor doesn't show it, so it would be lost
+                    throw new InvalidDataException("party slot " + (i + 1) + " can't be read (a Bad Egg?) – the party isn't changed, so it isn't lost");
             for (int i = 0; i < 6; i++)
             {
                 byte[] mon = i < list.Count ? BuildMon((Dictionary<string, object>)list[i], l, tid, sid, rng, true) : new byte[l.PartySize];
@@ -299,7 +306,7 @@ static class SaveEditor
         {
             Dictionary<string, object> t = (Dictionary<string, object>)v;
             object x;
-            if (t.TryGetValue("money", out x)) Array.Copy(BitConverter.GetBytes((uint)Math.Max(0, Math.Min(l.Gen == 7 ? 9999999 : 999999, Convert.ToInt64(x)))), 0, s, l.Money, 4);
+            if (t.TryGetValue("money", out x)) Array.Copy(BitConverter.GetBytes((uint)Math.Max(0, Math.Min(9999999, Convert.ToInt64(x)))), 0, s, l.Money, 4);
             if (t.TryGetValue("bp", out x))
             {
                 long bp = Math.Max(0, Math.Min(9999, Convert.ToInt64(x)));
@@ -410,10 +417,12 @@ static class SaveEditor
             bool isShiny = ((int)((pid >> 16) ^ (pid & 0xFFFF)) ^ tid ^ sid) < limit, want = Convert.ToBoolean(f["shiny"]);
             if (want != isShiny)
             {
-                uint hi = want ? (uint)((pid & 0xFFFF) ^ tid ^ sid) : (uint)(((pid & 0xFFFF) ^ tid ^ sid) ^ 0x8000);
+                uint oldPid = pid, baseHi = (uint)((pid & 0xFFFF) ^ tid ^ sid);
+                uint hi = want ? baseHi : baseHi ^ 0x8000;
+                hi ^= (hi ^ (pid >> 16)) & 1;                        // PID bit 16 kept: Gen 5 picks the ability slot by it on evolving
                 pid = (pid & 0xFFFF) | (hi << 16);
                 Put32(d, pidAt, pid);
-                if (g5) { }                                          // Gen 5 PID is also the encryption key: handled by Encrypt
+                if (g5) PidMoves.Add(new[] { (long)oldPid, (long)pid });   // the PID is Gen 5's identity: the run's tracker follows it
             }
         }
         // checksum over the stored part
@@ -435,8 +444,9 @@ static class SaveEditor
             int at = g5 ? 0x88 : 0xE8;
             Put32(d, at, 0);                                          // no status condition
             d[at + 4] = (byte)level;
-            Put16(d, at + 6, st[0]); Put16(d, at + 8, st[0]);          // current HP = max HP
-            for (int k = 1; k < 6; k++) Put16(d, at + 8 + 2 * k, st[k]);
+            int hp = g5 ? 6 : 8;                                      // current HP: Gen 5 at +6, Gen 6/7 at +8 (then max HP and the other stats)
+            Put16(d, at + hp, st[0]); Put16(d, at + hp + 2, st[0]);    // current HP = max HP
+            for (int k = 1; k < 6; k++) Put16(d, at + hp + 2 + 2 * k, st[k]);
         }
         return d;
     }

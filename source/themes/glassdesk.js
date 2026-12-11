@@ -118,7 +118,7 @@
     const box = $("playRuns");
     if (!box || !PLAY.runs) return;
     const w = box.querySelector(".se-warn"), top = (box.querySelector(".gd-list") || {}).scrollTop || 0;
-    box.innerHTML = (w ? w.outerHTML : "") + playRender(playOnly(PLAY.runs), PLAY.cores);
+    box.innerHTML = keepWarns(box) + playRender(playOnly(PLAY.runs), PLAY.cores);
     const list = box.querySelector(".gd-list"), sel = box.querySelector(focus);
     if (list) list.scrollTop = top;
     const on = box.querySelector(".gd-rn.on");              // picked from the dock: bring its row into the list's view

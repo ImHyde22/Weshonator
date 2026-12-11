@@ -134,11 +134,12 @@ class EmuSettings
                 int eq = line.IndexOf('=');
                 if (eq < 0) continue;
                 string k = line.Substring(0, eq).Trim(), v = line.Substring(eq + 1).Trim();
-                if (k == "volume") s.Volume = Math.Max(0, Math.Min(100, int.Parse(v)));
+                int num; bool isNum = int.TryParse(v, out num);
+                if (k == "volume") { if (isNum) s.Volume = Math.Max(0, Math.Min(100, num)); }
                 else if (k == "smooth") s.Smooth = v == "1";
                 else if (k == "fastsound") { if (Array.IndexOf(FastSounds, v) >= 0) s.FastSound = v; }
                 else if (k == "sidebar") s.Sidebar = v == "1";
-                else if (k == "fastspeed") s.FastSpeed = Fast(int.Parse(v));
+                else if (k == "fastspeed") { if (isNum) s.FastSpeed = Fast(num); }
                 else if (k == "fastcycle") { List<int> c = v.Split(',').Select(x => { int n; return int.TryParse(x, out n) ? Fast(n) : 0; }).Where(n => n > 0).Distinct().OrderBy(n => n).ToList(); if (c.Count > 0) s.FastCycle = c; }
                 else if (k.StartsWith("core.")) s.Core[k.Substring(5)] = v;
                 else if (k.StartsWith("bind.")) bind[k.Substring(5)] = v.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).ToList();
@@ -174,7 +175,7 @@ class EmuSettings
             }
             // one writer at a time (the game, websocket and window threads all save), through a .tmp so a crash mid-write
             // never leaves a half file (which would bring back every default)
-            lock (WriteLock) { File.WriteAllLines(File_ + ".tmp", l); File.Copy(File_ + ".tmp", File_, true); File.Delete(File_ + ".tmp"); }
+            lock (WriteLock) { Paths.WriteSafe(File_, string.Join(Environment.NewLine, l) + Environment.NewLine); }
         }
         catch (Exception e) { Log.Write("emulator settings not saved: " + e.Message); }
     }

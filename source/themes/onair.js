@@ -97,7 +97,7 @@
     if (!box || !PLAY.runs) return;
     cur = b.dataset.oarun;
     const w = box.querySelector(".se-warn"), top = (box.querySelector(".oa-wall") || {}).scrollTop || 0;
-    box.innerHTML = (w ? w.outerHTML : "") + playRender(playOnly(PLAY.runs), PLAY.cores);
+    box.innerHTML = keepWarns(box) + playRender(playOnly(PLAY.runs), PLAY.cores);
     const wall = box.querySelector(".oa-wall"), sel = box.querySelector(".oa-feed.on");
     if (wall) wall.scrollTop = top;
     if (sel) sel.focus({ preventScroll: true });

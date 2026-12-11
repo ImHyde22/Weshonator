@@ -111,7 +111,7 @@ static class SoulLink
         {
             string f = FileLinks;
             if (ReadLinks(f) != null) File.Copy(f, f + ".bak", true);
-            File.WriteAllText(f + ".tmp", Json.Serialize(links)); File.Copy(f + ".tmp", f, true); File.Delete(f + ".tmp");
+            Paths.WriteSafe(f, Json.Serialize(links));
         }
         catch (Exception e) { Log.Write("soullink save: " + e.Message); }
     }
@@ -200,7 +200,7 @@ static class SoulLink
     public static void SetPair(string run, string pair) { lock (Lock) { LinkInfo l = links.FirstOrDefault(x => x.Run == run); if (l != null) { l.Pair = pair; SaveLinks(); } } }
     public static void Leave(string run)
     {
-        lock (Lock) { links.RemoveAll(l => l.Run == run); SaveLinks(); }
+        lock (Lock) { links.RemoveAll(l => l.Run == run); SaveLinks(); pending.Remove(run); pendingInfo.Remove(run); }   // no ask left for a run that left
         try { File.Delete(PartnerFile(run)); } catch { }
     }
     // a run was deleted: its link ends (in a room my side of its channel is emptied); the room's list keeps it as deleted
@@ -265,7 +265,7 @@ static class SoulLink
             System.Collections.ArrayList slots = plan.ContainsKey("slots") ? plan["slots"] as System.Collections.ArrayList : null;
             if (slots == null || slots.Count > 6) return Json.Serialize(new Dictionary<string, object> { { "error", "bad plan" } });
             plan["at"] = Now();
-            File.WriteAllText(PlanFile(run), Json.Serialize(plan));
+            Paths.WriteSafe(PlanFile(run), Json.Serialize(plan));
             ThreadPool.QueueUserWorkItem(delegate { try { Tick(); } catch { } });     // out to the partner right away
             return Json.Serialize(new Dictionary<string, object> { { "ok", true }, { "at", plan["at"] } });
         }
@@ -291,7 +291,7 @@ static class SoulLink
             MqttClient c = new MqttClient(r[0], int.Parse(r[1]), id);
             try { c.SetWill(Friends.WillTopic, Friends.Will()); } catch (Exception e) { Log.Write("presence will: " + e.Message); }
             c.OnMessage = Received;
-            c.OnConnected = () => { lock (Lock) lastSent.Clear(); Tick(); Friends.Resend(); };
+            c.OnConnected = () => { lock (Lock) lastSent.Clear(); Tick(); Friends.Resend(true); Friends.RepublishPlans(); };
             foreach (LinkInfo l in Links) c.Subscribe(Topic(l) + "/#");
             clients.Add(c);
             c.Start();
@@ -488,13 +488,18 @@ static class SoulLink
                                                     { "list", l.Where(x => x.Seq > after).Select(x => (object)new Dictionary<string, object> { { "seq", x.Seq }, { "data", x.Data } }).ToList() } };
         }
     }
+    static bool coopSkewSaid;
     static void ReceivedCoop(LinkInfo l, byte[] payload)
     {
         string json = Open(l.Secret, payload);
         if (json == null) return;
         Dictionary<string, object> m = Json.Deserialize<Dictionary<string, object>>(json);
         long at = m.ContainsKey("at") ? Convert.ToInt64(m["at"]) : 0;
-        if (Math.Abs(Now() - at) > 60000) return;
+        // not retained, so nothing old should come – but the two PCs' clocks can be minutes apart: an hour is allowed
+        // (the game's first poll skips what was here before it started), a skew is logged once
+        long skew = Now() - at;
+        if (Math.Abs(skew) > 3600000) { if (!coopSkewSaid) { coopSkewSaid = true; Log.Write("co-op: dropped a message from the partner, their clock is " + (skew / 1000) + " s off"); } return; }
+        if (Math.Abs(skew) > 60000 && !coopSkewSaid) { coopSkewSaid = true; Log.Write("co-op: the partner's clock is " + (skew / 1000) + " s off (still fine)"); }
         lock (Lock)
         {
             string id = m["id"] as string;
@@ -536,7 +541,7 @@ static class SoulLink
             {
                 Directory.CreateDirectory(Folder);
                 string f = PartnerFile(l.Run);
-                File.WriteAllText(f + ".tmp", json); File.Copy(f + ".tmp", f, true); File.Delete(f + ".tmp");
+                Paths.WriteSafe(f, json);
             }
             catch (Exception e) { Log.Write("soullink partner file: " + e.Message); }
             long pa = 0;

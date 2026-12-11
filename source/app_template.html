@@ -4142,7 +4142,7 @@ function lpSave(list) {
   const slots = list.filter(Boolean).slice(0, 6).map(m => ({ a: m.pick, ability: m.ability, moves: (m.moves || []).filter(Boolean), item: m.item || "" }));
   LP.data.plan = { slots, at: Date.now() };
   clearTimeout(LP.saving);
-  LP.saving = setTimeout(() => fetch(syncUrl("/linkplan", "&run=" + encodeURIComponent(LP.run)), { method: "POST", body: JSON.stringify({ slots }),
+  LP.saving = setTimeout(() => fetch(syncUrl("/linkplan", "&run=" + encodeURIComponent(LP.run)), { method: "POST", body: JSON.stringify({ slots }).replace(/[\u0080-\uffff]/g, c => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0")),
     headers: { "Content-Type": "text/plain" } }).catch(() => {}), 400);
 }
 const lpAgo = (t) => { if (!t) return "never"; const m = (Date.now() - t) / 60000; return m < 1 ? "just now" : m < 60 ? Math.round(m) + " min ago" : m < 2880 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " days ago"; };
@@ -4165,7 +4165,7 @@ function teamTiles(list, title) {
 function lpMini(m, label) {
   if (!m) return `<div class="lp-mini empty">no link</div>`;
   const mon = DEX.mons[m.index] || DEX.mons[m.species];
-  return `<div class="lp-mini ${m.dead ? "dead" : ""}"><small>${label}</small>${monIcon(m.species)}<b>${esc(m.nick || mon[0])}</b>${m.level ? `<span class="meta">Lv ${m.level}</span>` : ""}
+  return `<div class="lp-mini ${m.dead ? "dead" : ""}"><small>${label}</small>${monIcon(m.species)}<b>${esc(m.nick || mon[0])}</b>${m.level ? `<span class="meta">Lv ${esc(m.level)}</span>` : ""}
     <span class="lp-t">${[...new Set(mon[2])].map(typeChip).join("")}</span>${m.moves && m.moves.length ? `<span class="lp-mv">${m.moves.filter(x => DEX.moves[x]).map(x => esc(DEX.moves[x][0])).join(" · ")}</span>` : ""}</div>`;
 }
 function renderLinkedBuilder(page) {
@@ -4501,7 +4501,7 @@ function runLinkOf(p) {
 }
 const runFlip = new Set();                               // my cards (keys) showing the partner's Pokémon in front
 function slStrip(name, species, nick, level, them, dead) {
-  return `<div class="sl-back ${them ? "them" : ""} ${dead ? "dead" : ""}" title="Double-click to flip">${monIcon(species)}<b>${esc(nick || "?")}</b>${level ? `<span class="meta">Lv ${level}</span>` : ""}<small>${esc(name)}</small></div>`;
+  return `<div class="sl-back ${them ? "them" : ""} ${dead ? "dead" : ""}" title="Double-click to flip">${monIcon(species)}<b>${esc(nick || "?")}</b>${level ? `<span class="meta">Lv ${esc(level)}</span>` : ""}<small>${esc(name)}</small></div>`;
 }
 function partnerCard(l, cls) {
   const m = DEX.mons[l.index], hp = l.maxHp ? Math.round(100 * l.hp / l.maxHp) : null;
@@ -4512,7 +4512,7 @@ function partnerCard(l, cls) {
     <div style="flex:1;min-width:0"><b>${esc(l.nick || m[0])}</b>
       <small><span class="who">${esc(l.name)}</span> · ${l.nick && l.nick !== m[0] ? esc(m[0]) + " · " : ""}${[...new Set(m[2])].map(t => esc(DEX.types[t])).join("/")}</small>
       ${hp !== null ? `<div class="hpbar"><i style="width:${hp}%;background:${hp > 50 ? "var(--ok)" : hp > 20 ? "#f5c542" : "var(--bad)"}"></i></div>` : ""}</div>
-    <span class="lv">${l.level ? "Lv " + l.level : ""}</span></button>`;
+    <span class="lv">${l.level ? "Lv " + esc(l.level) : ""}</span></button>`;
 }
 function withRunLink(p, card, cls = "mon") {
   const l = runLinkOf(p);
@@ -4613,7 +4613,7 @@ function renderPartnerTeam() {
   $("ptTeam").innerHTML = list.map(p => {
     const i = partnerIndex(p), name = DEX.mons[i][0];
     return `<button class="pt-mon ${p.maxHp && !p.hp ? "fainted" : ""}" data-idx="${i}" title="${esc(p.nick && p.nick !== name ? p.nick + " (" + name + ")" : name)}">
-      ${monIcon(p.species)}<b>${esc(p.nick || name)}</b>${p.level ? `<small>${p.level}</small>` : ""}</button>`;
+      ${monIcon(p.species)}<b>${esc(p.nick || name)}</b>${p.level ? `<small>${esc(p.level)}</small>` : ""}</button>`;
   }).join("");
 }
 
@@ -4880,6 +4880,7 @@ async function teamPull() {
 // by the tray, so randomized TMs/abilities/stats are right). The most recently played run is picked on start.
 const BUILTIN_DEX = DEX;
 let dexRun = "";                                     // "" = built in
+let DEX_OF = "";                                     // the run whose data DEX holds now (null: none loaded for dexRun)
 function setDex(d) {
   DEX = d;
   indexForms();
@@ -4891,18 +4892,19 @@ function setDex(d) {
   teamPull();
   try { gamePartyToDex(); } catch (e) {}            // G is declared further down (not there yet on the first setDex)
 }
-async function pickGame(id) {
+async function pickGame(id) {                    // true once this game's data is loaded
   dexRun = id;
   $("dexGame").value = id;
-  if (!id) { $("dexStatus").textContent = ""; setDex(BUILTIN_DEX); return; }
+  if (!id) { $("dexStatus").textContent = ""; setDex(BUILTIN_DEX); DEX_OF = ""; return true; }
   $("dexStatus").textContent = "Reading the game… (the first time takes a few seconds)";
   try {
     const d = await (await fetch(syncUrl("/dex", "&run=" + encodeURIComponent(id)), { cache: "no-store" })).json();
-    if (id !== dexRun) return;                        // picked something else meanwhile
-    if (d.error) { $("dexStatus").textContent = "Couldn't read this game: " + d.error; return; }
+    if (id !== dexRun) return false;                  // picked something else meanwhile
+    if (d.error) { $("dexStatus").textContent = "Couldn't read this game: " + d.error; DEX_OF = null; return false; }
     $("dexStatus").textContent = "";
-    setDex(d);
-  } catch (e) { if (id === dexRun) $("dexStatus").textContent = "Couldn't reach Weshonator in the tray."; }
+    setDex(d); DEX_OF = id;
+    return true;
+  } catch (e) { if (id === dexRun) { $("dexStatus").textContent = "Couldn't reach Weshonator in the tray."; DEX_OF = null; } return false; }
 }
 // the Pokédex's game list – rebuilt whenever the runs change (new runs, restarts), keeping what's picked
 function dexRunsList(runs) {
@@ -5582,7 +5584,7 @@ function lkCard(x, side, other) {
   if (!x) return `<div class="lk-card ${side} empty"><span>open</span></div>`;
   const gone = x.dead || x.fled, ldead = !gone && other && (other.dead || other.fled);
   const what = x.fled ? "got away" + (x.species ? " · " + esc(lkName(x.species)) : "") : x.dead ? "dead" : ldead ? "linked death"
-             : [x.level ? "Lv " + x.level : "", x.extra ? "extra" : "", x.manual ? "added by hand" : ""].filter(Boolean).join(" · ");
+             : [x.level ? "Lv " + esc(x.level) : "", x.extra ? "extra" : "", x.manual ? "added by hand" : ""].filter(Boolean).join(" · ");
   const icon = x.species ? monIcon(x.species) : `<span class="micon lk-q">?</span>`;
   return `<div class="lk-card ${side} ${gone || ldead ? "gone" : ""}" data-id="${esc(x.id)}">${icon}
     <div class="grow"><b>${esc(x.fled ? "—" : (x.nick || lkName(x.species)))}</b><small class="${gone ? "dead" : ldead ? "linked" : ""}">${what}</small></div>
@@ -5791,6 +5793,32 @@ const lkRedux = (r) => {
   return REDUX_FIGHTS.filter(f => ch || !String(f[7] || "").includes("c"))
     .map(f => { const ids = ch && f[6] != null ? f[6] : f[5]; return [f[0], f[1], f[2], top(ids) ?? f[3], f[4], String(f[7] || "").includes("o")]; });
 };
+// Omega Ruby / Alpha Sapphire: levels from the game's own trainer data; Maxie / Magma in Omega Ruby, Archie / Aqua in Alpha Sapphire
+const ORAS_FIGHTS = [
+  ["orrival1", "Rival May / Brendan", "Route 103", 5], ["orroxanne", "Gym Leader Roxanne", "Rustboro City", 14, 1],
+  ["orbrawly", "Gym Leader Brawly", "Dewford Town", 16, 1], ["orrival2", "Rival May / Brendan", "Route 110", 20],
+  ["orwattson", "Gym Leader Wattson", "Mauville City", 21, 1], ["oradmin1", "Tabitha (OR) / Shelly (AS)", "Mt. Chimney", 24],
+  ["orboss1", "Maxie (OR) / Archie (AS)", "Mt. Chimney", 27], ["orflannery", "Gym Leader Flannery", "Lavaridge Town", 28, 1],
+  ["ornorman", "Gym Leader Norman", "Petalburg City", 30, 1], ["orrival3", "Rival May / Brendan", "Route 119", 33],
+  ["orwinona", "Gym Leader Winona", "Fortree City", 35, 1], ["orrival4", "Rival May / Brendan", "Lilycove City", 39],
+  ["orboss2", "Maxie (OR) / Archie (AS)", "Seafloor Cavern", 43],
+  ["orlegend", "Groudon (OR) / Kyogre (AS)", "Cave of Origin", 45],
+  ["ortateliza", "Gym Leaders Tate & Liza", "Mossdeep City", 45, 1], ["orwallace", "Gym Leader Wallace", "Sootopolis City", 46, 1],
+  ["orwally1", "Wally", "Victory Road", 48], ["ore4sidney", "Elite Four Sidney", "Pokémon League", 52, 1],
+  ["ore4phoebe", "Elite Four Phoebe", "Pokémon League", 53, 1], ["ore4glacia", "Elite Four Glacia", "Pokémon League", 54, 1],
+  ["ore4drake", "Elite Four Drake", "Pokémon League", 55, 1], ["orsteven", "Champion Steven", "Pokémon League", 59, 1],
+  ["orrival5", "Rival May / Brendan", "After the story", 50], ["oradmin2", "Courtney (OR) / Matt (AS)", "Delta Episode", 55],
+  ["orzinnia1", "Zinnia", "Delta Episode", 57], ["orzinnia2", "Zinnia (Lorekeeper)", "Sky Pillar · Delta Episode", 62],
+  ["orrayquaza", "Rayquaza", "Sky Pillar", 70], ["ordeoxys", "Deoxys", "Space · Delta Episode", 80],
+  ["orwally2", "Wally", "Pokémon League (rematch)", 66], ["ore4re", "Elite Four (rematch)", "Pokémon League", 75],
+  ["orstevenre", "Champion Steven (rematch)", "Pokémon League", 79], ["orwally3", "Wally", "Battle Resort", 81]];
+// the names for the version being played: Maxie or Archie, and May for a boy (Brendan for a girl)
+const lkOras = (r) => {
+  const as = /alpha/i.test((r && r.version) || ""), or = /omega/i.test((r && r.version) || ""), g = r ? r.gender : -1;
+  const name = (s) => s.replace(/^(.+?) \(OR\) \/ (.+?) \(AS\)$/, (m, a, b) => as ? b : or ? a : m)
+    .replace("May / Brendan", g === 0 ? "May" : g === 1 ? "Brendan" : "May / Brendan");
+  return ORAS_FIGHTS.map(f => [f[0], name(f[1]), f[2], f[3], f[4]]);
+};
 // the run's game's fights: Ultra Sun / Ultra Moon, Sun / Moon, X / Y, Black / White, Black 2 / White 2, Redux
 const lkFightList = (r) => { const g = (r && r.game) || ""; return /ultra/i.test(g) ? USUM_FIGHTS : /sun|moon/i.test(g) ? SM_FIGHTS : /^x \/ y$/i.test(g) ? XY_FIGHTS
   : /^omega ruby \/ alpha sapphire$/i.test(g) ? lkOras(r) : /^black 2 \/ white 2 redux$/i.test(g) ? lkRedux(r) : /^black 2 \/ white 2$/i.test(g) ? B2W2_FIGHTS : /^black \/ white$/i.test(g) ? BW_FIGHTS : null; };
@@ -5963,7 +5991,7 @@ function gameRenderRun() {
     if (LK.filter === "filled" && !ps.length && !a && !b) return;
     const sp = isSpecial(pl) ? specials.get(pl) : null;
     rows += `<div class="lk-row"><div class="lk-route ${!ps.length && !a && !b ? "empty" : ""}"><span>${esc(label(pl))}</span>${sp && sp.where ? `<span class="where">· ${esc(sp.where)}</span>` : ""}
-      <button data-lkroute="${pl}" title="Add a Pokémon, put one of yours here, mark the encounter as got away…">＋</button></div>
+      <button data-lkroute="${esc(pl)}" title="Add a Pokémon, put one of yours here, mark the encounter as got away…">＋</button></div>
       ${ps.map(x => lkPair(x.a, x.b, true)).join("")}${a || b || !ps.length ? lkPair(a, b, false) : ""}</div>`;
   });
   const exM = mine.filter(x => x.extra && !x.linked), exT = theirs.filter(x => x.extra && !x.linked), n = Math.max(exM.length, exT.length);
@@ -6140,7 +6168,7 @@ function gameRenderPartner() {
   const r = G.run || {}, p = r.partner || SH.partner;
   const pname = esc(p && p.name || "Partner");
   const teamCol = (team, mineSide) => (team || []).map(m => `<div class="gr-mon">${m.species ? monIcon(m.species) : ""}<div class="grow">
-      <b>${esc(mineSide ? m.name : (m.nick || ""))}</b><span class="hint" style="float:right">${m.level}</span>${hpBar(m.hp, m.maxHp)}</div></div>`).join("")
+      <b>${esc(mineSide ? m.name : (m.nick || ""))}</b><span class="hint" style="float:right">${esc(m.level)}</span>${hpBar(m.hp, m.maxHp)}</div></div>`).join("")
       || `<p class="hint">—</p>`;
   const ago = p ? (Date.now() - (p.at || 0)) / 60000 : 0, on = p && p.playing && ago < 1.5;
   const seen = !p ? "not linked" : on ? "playing" : "last seen " + (ago < 60 ? Math.max(1, Math.round(ago)) + " min" : ago < 2880 ? Math.round(ago / 60) + " h" : Math.round(ago / 1440) + " days") + " ago";
@@ -6329,18 +6357,21 @@ async function shStats() {
 }
 async function shStart(run) {
   shStop();
+  const my = SH.gen = (SH.gen || 0) + 1;                  // a newer start or a stop meanwhile: this one gives up
   try {
     const s = await (await fetch(syncUrl("/link/status", "&run=" + encodeURIComponent(run)), { cache: "no-store" })).json();
-    if (!s.linked) return;
+    if (!s.linked || my !== SH.gen) return;
     SH.run = run; SH.slot = s.slot; SH.after = -1; SH.hello = 0; SH.prevAt = 0; SH.statusAt = Date.now();
     SH.partner = s.partner || { name: "Partner" };
     if (G.pane === "partner") gameRenderPartner();
     shInitCanvas();
     await shPoll();
+    if (my !== SH.gen) return;
     SH.poll = setInterval(shPoll, 400);
   } catch (e) {}
 }
 function shStop() {
+  SH.gen = (SH.gen || 0) + 1;
   if (SH.run && SH.pc) shSignal({ t: "bye" });
   clearInterval(SH.poll); SH.poll = null;
   if (SH.pc) try { SH.pc.close(); } catch (e) {}
@@ -6984,10 +7015,15 @@ $("nrOpts").addEventListener("click", (e) => {
 // presets: every setting under a name, kept in Weshonator's folder (Home\store\presets.json), for any game
 const PRESETS = { list: [], loaded: false };
 async function presetsLoad() {
-  try { const r = await (await fetch(syncUrl("/store/get", "&k=presets"), { cache: "no-store" })).json(); PRESETS.list = Array.isArray(r) ? r : []; } catch (e) { PRESETS.list = []; }
-  PRESETS.loaded = true; presetsRender();
+  try {
+    const r = await (await fetch(syncUrl("/store/get", "&k=presets"), { cache: "no-store" })).json();
+    if (r !== null && !Array.isArray(r)) throw new Error("bad presets");
+    PRESETS.list = r || []; PRESETS.loaded = true; PRESETS.failed = false;
+  } catch (e) { PRESETS.list = []; PRESETS.failed = true; }   // not marked loaded: saving would replace the stored presets
+  presetsRender();
 }
 async function presetsSave() {
+  if (!PRESETS.loaded) throw new Error("your saved presets couldn't be read – not saving over them");
   const r = await (await fetch(syncUrl("/store/set", "&k=presets"), { method: "POST", cache: "no-store",
     body: JSON.stringify(PRESETS.list).replace(/[\u0080-\uffff]/g, c => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0")) })).json();
   if (r.error) throw new Error(r.error);
@@ -7177,7 +7213,7 @@ document.querySelectorAll("[data-pt]").forEach(c => {
   c.checked = pt(c.dataset.pt);
   c.addEventListener("change", () => {
     try { localStorage.setItem("weshonator-pt-" + c.dataset.pt, c.checked ? "1" : "0"); } catch (e) {}
-    if (c.dataset.pt === "starters") { $("playRuns").innerHTML = $("playRuns").querySelector(".se-warn[data-install]") ? $("playRuns").innerHTML : playRender(playOnly(PLAY.runs), PLAY.cores); rmRender(); }
+    if (c.dataset.pt === "starters") { $("playRuns").innerHTML = keepWarns($("playRuns")) + playRender(playOnly(PLAY.runs), PLAY.cores); rmRender(); }
   });
 });
 // intro saves per game: pick where new attempts begin, remove old ones
@@ -7247,7 +7283,7 @@ function runActs(r, hero) {
   const st = runState(r), a = [];
   if (r.canRestart && !st.busy) a.push(`<button class="btn-restart" data-restart="${esc(r.id)}" title="A fresh attempt: same game and settings, new seed (Quick settings say what happens to this one)">⟲ Restart</button>`);
   if (!hero) {
-    if (r.rando && !st.busy && !r.played) a.push(`<button data-reroll="${esc(r.id)}" title="New seed – everything gets randomized again (only before you've saved)">🎲 Reroll</button>`);
+    if (r.rando && !st.busy && (!r.played || r.build === "failed")) a.push(`<button data-reroll="${esc(r.id)}" title="New seed – everything gets randomized again (only before you've saved)">🎲 Reroll</button>`);
     a.push(`<button data-linkrun="${esc(r.id)}" title="SoulLink this run with a partner">🔗</button>`);
     if (r.own) a.push(`<button class="btn-del" data-delrun="${esc(r.id)}" data-name="${esc(r.name)}" title="Remove this run (to the Recycle Bin)">🗑</button>`);
   }
@@ -7282,7 +7318,7 @@ function runStatus(r) {                                   // live / new / busy /
   return st.busy ? "busy" : st.failed ? "failed" : !r.hasSave ? "new" : "live";
 }
 function themeRerender() {                                // a new theme draws the run list its own way
-  if ($("playRuns") && PLAY.runs) { const w = $("playRuns").querySelector(".se-warn"); $("playRuns").innerHTML = (w ? w.outerHTML : "") + playRender(playOnly(PLAY.runs), PLAY.cores); }
+  if ($("playRuns") && PLAY.runs) $("playRuns").innerHTML = keepWarns($("playRuns")) + playRender(playOnly(PLAY.runs), PLAY.cores);
   if (typeof rmRender === "function" && typeof FR !== "undefined" && FR.st) try { rmRender(); } catch (e) {}
 }
 function playRender(runs, cores) {
@@ -7305,9 +7341,12 @@ function playRender(runs, cores) {
 }
 // ---- restarting a run: a fresh attempt (same game + settings); what happens is set in the Play page's Quick settings ----
 // shows progress either on the game screen (restart from the game) or on the Play page
+// the banners at the top of the run list (emulator missing, game still running…): all of them stay when the list is drawn again
+function keepWarns(box) { return box ? Array.from(box.querySelectorAll(":scope > .se-warn")).map(w => w.outerHTML).join("") : ""; }
 function restartNote(inGame, text) { if (inGame) gameOffScreen(text); else playMsg(text); }
 async function runRestart(btn, runId, inGame, opts) {
   opts = opts || {};
+  const note = t => opts.say && !inGame ? opts.say(t) : restartNote(inGame, t);
   let runs = PLAY.runs;
   try { runs = await (await fetch(syncUrl("/runs"), { cache: "no-store" })).json(); } catch (e) {}
   const r = runs.find(x => x.id === runId);
@@ -7315,7 +7354,7 @@ async function runRestart(btn, runId, inGame, opts) {
   if (!r.canRestart) {
     const why = !r.own ? "Runs made in souldew restart in souldew." : "This run's game isn't in your library – add it on the Play page (＋ New run → Add a game) first.";
     if (inGame) { await askNear(btn, why, "OK"); return; }
-    playMsg(why); return;
+    note(why); return;
   }
   const a = { del: opts.del !== undefined ? opts.del : pt("autodel"), intro: true }, go = pt("autostart");
   if (!opts.follow && pt("ask") && !await askNear(btn, `Start over with a new attempt of “${r.name.replace(/\s+#\d+$/, "")}” (same settings, new seed)?` +
@@ -7333,25 +7372,25 @@ async function runRestart(btn, runId, inGame, opts) {
   let n;
   try { n = await (await fetch(syncUrl("/run/restart") + "&run=" + encodeURIComponent(runId) + "&delete=" + (a.del ? 1 : 0) + "&intro=" + (a.intro ? 1 : 0) + (opts.follow ? "&follow=1" : ""), { cache: "no-store" })).json(); }
   catch (e) { n = { error: "Couldn't reach Weshonator in the tray." }; }
-  if (!n.ok) return restartNote(inGame, n.error || "Couldn't restart.");
+  if (!n.ok) return note(n.error || "Couldn't restart.");
   if (!go) {                                                      // just build it: the Play page shows it (and its starters) when ready
     if (inGame) { G.quitting = true; showView("play"); }
     else if (opts.follow && $("view-play").hidden) showView("play");
-    playMsg(n.deleted === false ? "The old attempt couldn't be removed: " + (n.deleteError || "") : "");
+    if (n.deleted === false) note("The old attempt couldn't be removed: " + (n.deleteError || "")); else if (!opts.say) playMsg("");
     playLoad(); return;
   }
   if (!inGame) { if (opts.follow && $("view-play").hidden) showView("play"); playLoad(); }
   for (let i = 0; i < 240; i++) {                                 // the new attempt is being randomized (a few seconds)
     let nr = null;
     try { nr = (await (await fetch(syncUrl("/runs"), { cache: "no-store" })).json()).find(x => x.id === n.id); } catch (e) {}
-    if (nr && nr.build === "failed") return restartNote(inGame, "Randomizing the new attempt failed" + (nr.buildMsg ? ": " + nr.buildMsg : "") + " – try ⟲ Restart again on the Play page.");
+    if (nr && nr.build === "failed") return note("Randomizing the new attempt failed" + (nr.buildMsg ? ": " + nr.buildMsg : "") + " – try ⟲ Restart again on the Play page.");
     if (nr && nr.build !== "building") break;
-    restartNote(inGame, `Building “${n.name}”… ${nr && nr.buildMsg ? nr.buildMsg : ""}`);
+    note(`Building “${n.name}”… ${nr && nr.buildMsg ? nr.buildMsg : ""}`);
     await new Promise(res => setTimeout(res, 700));
   }
   let p;
   try { p = await (await fetch(syncUrl("/play", "&run=" + encodeURIComponent(n.id)), { cache: "no-store" })).json(); } catch (e) { p = { error: "Couldn't reach Weshonator in the tray." }; }
-  if (!p.ok) return restartNote(inGame, p.error || "Couldn't start the new attempt.");
+  if (!p.ok) return note(p.error || "Couldn't start the new attempt.");
   playMsg((n.deleted === false ? "The old attempt couldn't be removed: " + (n.deleteError || "") : ""));
   gameStart(p);
 }
@@ -7402,10 +7441,11 @@ function frRender() {
           : `<button data-fr="room" data-id="${esc(f.id)}" data-name="${esc(f.name)}" title="Make a room with ${esc(f.name)}">＋ Room</button><button data-fr="remove" data-id="${esc(f.id)}" data-name="${esc(f.name)}" title="Remove friend">✕</button>`}</div>
         ${f.status === "incoming" ? `<small class="hint">wants to be friends</small>` : ""}</div>`;
     $("frBox").innerHTML = `<p class="step">Friends</p>
-      <div class="fr-add"><input id="frAddCode" placeholder="Their friend code: WESHF-…" spellcheck="false"><button data-fr="add">Add</button></div>
+      <div class="fr-add"><input id="frAddCode" placeholder="Their friend code: WESHF-…" spellcheck="false" value="${esc(FR.code || "")}"><button data-fr="add">Add</button></div>
       <p class="hint" id="frNote" style="margin:6px 0 0"></p>
       <div class="fr-list">${inc.map(friend).join("")}${ok.map(friend).join("")}${sent.map(friend).join("")}</div>
       ${fr.length ? "" : `<p class="hint" style="margin-top:8px">Send your friend code to your partner and add theirs – they get the request even when they're offline.</p>`}`;
+    noteBack("frNote", "fnote");
   }
   rmRender();
 }
@@ -7446,7 +7486,7 @@ function rmRender() {
     next = `<div class="rm-next plan rh-plan"><span class="kick">${esc(p.name || partner.name)} started a run</span><h3>${esc(p.runName || p.gameName || "New run")}</h3>
       <div class="la-plan"><span>🎮 ${esc(p.gameName || "their game")}</span><span>⚙️ ${p.ds ? "not randomized" : "their randomizer settings"}</span>
         ${p.ds ? "" : `<span>🎲 ${same ? "the same seed – the exact same game" : "your own seed – same settings, different encounters"}</span>`}</div>
-      ${p.run ? `<label class="pl-tog"><input type="checkbox" id="rmDel" ${pt("autodel") ? "checked" : ""}><span>🗑 Delete my run of the attempt before<small>To the Recycle Bin. It stays in the room while ${esc(partner.name)} still has theirs.</small></span></label>` : ""}
+      ${p.run ? `<label class="pl-tog"><input type="checkbox" id="rmDel" data-plan="${esc(p.pair + "@" + p.at)}" ${(FR.del && FR.del.plan === p.pair + "@" + p.at ? FR.del.v : pt("autodel")) ? "checked" : ""}><span>🗑 Delete my run of the attempt before<small>To the Recycle Bin. It stays in the room while ${esc(partner.name)} still has theirs.</small></span></label>` : ""}
       <div class="rm-acts"><button class="rm-big btn-go" style="--gc:#3ddc97" data-rm="build">＋ Build my run</button><button data-rm="skip" title="Don't build this run now (you can still build it from its card)">Skip this run</button></div>
       <p class="hint">If you're playing, your game is saved and closed first.</p></div>`;
   }
@@ -7463,10 +7503,16 @@ function rmRender() {
       <b>${esc(g.game || "Other games")}</b><span class="n">${g.list.length} ${g.list.length === 1 ? "run" : "runs"}</span></div>
       <div class="pl-grid rh-grid">${g.list.map(([x, newest]) => rmRunCard(x, partner, newest)).join("")}</div></div>`).join("")
     : `<div class="rh-empty">No runs in this room yet. <b>＋ New run together</b> picks the game and the settings – ${esc(partner.name)} builds the same with one click.</div>`;
+  const bBusy = FR.building && FR.building === FR.room;   // a build is starting: its button stays off when the lobby is drawn again
   $("rmLobby").innerHTML = `${lobby}<p class="hint" id="rmNote"></p>${next}
     <section class="rh-shelf"><h3>Runs in this room${runs.length ? ` <small>${runs.length} ${runs.length === 1 ? "run" : "runs"}</small>` : ""}</h3>${shelf}
       <p class="hint">Catches on the same route link up with ${esc(partner.name)}'s. A run leaves the room only when both of you have deleted it. Runs made here don't show on the Play page.</p></section>`;
+  noteBack("rmNote", "note");
+  if (bBusy) $("rmLobby").querySelectorAll('[data-rm="build"]').forEach(x => { x.disabled = true; x.textContent = "Building…"; });
 }
+document.addEventListener("input", e => { if (e.target && e.target.id === "frAddCode") FR.code = e.target.value; });
+// the "delete my old run" choice on a plan card: kept for that plan while the lobby is drawn again
+document.addEventListener("change", e => { if (e.target && e.target.id === "rmDel") FR.del = { plan: e.target.dataset.plan, v: e.target.checked }; });
 // which game a room run is (mine if I have it, else its plan, else what the partner's says)
 function rmGameOf(x) {
   const run = x.me && x.me.run ? (PLAY.runs || []).find(z => z.id === x.me.run) : null;
@@ -7488,10 +7534,10 @@ function rmRunCard(x, partner, newest) {
       <span class="hint">${side === "me" ? "Build it again to rejoin" : "Waiting for " + label + " to build it again"}</span></div>`;
     const st = Object.assign({}, h.st || {});
     if (side === "them" && !partner.playing) st.playing = false;   // their last message may be old: trust their live presence
-    const team = (st.team || []).slice(0, 6).map(m => `<span class="rm-mon ${m.hp === 0 ? "fainted" : ""}" title="${esc(m.nick || "")} Lv. ${m.level || "?"}">${m.egg ? "🥚" : monIcon(m.species)}</span>`).join("");
+    const team = (st.team || []).slice(0, 6).map(m => `<span class="rm-mon ${m.hp === 0 ? "fainted" : ""}" title="${esc(m.nick || "")} Lv. ${esc(m.level || "?")}">${m.egg ? "🥚" : monIcon(m.species)}</span>`).join("");
     const where = st.playing ? `▶ ${st.inBattle ? "In a battle" : "Playing"}${st.place ? " · " + esc(st.place) : ""}` : st.place ? esc(st.place) : "Not started yet";
     return `<div class="rh-half ${st.playing ? "live" : ""}" style="--pc:${pc}">${head}<span class="where">${where}</span>
-      <div class="rh-team">${team || `<span class="hint">no team yet</span>`}</div><span class="hint">◓ ${st.caught || 0} caught · ✝ ${st.dead || 0} lost</span></div>`;
+      <div class="rh-team">${team || `<span class="hint">no team yet</span>`}</div><span class="hint">◓ ${esc(st.caught || 0)} caught · ✝ ${esc(st.dead || 0)} lost</span></div>`;
   };
   let acts;
   if (run) {
@@ -7508,7 +7554,9 @@ function rmRunCard(x, partner, newest) {
 }
 $("rmTabs").addEventListener("click", (e) => rmClick(e));
 $("rmLobby").addEventListener("click", (e) => rmClick(e));
-function rmNote(t) { const n = $("rmNote"); if (n) { n.textContent = t; n.style.color = "var(--warn,#e0a030)"; } }
+// notes are kept in FR (the lobby is drawn anew every few seconds) and shown again for 30 s
+function rmNote(t) { FR.note = { t, at: Date.now() }; const n = $("rmNote"); if (n) { n.textContent = t; n.style.color = "var(--warn,#e0a030)"; } }
+function noteBack(id, k) { const n = $(id), v = FR[k]; if (n && v && Date.now() - v.at < 30000) { n.textContent = v.t; if (k === "note") n.style.color = "var(--warn,#e0a030)"; } }
 async function rmClick(e) {
   const b = e.target.closest("[data-rm]");
   if (!b) return;
@@ -7526,13 +7574,20 @@ async function rmClick(e) {
       return;
     }
     if (k === "skip") { if (!confirm("Skip this run? You won't be asked about it again (a newer run in the room still asks).")) return; await frCall("/skipplan", "&a=" + encodeURIComponent(r.id)); return; }
-    if (k === "build") { const del = !!($("rmDel") && $("rmDel").checked); await planBuild(r.plan, del, b, rmNote); return; }
+    if (k === "build") {
+      if (FR.building) return;
+      const del = !!($("rmDel") && $("rmDel").checked);
+      FR.building = r.id;
+      try { await planBuild(r.plan, del, b, rmNote); } finally { FR.building = null; }
+      return;
+    }
     if (k === "buildpair") { const x = (r.runs || []).find(y => y.pair === b.dataset.pair); if (x && x.build) await planBuild(x.build, false, b, rmNote, x.pair); return; }
     if (k === "del") {
       if (!confirm(`Delete your run “${b.dataset.name}”? Its ROM and save go to the Recycle Bin. It stays in the room while your partner still has theirs.`)) return;
       const d = await (await fetch(syncUrl("/delrun") + "&run=" + encodeURIComponent(b.dataset.run), { cache: "no-store" })).json();
-      if (d.error) rmNote(d.error);
-      playLoad(); return;
+      playLoad();
+      if (d.error) setTimeout(() => rmNote(d.error), 0);
+      return;
     }
     if (k === "play") {
       b.disabled = true;
@@ -7545,7 +7600,7 @@ async function rmClick(e) {
     if (k === "restart") {
       const g = await (await fetch(syncUrl("/game"), { cache: "no-store" })).json().catch(() => ({}));
       if (g && g.ok) { if (!confirm("Your game is still running – save and close it, then restart?")) return; await gameCloseFirst(rmNote); }
-      await runRestart(b, b.dataset.run, false);
+      await runRestart(b, b.dataset.run, false, { say: rmNote });
       frLoad();
     }
   } catch (err) { rmNote(err.message); }
@@ -7622,8 +7677,9 @@ async function planBuild(p, del, btn, say, pair) {
     const r = await frCall("/planbuild", "&a=" + encodeURIComponent(p.room) + (del ? "&del=1" : "") + (pair ? "&p=" + encodeURIComponent(pair) : ""));
     const res = r.build || {};
     if (res.error) { say(res.error); btn.disabled = false; btn.textContent = label; return false; }
+    if (res.warning) say(res.warning);
     if (!$("view-game").hidden) showView("play");
-    playMsg(`Building “${res.name}” with ${p.name || "your partner"}'s settings – linked in the room.` + (res.deleteError ? " (The old run couldn't be removed: " + res.deleteError + ")" : ""));
+    playMsg((res.warning ? res.warning + " " : "") + `Building “${res.name}” with ${p.name || "your partner"}'s settings – linked in the room.` + (res.deleteError ? " (The old run couldn't be removed: " + res.deleteError + ")" : ""));
     playLoad();
     return true;
   } catch (err) { say(err.message); btn.disabled = false; btn.textContent = label; return false; }
@@ -7631,7 +7687,7 @@ async function planBuild(p, del, btn, say, pair) {
 $("rmMe").addEventListener("change", (e) => { if (e.target.id === "frName") frCall("/profile", "&a=" + encodeURIComponent(e.target.value)).catch(err => frNote(err.message)); });
 $("rmMe").addEventListener("click", (e) => frClick(e));
 $("frBox").addEventListener("click", (e) => frClick(e));
-function frNote(t) { const n = $("frNote"); if (n) n.textContent = t; }
+function frNote(t) { FR.fnote = { t, at: Date.now() }; const n = $("frNote"); if (n) n.textContent = t; }
 async function frClick(e) {
   const b = e.target.closest("[data-fr]");
   if (!b) return;
@@ -7639,7 +7695,7 @@ async function frClick(e) {
   try {
     if (k === "copy") { navigator.clipboard.writeText(FR.st.me.code); b.textContent = "Copied ✓"; return; }
     if (k === "trainer") return trainerPicker();
-    if (k === "add") { await frCall("/add", "&a=" + encodeURIComponent($("frAddCode").value)); frNote("Request sent – it shows up for them even if they're offline."); return; }
+    if (k === "add") { await frCall("/add", "&a=" + encodeURIComponent($("frAddCode").value)); FR.code = ""; if ($("frAddCode")) $("frAddCode").value = ""; frNote("Request sent – it shows up for them even if they're offline."); return; }
     if (k === "accept") { await frCall("/accept", "&a=" + encodeURIComponent(b.dataset.id)); return; }
     if (k === "remove") { if (b.dataset.name && !confirm(`Remove ${b.dataset.name} from your friends? Your rooms with them close too.`)) return; await frCall("/remove", "&a=" + encodeURIComponent(b.dataset.id)); return; }
     if (k === "room") {
@@ -7703,7 +7759,7 @@ async function linkAskShow(p) {
   let runs = PLAY.runs || [];
   try { runs = await (await fetch(syncUrl("/runs"), { cache: "no-store" })).json(); } catch (e) {}
   const r = runs.find(x => x.id === p.run);
-  if (!r) return;
+  if (!r) { fetch(syncUrl("/link/dismiss", "&run=" + encodeURIComponent(p.run || "")), { cache: "no-store" }).catch(() => {}); return; }   // that run is gone: the next ask can show
   const m = document.createElement("div");
   m.className = "link-ask";
   LINKASK.open = m;
@@ -7793,9 +7849,11 @@ function playWatchBuilds(runs) {
 }
 async function playLoad() {
   if (!SYNC) { $("playRuns").innerHTML = `<p class="hint">Playing works through the tray app: open Weshonator 3000 from the ⚡ icon by the clock.</p>`; return; }
+  const my = PLAY.loadGen = (PLAY.loadGen || 0) + 1;      // only the newest answer is drawn
   try {
     const [runs, cores] = await Promise.all([fetch(syncUrl("/runs"), { cache: "no-store" }).then(r => r.json()),
                                              fetch(syncUrl("/cores"), { cache: "no-store" }).then(r => r.json())]);
+    if (my !== PLAY.loadGen) return;
     const has3ds = runs.some(r => !/Black|White|Volt/.test(r.game));
     const hasDs = !runs.length || runs.some(r => /Black|White|Volt/.test(r.game));
     const install = (cores.ds || !hasDs ? "" : `<div class="se-warn" style="margin-bottom:10px">The DS emulator (melonDS, 2 MB) isn't installed yet.
@@ -7809,6 +7867,7 @@ async function playLoad() {
     $("playRuns").innerHTML = install + playRender(playOnly(runs), cores);
     playWatchBuilds(runs);
     const cur = await (await fetch(syncUrl("/game"), { cache: "no-store" })).json();
+    if (my !== PLAY.loadGen || $("playRunning")) return;
     if (cur.ok && G.quitting && G.info && cur.port === G.info.port) playClosing(cur);   // the game you just quit, still saving
     else if (cur.ok) $("playRuns").insertAdjacentHTML("afterbegin", `<div class="se-warn" id="playRunning" style="margin-bottom:10px">${esc(cur.rom)} is still running.
       <button id="playResume" style="margin-left:8px">Back to the game</button></div>`);
@@ -8006,6 +8065,7 @@ async function seLoadRuns() {
   try {
     const runs = await (await fetch(syncUrl("/runs"), { cache: "no-store" })).json();
     $("seRun").innerHTML = runs.map(r => `<option value="${esc(r.id)}">${esc(r.game)} · ${esc(r.name)}</option>`).join("");
+    if (SE.run && runs.some(r => r.id === SE.run)) $("seRun").value = SE.run;   // a refresh keeps what's open
     if (runs.length && !SE.run) seOpen(dexRun && runs.some(r => r.id === dexRun) ? dexRun : runs[0].id);
   } catch (e) { seSetStatus("Couldn't reach Weshonator in the tray."); }
 }
@@ -8014,7 +8074,10 @@ async function seOpen(id) {
   SE.run = id; $("seRun").value = id;
   SE.data = null; SE.sel = null;
   $("sePage").innerHTML = `<p class="hint">Reading the save…</p>`;
-  if (dexRun !== id) await pickGame(id);                  // names, stats, abilities of this run's game
+  if ((dexRun !== id || DEX_OF !== id) && !await pickGame(id)) {   // names, stats, abilities of this run's game
+    if (id === SE.run) $("sePage").innerHTML = `<p class="hint">Couldn't read this run's game, so its save can't be edited safely. ${esc($("dexStatus").textContent || "")}</p>`;
+    return;
+  }
   try {
     const d = await (await fetch(syncUrl("/save", "&run=" + encodeURIComponent(id)), { cache: "no-store" })).json();
     if (id !== SE.run) return;
@@ -8061,7 +8124,7 @@ function seEditorHtml() {
   const m = seSelMon();
   if (!SE.sel) return `<p class="hint">Pick a Pokémon.</p>`;
   if (!m) {
-    const tmpl = SE.party[0] || Object.values(SE.boxes)[0];
+    const tmpl = SE.party.find(x => !x.egg) || Object.values(SE.boxes).find(x => !x.egg);
     return tmpl ? `<p class="hint">Empty slot.</p><div class="se-add"><input id="seNewSp" list="dexNames" placeholder="Pokémon – e.g. Pikachu">
       <input id="seNewLv" type="number" min="1" max="100" value="5" style="width:70px"><button id="seNewGo">Add here</button></div>
       <p class="hint" style="margin-top:6px">New Pokémon get your trainer info from one of your own Pokémon, with a new personality value.</p>`
@@ -8225,7 +8288,7 @@ $("sePage").addEventListener("click", (e) => {
   if (b.id === "seNewGo") {
     const sp = DEX.mons.findIndex((x, k) => k && k <= DEX.count && x && x[0].toLowerCase() === $("seNewSp").value.trim().toLowerCase());
     if (sp <= 0) { $("seNewSp").value = ""; return; }
-    const tmpl = SE.party[0] || Object.values(SE.boxes).find(x => !x.egg);
+    const tmpl = SE.party.find(x => !x.egg) || Object.values(SE.boxes).find(x => !x.egg);
     const lv = Math.max(1, Math.min(100, +$("seNewLv").value | 0)), ab = DEX.mons[sp][3] || [];
     const nm = { raw: tmpl.raw, ext: null, egg: false, wasParty: false, edited: true, fresh: true,
       f: { species: sp, form: 0, nick: seSpeciesName(sp), nicknamed: false, exp: expFor(DEX.mons[sp][9] || 0, lv),
@@ -8312,7 +8375,12 @@ $("seSave").addEventListener("click", async () => {
   if (SE.dirtyBoxes.size) edits.box = [...SE.dirtyBoxes].map(k => { const [b, s] = k.split("-").map(Number); const m = SE.boxes[k];
     return { box: b, slot: s, mon: m ? seOut(m, false) : null }; });
   if (SE.bagDirty) edits.bag = SE.bag.map(p => ({ name: p.name, items: p.items }));
-  if (SE.trainerDirty) edits.trainer = { money: SE.trainer.money, bp: SE.trainer.bp, ...(SE.trainer.badges !== undefined ? { badges: SE.trainer.badges } : {}) };
+  if (SE.trainerDirty) {                                   // only what changed (an untouched big amount of money stays exactly as it is)
+    edits.trainer = {};
+    for (const k of ["money", "bp", "badges"]) if (SE.trainer[k] !== undefined && SE.trainer[k] !== SE.data.trainer[k]) edits.trainer[k] = SE.trainer[k];
+    if (!Object.keys(edits.trainer).length) delete edits.trainer;
+  }
+  if (DEX_OF !== SE.run && !await pickGame(SE.run)) { seSetStatus("Not saved: this run's game data couldn't be read (levels, stats and moves come from it)"); return; }
   const body = JSON.stringify(edits).replace(/[\u007f-￿]/g, c => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
   SE.busy = true; seUpdateBar(); seSetStatus("Saving…");
   try {
@@ -8344,7 +8412,7 @@ function seLists() {
   dl.innerHTML = `<datalist id="seMovesList">${DEX.moves.map((m, k) => (k && m && m[0] && !m[0].startsWith("-") ? `<option value="${esc(m[0])}">` : "")).join("")}</datalist>
     <datalist id="seItems">${seItemNames().label.filter(Boolean).map(x => `<option value="${esc(x)}">`).join("")}</datalist>`;
 }
-document.querySelectorAll('[data-view="saveed"]').forEach(b => b.addEventListener("click", () => setTimeout(() => { seLists(); if (!SE.run) seLoadRuns(); }, 0)));
+document.querySelectorAll('[data-view="saveed"]').forEach(b => b.addEventListener("click", () => setTimeout(() => { seLists(); seLoadRuns(); }, 0)));   // new / deleted runs since
 // is souldew open? (checked every few seconds while the editor is shown)
 setInterval(async () => {
   if (!SYNC || $("view-saveed").hidden || !SE.data) return;

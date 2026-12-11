@@ -108,7 +108,7 @@
     if (!box || !PLAY.runs) return;
     cur = b.dataset.bprun;
     const w = box.querySelector(".se-warn");
-    box.innerHTML = (w ? w.outerHTML : "") + playRender(playOnly(PLAY.runs), PLAY.cores);
+    box.innerHTML = keepWarns(box) + playRender(playOnly(PLAY.runs), PLAY.cores);
     const sel = box.querySelector(".bp-part.on"), d = box.querySelector(".bp-detail");
     if (sel) sel.focus({ preventScroll: true });
     if (d) { const q = d.getBoundingClientRect(); if (q.top < 0 || q.top > innerHeight - 160) d.scrollIntoView({ block: "start", behavior: "smooth" }); }
